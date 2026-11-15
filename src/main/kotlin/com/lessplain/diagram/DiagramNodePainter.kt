@@ -110,7 +110,7 @@ internal object DiagramNodePainter {
             val hasNote = (pendingNoteCounts[id] ?: 0) > 0 || id in draftNoteNodes
             if (hasNote && actions.openNote || !hasNote && id == hovered && actions.addNote) {
                 paintAction(g, noteBounds(bounds),
-                    if (hasNote) GraphControlIconKind.NOTE else GraphControlIconKind.ADD,
+                    if (hasNote) GraphControlIconKind.NOTE else GraphControlIconKind.COMMENT,
                     id == hovered && hoveredAction == DiagramNodeAction.NOTE)
             }
         }
