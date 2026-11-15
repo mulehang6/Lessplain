@@ -32,7 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import javax.swing.SwingUtilities
 import javax.swing.Timer
 
-internal enum class PanelPage { HISTORY, CANVAS }
+internal enum class PanelPage { HISTORY, CANVAS, TUTORIALS, TUTORIAL }
 
 internal data class PanelLocation(
     val page: PanelPage,
@@ -266,6 +266,35 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     /** 工具窗口当前正文，供标题栏唯一的编辑器入口使用；不参与图选择与持久化。 */
     internal var panelTutorialId: String? = null
+
+    /** 教程导航不覆盖最后画布；导航代次阻止旧的后台读取抢回页面。 */
+    internal fun showTutorialPage(id: String? = null) {
+        navigationGeneration++
+        panelTutorialId = id
+        panelPage = if (id == null) PanelPage.TUTORIALS else PanelPage.TUTORIAL
+        notifyChanged()
+    }
+
+    internal fun panelLocation() = PanelLocation(
+        panelPage, panelRecordId, activeNodeId.takeIf { activeRecordId == panelRecordId },
+        panelLayers.toList(), panelRootRecordId, panelFocusQuestionId,
+    )
+
+    internal fun returnFromTutorial(location: PanelLocation?) {
+        panelTutorialId = null
+        if (location?.page != PanelPage.CANVAS || location.recordId?.let(storage::record) == null) {
+            showTutorialPage()
+            return
+        }
+        navigationGeneration++
+        panelPage = PanelPage.CANVAS
+        panelRecordId = location.recordId
+        panelLayers = location.layers
+        panelRootRecordId = location.rootRecordId
+        panelFocusQuestionId = location.focusQuestionId
+        storage.record(location.recordId)?.let { select(it, location.nodeId, navigateSource = false) }
+        notifyChanged()
+    }
 
     fun select(
         record: UnderstandingRecord,

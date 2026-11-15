@@ -8,6 +8,12 @@ import com.lessplain.ide.PanelCanvasRoute
 import com.lessplain.ide.PanelPage
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.tutorial.TutorialEditorView
+import com.lessplain.tutorial.TutorialLibrary
+import com.lessplain.tutorial.TutorialOrigin
+import com.lessplain.tutorial.TutorialPanelHost
+import com.lessplain.tutorial.TutorialReadingState
+import com.lessplain.tutorial.TutorialService
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import javax.swing.JLabel
@@ -20,7 +26,7 @@ private data class PreparedPanel(
 )
 
 /** 原生组件持续存活；读取只更新列表或实际发生修订的画布，不卸载搜索输入框。 */
-class UnderstandingPanel(private val service: UnderstandingService) : JPanel(BorderLayout()), Disposable {
+internal class UnderstandingPanel(private val service: UnderstandingService) : JPanel(BorderLayout()), Disposable, TutorialPanelHost {
     private val cards = CardLayout()
     private val content = JPanel(cards)
     private val message = JLabel("正在加载…")
@@ -37,8 +43,14 @@ class UnderstandingPanel(private val service: UnderstandingService) : JPanel(Bor
     private var canvasKey: List<Any?>? = null
     internal var canvas: PanelCanvasView? = null
         private set
-    internal var explanation: NodeExplanationPanel? = null
+    internal var explanation: TutorialPanel? = null
         private set
+    private val tutorials = service.project.getService(TutorialService::class.java)
+    private val tutorialHost = tutorials.navigation.attach(this)
+    private var library: TutorialLibrary? = null
+    private val tutorialSubscription = tutorials.onChanged {
+        if (explanation?.tutorialId?.let(tutorials.store::isUnavailable) == true) tutorials.navigation.showCatalog()
+    }
     private val loader = LatestBackgroundRead<PreparedPanel>(service::readBackground, ::publish)
     private val subscription = service.onChanged(::refresh)
 
@@ -52,6 +64,23 @@ class UnderstandingPanel(private val service: UnderstandingService) : JPanel(Bor
 
     private fun refresh() {
         if (disposed) return
+        if (service.panelPage == PanelPage.TUTORIALS || service.panelPage == PanelPage.TUTORIAL) {
+            // 使画布的迟到结果失效，保持当前教程页面；画布组件保留原路径和视角。
+            request = null
+            if (service.panelPage == PanelPage.TUTORIALS) {
+                closeExplanation()
+                val directory = library ?: TutorialLibrary(service.project).also { library = it; content.add(it, "tutorials") }
+                cards.show(content, "tutorials")
+                directory.restoreViewport()
+            } else service.panelTutorialId?.let { id ->
+                if (explanation?.tutorialId != id) showTutorial(id, tutorials.navigation.origin(id), null)
+                else cards.show(content, "explanation")
+            }
+            revalidate()
+            repaint()
+            return
+        }
+        closeExplanation()
         val historyVisible = service.panelPage == PanelPage.HISTORY || service.panelRecordId == null
         val next = UnderstandingPanelRequest(
             if (historyVisible) PanelPage.HISTORY else PanelPage.CANVAS,
@@ -88,7 +117,7 @@ class UnderstandingPanel(private val service: UnderstandingService) : JPanel(Bor
     }
 
     private fun publish(result: Result<PreparedPanel>) {
-        if (disposed) return
+        if (disposed || request == null) return
         result.onFailure { failure ->
             if (request?.page == PanelPage.HISTORY) updateHistory(Result.failure(failure))
             else if (loaded == null || canvas == null) showMessage("图无法加载：${failure.message}")
@@ -127,18 +156,7 @@ class UnderstandingPanel(private val service: UnderstandingService) : JPanel(Bor
             }
             canvas?.update(data.hierarchy, prepared.request.layers, service.panelFocusQuestionId,
                 service.canReturnToPrevious, service.returnLabel, ::navigateTo, service::returnToPrevious)
-            val currentExplanation = explanation
-            val detailRecord = currentExplanation?.let { detail ->
-                if (detail.record.id == record.id) record
-                else prepared.canvas?.sources?.values?.firstOrNull { it.record.id == detail.record.id }?.record
-            }
-            if (currentExplanation != null && detailRecord != null) {
-                if (currentExplanation.record.revision != detailRecord.revision) openExplanation(detailRecord, currentExplanation.nodeId)
-                else cards.show(content, "explanation")
-            } else {
-                closeExplanation()
-                cards.show(content, "canvas")
-            }
+            cards.show(content, "canvas")
             service.panelSession.remember(PanelCanvasRoute(data.hierarchyRootId ?: record.id, prepared.request.layers))
             revalidate()
             repaint()
@@ -189,18 +207,36 @@ class UnderstandingPanel(private val service: UnderstandingService) : JPanel(Bor
     }
 
     private fun openExplanation(record: UnderstandingRecord, nodeId: String) {
-        if (disposed || record.graph.nodes.none { it.id == nodeId }) return
-        closeExplanation()
-        service.panelTutorialId = record.graph.nodes.find { it.id == nodeId }?.tutorialId
-        val next = NodeExplanationPanel(service, record, nodeId, back = {
+        val id = record.graph.nodes.find { it.id == nodeId }?.tutorialId ?: return
+        if (!disposed) tutorials.attempt { tutorials.navigation.openInPanel(id, TutorialOrigin(service.panelLocation())) }
+    }
+
+    override fun showTutorial(id: String, origin: TutorialOrigin, reading: TutorialReadingState?): TutorialEditorView {
+        check(!disposed)
+        explanation?.takeIf { it.tutorialId == id && reading == null }?.let {
+            service.showTutorialPage(id)
+            cards.show(content, "explanation")
+            return it.view
+        }
+        val next = TutorialPanel(service, id, origin, reading, back = {
             closeExplanation()
-            cards.show(content, "canvas")
+            service.returnFromTutorial(origin.graph)
         })
+        library?.saveViewport()
+        closeExplanation()
         explanation = next
         content.add(next, "explanation")
+        service.showTutorialPage(id)
         cards.show(content, "explanation")
         revalidate()
         repaint()
+        return next.view
+    }
+
+    override fun currentTutorial(id: String) = explanation?.takeIf { it.tutorialId == id }?.view
+
+    override fun releaseTutorial(id: String) {
+        if (explanation?.tutorialId == id) closeExplanation()
     }
 
     private fun closeExplanation() {
@@ -213,8 +249,11 @@ class UnderstandingPanel(private val service: UnderstandingService) : JPanel(Bor
         if (disposed) return
         disposed = true
         subscription.close()
+        tutorialSubscription.close()
+        tutorialHost.close()
         loader.close()
         history.close()
+        library?.dispose()
         closeExplanation()
         closeCanvas()
         removeAll()

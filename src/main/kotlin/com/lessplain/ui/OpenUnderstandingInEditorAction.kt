@@ -17,12 +17,14 @@ internal class OpenUnderstandingInEditorAction(
     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
 
     override fun update(event: AnActionEvent) {
-        event.presentation.isEnabled = service.panelPage == PanelPage.CANVAS && service.panelRecordId != null
+        event.presentation.isEnabled = service.panelPage == PanelPage.TUTORIAL && service.panelTutorialId != null ||
+            service.panelPage == PanelPage.CANVAS && service.panelRecordId != null
     }
 
     override fun actionPerformed(event: AnActionEvent) {
-        service.panelTutorialId?.let { id ->
-            project.getService(com.lessplain.tutorial.TutorialService::class.java).open(id)
+        service.panelTutorialId?.takeIf { service.panelPage == PanelPage.TUTORIAL }?.let { id ->
+            val tutorials = project.getService(com.lessplain.tutorial.TutorialService::class.java)
+            tutorials.attempt { tutorials.open(id) }
             return
         }
         val layer = service.panelLayers.lastOrNull()

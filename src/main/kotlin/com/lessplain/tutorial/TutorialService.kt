@@ -22,6 +22,10 @@ import javax.swing.SwingUtilities
 /** 所有 UI 写入经 EDT；磁盘写入由 store 串行异步完成。正文更新不会重建编辑器。 */
 class TutorialService(internal val project: Project) : Disposable {
     internal val catalog = TutorialCatalog(project)
+    internal val catalogSession = TutorialCatalogSession(project)
+    internal val navigation = TutorialNavigation(this)
+    internal var sourceBubble: TutorialSourceBubble? = null
+    internal var activeStepReader: TutorialStepReader? = null
     private var disposed = false
     val store = TutorialStore(PathManager.getConfigDir().resolve("lessplain/tutorials").resolve(sha256(project.locationHash)), cleanupFailed = { _, failure ->
         SwingUtilities.invokeLater {
@@ -133,11 +137,9 @@ class TutorialService(internal val project: Project) : Disposable {
         CopyPasteManager.getInstance().setContents(StringSelection("${context.question}\n\n请调用 lessplain_context_read({\"contextId\":\"${context.id}\"}) 读取冻结来源，使用新的结构化 Lessplain 工具保存结果。"))
     }
 
-    fun open(id: String) = edt {
-        tutorialRequire(!store.isUnavailable(id), "DELETED", "id", "教程已删除或正在删除")
-        val record = store.record(id)
-        FileEditorManager.getInstance(project).openFile(files.getOrPut(id) { TutorialVirtualFile(id, record.title) }, true)
-    }
+    fun open(id: String) = navigation.openInEditor(id)
+
+    internal fun editorFile(id: String) = files.getOrPut(id) { TutorialVirtualFile(id, store.record(id).title) }
 
     fun annotationDraft(id: String, start: Int, end: Int, kind: String, parentId: String? = null): TutorialAnnotation {
         val record = store.record(id)
@@ -195,6 +197,7 @@ class TutorialService(internal val project: Project) : Disposable {
         val manager = FileEditorManager.getInstance(project)
         manager.openFiles.filterIsInstance<TutorialVirtualFile>().filter { it.tutorialId == id }.forEach(manager::closeFile)
         documents.remove(id); files.remove(id); annotationDestinations.remove(id)
+        navigation.forget(id)
         changed(id)
         confirmedWrites.dispatch({ store.deleteTutorial(id) }) { result ->
             result.onFailure { failure -> attempt { throw failure } }

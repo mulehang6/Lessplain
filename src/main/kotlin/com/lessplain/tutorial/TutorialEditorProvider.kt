@@ -15,7 +15,9 @@ import com.intellij.testFramework.LightVirtualFile
 import java.beans.PropertyChangeListener
 import java.beans.PropertyChangeSupport
 
-class TutorialVirtualFile(val tutorialId: String, title: String) : LightVirtualFile(title, PlainTextFileType.INSTANCE, "")
+class TutorialVirtualFile(val tutorialId: String, title: String) : LightVirtualFile(title, PlainTextFileType.INSTANCE, "") {
+    internal var reading: TutorialReadingState? = null
+}
 
 class TutorialEditorProvider : FileEditorProvider, DumbAware {
     override fun accept(project: Project, file: VirtualFile) = file is TutorialVirtualFile
@@ -24,8 +26,8 @@ class TutorialEditorProvider : FileEditorProvider, DumbAware {
     override fun getPolicy() = FileEditorPolicy.HIDE_DEFAULT_EDITOR
 }
 
-private class TutorialFileEditor(project: Project, private val virtualFile: TutorialVirtualFile) : UserDataHolderBase(), TextEditor {
-    private val view = com.lessplain.ide.uiRead { TutorialEditorView(project, virtualFile.tutorialId) }
+internal class TutorialFileEditor(project: Project, private val virtualFile: TutorialVirtualFile) : UserDataHolderBase(), TextEditor {
+    internal val view = com.lessplain.ide.uiRead { TutorialEditorView(project, virtualFile.tutorialId, reading = virtualFile.reading) }
     private val changes = PropertyChangeSupport(this)
     private var disposed = false
     override fun getComponent() = view

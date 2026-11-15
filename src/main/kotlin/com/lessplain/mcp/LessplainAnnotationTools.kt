@@ -24,6 +24,7 @@ class LessplainAnnotationTools : LessplainToolsSupport() {
                 "materialId" to annotation.materialId, "kind" to annotation.kind, "status" to annotation.status,
                 "text" to annotation.text, "quote" to annotation.quote, "orphaned" to annotation.orphaned,
                 "answer" to annotation.answer, "answerMaterialId" to annotation.answerMaterialId,
+                "stepId" to annotation.stepId, "stepSourceId" to annotation.stepSourceId,
                 "context" to annotation.contextId?.let(tutorials.store::context))
         }.toMutableList<Map<String, Any?>>()
         var total = annotations.size

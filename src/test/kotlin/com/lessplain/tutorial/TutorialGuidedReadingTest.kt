@@ -10,6 +10,42 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class TutorialGuidedReadingTest {
+    @Test fun `selecting tutorial tab never repeats following but explicit point changes still follow`() {
+        TutorialMcpFixture("GuidedTabActivation").use { fixture ->
+            val source = fixture.source()["sourceId"]!!.jsonPrimitive.content
+            fixture.tutorials.store.saveContext(TutorialContext("ctx_tab", "切换页签", listOf(source)))
+            val record = fixture.tutorials.create("ctx_tab", "逐点教材", "<!-- lessplain:step one source=$source -->\n第一点\n\n<!-- lessplain:step two source=$source -->\n第二点", TutorialResourceState())
+            fixture.onEdt { uiRead {
+                fixture.tutorials.store.saveReading(record.id, TutorialReadingState(mode = TutorialDisplayMode.STEPS))
+                prepareTutorialEditor(fixture.tutorials, record.id)
+                fixture.tutorials.open(record.id)
+                val manager = FileEditorManager.getInstance(fixture.project)
+                val file = manager.openFiles.filterIsInstance<TutorialVirtualFile>().single()
+                val editor = manager.getAllEditors(file).filterIsInstance<TutorialFileEditor>().single()
+                val sourceEditor = fixture.tutorials.sources.follow(source).first
+                fun marks() = sourceEditor.markupModel.allHighlighters.count { it.customRenderer is com.lessplain.ide.SourceSweepRenderer }
+                editor.selectNotify()
+                editor.view.display(TutorialDisplayMode.STEPS)
+                editor.view.active(true)
+                editor.view.enterStep()
+                assertEquals(1, marks())
+                editor.deselectNotify()
+                assertEquals(1, marks(), "切到源码后保留当前讲解")
+                val original = fixture.tutorials.sourceBubble
+                repeat(5) {
+                    editor.selectNotify()
+                    assertEquals(1, marks())
+                    assertSame(original, fixture.tutorials.sourceBubble, "Tab 激活不重建气泡或重新定位")
+                    editor.deselectNotify()
+                }
+                editor.selectNotify()
+                editor.view.steps.move(1)
+                assertEquals("two", editor.view.steps.stepId)
+                assertEquals(1, marks(), "主动切点仍然跟随源码一次")
+            } }
+        }
+    }
+
     @Test fun `source following preserves native caret selection and invalidates changed focus`() {
         TutorialMcpFixture("GuidedSource").use { fixture ->
             val id = fixture.source()["sourceId"]!!.jsonPrimitive.content
@@ -43,7 +79,7 @@ class TutorialGuidedReadingTest {
             val id = fixture.call("lessplain_tutorial_create", buildJsonObject { put("contextId", context); put("title", "逐点阅读"); put("markdown", text) })["tutorial"]!!.jsonObject["id"]!!.jsonPrimitive.content
             fixture.onEdt { uiRead {
                 assertIs<ToggleAction>(ActionManager.getInstance().getAction("ProjectView.AutoscrollFromSource"))
-                val view = TutorialEditorView(fixture.project, id, panel = true)
+                val view = TutorialEditorView(fixture.project, id, panel = true, guided = true)
                 try {
                     assertEquals(TutorialDisplayMode.STEPS, view.mode)
                     assertSame(fixture.tutorials.document(id), view.editor.document)
@@ -60,7 +96,7 @@ class TutorialGuidedReadingTest {
                     assertNull(view.preview.sourceRange)
                     view.display(TutorialDisplayMode.STEPS)
                 } finally { view.close() }
-                val reopened = TutorialEditorView(fixture.project, id, panel = true)
+                val reopened = TutorialEditorView(fixture.project, id, panel = true, guided = true)
                 try { assertEquals("two", reopened.steps.stepId) } finally { reopened.close() }
                 assertContains(fixture.tutorials.store.record(id).sourceIds, source)
             } }

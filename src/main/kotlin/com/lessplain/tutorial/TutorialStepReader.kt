@@ -1,160 +1,108 @@
 package com.lessplain.tutorial
 
-import com.intellij.openapi.command.WriteCommandAction
-import com.intellij.icons.AllIcons
-import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.ui.components.JBCheckBox
-import com.intellij.util.ui.JBUI
-import com.lessplain.ide.captureEditorAnchor
-import com.lessplain.ide.captureSourceFocus
-import com.lessplain.ui.NativeMenuItem
-import com.lessplain.ui.showNativeMenu
-import com.lessplain.ui.compactIconButton
-import java.awt.BorderLayout
-import java.awt.FlowLayout
-import java.awt.event.MouseWheelEvent
-import javax.swing.JLabel
-import javax.swing.JPanel
-import javax.swing.SwingUtilities
-
-/** 同一 Markdown 的逐点阅读和任务式编辑；批注仍使用原文偏移。 */
-internal class TutorialStepReader(
-    private val view: TutorialEditorView,
-    reading: TutorialReadingState,
-) : JPanel(BorderLayout()), AutoCloseable {
+/** 目录选择与气泡导航共用的讲解状态，不再持有逐点展示页面、工具栏或滚轮策略。 */
+internal class TutorialStepReader(private val view: TutorialEditorView, reading: TutorialReadingState) : AutoCloseable {
     private val service = view.service
-    private val follower = TutorialSourceFollower(service.sources) { notice.text = "源码已变化，请重新绑定当前讲解点" }
-    private val wheel = TutorialStepWheel()
-    private val previous = compactIconButton(AllIcons.Actions.Back, "上一点") { move(-1) }
-    private val next = compactIconButton(AllIcons.Actions.Forward, "下一点") { move(1) }
-    private val progress = JLabel("", JLabel.CENTER)
-    private val notice = JLabel()
-    private val follow = JBCheckBox("跟随源码", reading.followSource)
-    private val edit = compactIconButton(AllIcons.Actions.Edit, "修改当前点") { showEditMenu() }
+    private val follower = TutorialSourceFollower(service.sources) { stopFollowing(); notice = "源码已变化，请重新绑定当前讲解点" }
+    private var bubble: TutorialSourceBubble? = null
+    private var presentedId: String? = null
     private var currentId = reading.stepId
     private var points = emptyList<TutorialStep>()
     private var active = false
+    private var pendingEntry = false
     private var closed = false
     private var currentSource: String? = null
+    var notice = ""
+        private set
+    var followSource = reading.followSource
+        private set
     val current get() = points.firstOrNull { it.id == currentId } ?: points.firstOrNull()
     val stepId get() = current?.id
-    val followSource get() = follow.isSelected
-    val available get() = points.isNotEmpty()
+    val answer get() = current?.answerId?.let(service.store::annotation)
+    fun canMove(delta: Int) = points.indexOf(current) + delta in points.indices
 
-    init {
-        border = JBUI.Borders.empty(4, 8)
-        add(JPanel(FlowLayout(FlowLayout.LEADING, JBUI.scale(4), 0)).apply {
-            add(previous)
-            add(progress.apply { border = JBUI.Borders.empty(0, 4) })
-            add(next)
-            add(follow)
-            add(edit)
-        }, BorderLayout.NORTH)
-        add(notice, BorderLayout.SOUTH)
-        follow.addActionListener { if (follow.isSelected) locate() else follower.clear() }
-        prepare()
-    }
-
-    private fun showEditMenu() {
-        showNativeMenu(edit, listOf(
-            NativeMenuItem("修改说明") { editCurrent() },
-            NativeMenuItem("绑定编辑器选中的源码", !service.store.readOnly) { rebind() },
-            NativeMenuItem("向前移动", !service.store.readOnly && points.indexOf(current) > 0) { reorder(-1) },
-            NativeMenuItem("向后移动", !service.store.readOnly && points.indexOf(current) < points.lastIndex) { reorder(1) },
-        ))
-    }
+    init { prepare() }
 
     fun prepare() {
         if (closed) return
         val oldIndex = points.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        points = tutorialSteps(view.editor.document.text)
+        points = tutorialReadingSteps(view.editor.document.text, service.store.annotations(view.id))
         if (points.none { it.id == currentId }) currentId = points.getOrNull(oldIndex.coerceAtMost((points.size - 1).coerceAtLeast(0)))?.id
-        if (currentSource != current?.sourceId) follower.clear()
+        if (currentSource != current?.sourceId || presentedId != null && presentedId != current?.id) stopFollowing()
         currentSource = current?.sourceId
-        val index = points.indexOf(current)
-        progress.text = if (index < 0) "尚未整理讲解点，请切换到整篇预览" else "${index + 1} / ${points.size}"
-        previous.isEnabled = index > 0
-        next.isEnabled = index >= 0 && index < points.lastIndex
-        edit.isEnabled = index >= 0
-        view.preview.sourceRange = if (view.mode == TutorialDisplayMode.STEPS) current?.range else null
+        view.preview.sourceRange = if (view.mode == TutorialDisplayMode.STEPS && answer == null) current?.range else null
+        view.preview.supplementalMarkdown = if (view.mode == TutorialDisplayMode.STEPS) answer?.answer
+            else view.detailAnswerId?.let { id -> service.store.annotations(view.id).firstOrNull { it.id == id }?.answer }
+        if (view.mode != TutorialDisplayMode.STEPS) stopFollowing() else current?.let { bubble?.refresh(it) }
     }
 
     fun move(delta: Int) {
         if (closed || view.mode != TutorialDisplayMode.STEPS) return
-        val point = points.getOrNull(points.indexOf(current) + delta) ?: return
+        points.getOrNull(points.indexOf(current) + delta)?.let { select(it.id) }
+    }
+
+    fun select(id: String) {
+        val point = points.firstOrNull { it.id == id } ?: run {
+            service.store.annotations(view.id).firstOrNull { "answer:${it.id}" == id }?.let(view::openStepQuestion)
+            return
+        }
         currentId = point.id
         view.actions.dismiss()
         view.preview.select(0, 0)
         view.refresh()
-        SwingUtilities.invokeLater {
-            if (!closed) view.preview.followSource(point.start)
-        }
-        locate()
+        if (followSource) follow(force = true)
+        view.onStepSelected?.invoke(point.id)
     }
 
-    fun revealPosition(offset: Int) {
-        points.firstOrNull { offset in it.range }?.let { currentId = it.id }
-        prepare()
+    fun revealPosition(offset: Int) { points.firstOrNull { offset in it.range }?.let { currentId = it.id }; prepare() }
+    fun active(value: Boolean) { active = value; if (value && pendingEntry) { pendingEntry = false; follow() } }
+    fun enter() {
+        if (closed || view.mode != TutorialDisplayMode.STEPS) return
+        pendingEntry = !active
+        if (active) follow()
+    }
+    fun setFollowing(value: Boolean) { followSource = value; if (value) follow(force = true) else stopFollowing() }
+    fun locate() = follow(force = true)
+
+    /** 只有显式选点或定位才联动；普通 Tab 激活不会重复拉回源码。 */
+    private fun follow(force: Boolean = false) {
+        if ((!active && !force) || view.mode != TutorialDisplayMode.STEPS || !force && !followSource) return
+        notice = ""
+        try {
+            val point = current ?: return
+            service.activeStepReader?.takeUnless { it === this }?.stopFollowing()
+            stopFollowing()
+            val index = points.indexOf(point)
+            val previous = points.take(index).lastOrNull { it.sourceId != null }
+            val context = previous ?: points.drop(index + 1).firstOrNull { it.sourceId != null }
+            val target = follower.show(point.sourceId ?: context?.sourceId, highlightCode = point.sourceId != null)
+                ?: com.intellij.openapi.fileEditor.FileEditorManager.getInstance(service.project).selectedTextEditor
+                    ?.let { it to (it.caretModel.offset..it.caretModel.offset) }
+                ?: run { notice = "请先打开一个源码文件，再定位当前讲解"; return }
+            val editor = target.first as? com.intellij.openapi.editor.ex.EditorEx
+                ?: throw TutorialProblem("BUBBLE_UNAVAILABLE", "source", "当前编辑器无法展示内嵌讲解")
+            bubble = TutorialSourceBubble(view, editor, point, target.second, ::question, above = point.sourceId == null && previous == null)
+            presentedId = point.id
+            service.activeStepReader = this
+        } catch (failure: TutorialProblem) { stopFollowing(); notice = "源码未联动：${failure.message}" }
     }
 
-    /** 长点先在内部滚动；一次手势最多推进一点，选择文字和横向滚动不换点。 */
-    fun wheel(event: MouseWheelEvent): Boolean {
-        if (view.mode != TutorialDisplayMode.STEPS || event.isShiftDown || view.preview.selectionStart != view.preview.selectionEnd) return false
-        val bar = view.previewScroll.verticalScrollBar
-        val boundary = if (event.preciseWheelRotation > 0) bar.value + bar.visibleAmount >= bar.maximum - 1 else bar.value <= bar.minimum
-        val delta = wheel.turn(event.preciseWheelRotation, boundary, event.`when`)
-        if (delta != 0) move(delta)
-        return boundary
+    fun stopFollowing() {
+        pendingEntry = false
+        bubble?.close(); bubble = null; presentedId = null
+        follower.clear()
+        if (service.activeStepReader === this) service.activeStepReader = null
     }
-
-    fun active(value: Boolean) {
-        val entered = value && !active
-        active = value
-        if (!value) follower.clear()
-        else if (entered) locate()
+    fun question(selected: String?, range: IntRange?): TutorialAnnotation {
+        val point = current ?: throw TutorialProblem("NOT_FOUND", "step", "当前讲解点不存在")
+        val parent = answer
+        val sourceRange = range ?: point.range
+        val draft = service.annotationDraft(view.id, sourceRange.first, sourceRange.last + 1, "question", parent?.id)
+        return draft.copy(quote = selected?.takeIf { it.isNotBlank() } ?: parent?.answer ?: draft.quote,
+            stepId = parent?.stepId ?: point.id, stepSourceId = point.sourceId)
     }
-
-    private fun locate() {
-        if (!active || view.mode != TutorialDisplayMode.STEPS || !follow.isSelected) return
-        notice.text = ""
-        try { follower.show(current?.sourceId) }
-        catch (failure: TutorialProblem) { follower.clear(); notice.text = "源码未联动：${failure.message}" }
+    fun askFromTutorial() = service.attempt {
+        view.openStepQuestion(question(view.preview.selectedText, view.preview.selectedSource().takeIf { answer == null }))
     }
-
-    private fun editCurrent() {
-        val point = current ?: return
-        view.display(TutorialDisplayMode.EDIT)
-        view.editor.caretModel.moveToOffset(point.start.coerceAtMost(view.editor.document.textLength))
-        view.editor.scrollingModel.scrollToCaret(com.intellij.openapi.editor.ScrollType.MAKE_VISIBLE)
-        view.editor.contentComponent.requestFocusInWindow()
-    }
-
-    private fun rebind() = service.attempt {
-        val point = current ?: return@attempt
-        val editor = FileEditorManager.getInstance(service.project).selectedTextEditor
-            ?: throw TutorialProblem("SOURCE_NOT_FOUND", "selection", "请先在源码编辑器选中对应片段")
-        tutorialRequire(editor.selectionModel.hasSelection(), "INVALID_RANGE", "selection", "请先在源码编辑器选中对应片段")
-        val anchor = captureEditorAnchor(service.project, editor)
-            ?: throw TutorialProblem("SOURCE_NOT_FOUND", "selection", "选区需要位于项目源码内")
-        val focus = captureSourceFocus(editor.document.text, anchor.path, editor.selectionModel.selectionStart, editor.selectionModel.selectionEnd, anchor.symbol)
-        val source = service.sources.capture(anchor.path, focus.anchor.text, focus.start, focus.end)
-        val doc = view.editor.document
-        val marker = "<!-- lessplain:step ${point.id} source=${source.id} -->\n"
-        WriteCommandAction.runWriteCommandAction(service.project, "绑定讲解源码", null, Runnable { doc.replaceString(point.markerStart, point.start, marker) })
-        view.refresh()
-        locate()
-    }
-
-    private fun reorder(delta: Int) {
-        val point = current ?: return
-        val other = points.getOrNull(points.indexOf(point) + delta) ?: return
-        val doc = view.editor.document
-        val first = if (delta < 0) other else point
-        val second = if (delta < 0) point else other
-        val replacement = doc.text.substring(second.markerStart, second.end).trimEnd() + "\n\n" + doc.text.substring(first.markerStart, first.end).trimEnd() + "\n\n"
-        WriteCommandAction.runWriteCommandAction(service.project, "调整讲解顺序", null, Runnable { doc.replaceString(first.markerStart, second.end, replacement) })
-        view.refresh()
-    }
-
-    override fun close() { closed = true; follower.close() }
+    override fun close() { closed = true; stopFollowing(); follower.close() }
 }

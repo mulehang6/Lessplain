@@ -7,9 +7,27 @@ internal data class TutorialStep(
     val markerStart: Int,
     val start: Int,
     val end: Int,
+    val answerId: String? = null,
 ) {
     val range get() = start until end
 }
+
+/** 回答引用持久问答；按追问树的先序排列，结构层级与气泡前后导航使用同一顺序。 */
+internal fun tutorialReadingSteps(markdown: String, annotations: List<TutorialAnnotation>): List<TutorialStep> =
+    tutorialSteps(markdown).flatMap { step ->
+        val notes = annotations.filter { it.stepId == step.id && it.status == "answered" && it.answer.isNotBlank() }
+        val ids = notes.map { it.id }.toSet()
+        val children = notes.groupBy { it.parentId?.takeIf(ids::contains) }
+        val ordered = mutableListOf<TutorialStep>(step)
+        fun append(parent: String?) {
+            children[parent].orEmpty().forEach { note ->
+                ordered.add(step.copy(id = "answer:${note.id}", sourceId = note.stepSourceId ?: step.sourceId, answerId = note.id))
+                append(note.id)
+            }
+        }
+        append(null)
+        ordered
+    }
 
 internal fun tutorialSteps(markdown: String, strict: Boolean = false): List<TutorialStep> {
     if (!markdown.contains("<!-- lessplain:step")) return emptyList()
@@ -32,7 +50,8 @@ internal fun tutorialSteps(markdown: String, strict: Boolean = false): List<Tuto
 /** 普通链接与讲解点的主锚点一起参与来源校验和持久化。 */
 internal fun tutorialSourceIds(markdown: String): List<String> = (
     Regex("lessplain://source/([^\\s)]+)").findAll(markdown).map { it.groupValues[1] }.toList() +
-        tutorialSteps(markdown).mapNotNull { it.sourceId }
+        tutorialSteps(markdown).mapNotNull { it.sourceId } +
+        parseMarkdown(markdown).mapNotNull { it.sourceId }
     ).distinct()
 
 /** 整点移动时按稳定身份迁移批注，重复引文也不会落到另一个讲解点。 */
@@ -45,28 +64,4 @@ internal fun movedStepAnnotation(note: TutorialAnnotation, before: String, after
     val end = start + note.end - note.start
     if (end > after.length || after.substring(start, end) != note.quote) return null
     return note.copy(start = start, end = end)
-}
-
-/** 一次连续滚轮手势最多换一点，长点先正常滚动，选区和缩放不进入此策略。 */
-internal class TutorialStepWheel {
-    private var lastEvent = Long.MIN_VALUE
-    private var changed = false
-    private var direction = 0
-    private var accumulated = 0.0
-
-    fun turn(rotation: Double, atBoundary: Boolean, time: Long): Int {
-        val nextDirection = if (rotation > 0) 1 else if (rotation < 0) -1 else return 0
-        if (lastEvent == Long.MIN_VALUE || time - lastEvent > 220 || direction != nextDirection) {
-            changed = false
-            accumulated = 0.0
-        }
-        lastEvent = time
-        direction = nextDirection
-        if (!atBoundary) { accumulated = 0.0; return 0 }
-        if (changed) return 0
-        accumulated += kotlin.math.abs(rotation)
-        if (accumulated < 1.0) return 0
-        changed = true
-        return direction
-    }
 }

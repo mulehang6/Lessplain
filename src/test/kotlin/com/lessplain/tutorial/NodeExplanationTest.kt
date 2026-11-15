@@ -3,7 +3,7 @@ package com.lessplain.tutorial
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.ui.NodeExplanationPanel
+import com.lessplain.ui.TutorialPanel
 import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
 import kotlin.test.*
@@ -80,28 +80,26 @@ class NodeExplanationTest {
     }
 
     @Test
-    fun `full panel shares canonical document and keeps tab reading independent after returning to graph`() {
+    fun `full panel shares canonical document and reads legacy panel progress`() {
         TutorialMcpFixture("ExplanationPanel").use { fixture ->
             fixture.source()
             val context = fixture.call("lessplain_context_capture", buildJsonObject { put("question", "细讲") })["contextId"]!!.jsonPrimitive.content
             val tutorial = fixture.call("lessplain_tutorial_create", buildJsonObject {
                 put("contextId", context); put("title", "细讲"); put("markdown", "# 标题\n\n原有正文和上下文。")
             })["tutorial"]!!.jsonObject["id"]!!.jsonPrimitive.content
-            val record = UnderstandingRecord("record", 1, null, null, "问题", "", context,
-                UnderstandingGraph(listOf(GraphNode("a", "第一步", tutorialId = tutorial), GraphNode("b", "另一分支")), emptyList()), 0)
             fixture.onEdt {
                 fixture.tutorials.store.saveReading(tutorial, TutorialReadingState(caret = 1))
-                val panel = NodeExplanationPanel(fixture.graphs, record, "a", {})
+                val panel = TutorialPanel(fixture.graphs, tutorial, TutorialOrigin(), back = {})
                 try {
-                    assertSame(fixture.tutorials.document(tutorial), panel.view!!.editor.document)
-                    panel.view!!.editor.caretModel.moveToOffset(4)
+                    assertSame(fixture.tutorials.document(tutorial), panel.view.editor.document)
+                    panel.view.editor.caretModel.moveToOffset(4)
                     assertEquals(1, fixture.tutorials.store.reading(tutorial).caret)
                     fixture.tutorials.edit(tutorial, 1, listOf(TutorialEdit("原有正文和上下文。", "整合补问后的解释。")))
-                    assertContains(panel.view!!.editor.document.text, "整合补问后的解释。")
+                    assertContains(panel.view.editor.document.text, "整合补问后的解释。")
                 } finally { panel.close() }
                 assertEquals(4, fixture.tutorials.store.reading(tutorial, panel = true).caret)
-                val reopened = NodeExplanationPanel(fixture.graphs, record, "a", {})
-                try { assertEquals(4, reopened.view!!.editor.caretModel.offset) } finally { reopened.close() }
+                val reopened = TutorialPanel(fixture.graphs, tutorial, TutorialOrigin(), back = {})
+                try { assertEquals(4, reopened.view.editor.caretModel.offset) } finally { reopened.close() }
             }
         }
     }

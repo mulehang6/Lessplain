@@ -2,9 +2,7 @@ package com.lessplain.tutorial
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.Disposer
 import com.lessplain.ui.PopupUi
-import com.lessplain.ui.nativePopupBuilder
 import com.lessplain.ui.ListSelectionPanel
 import com.intellij.ui.SearchTextField
 import com.intellij.ui.components.JBList
@@ -29,16 +27,7 @@ import javax.swing.JButton
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
-/** 目录独立弹出，工具窗口保留理解图的内容和导航。 */
-internal fun showTutorialLibrary(project: Project, anchor: Component?) {
-    val library = TutorialLibrary(project)
-    val popup = nativePopupBuilder(library, library.search.textEditor, "教程目录", cancelOnOutside = true) { !library.composition.active && !project.getService(TutorialService::class.java).deleteConfirming }
-        .setResizable(true).setDimensionServiceKey(project, "Lessplain.TutorialLibrary", false).createPopup()
-    library.opened = { popup.cancel() }
-    Disposer.register(popup, library)
-    if (anchor != null && anchor.isShowing) popup.showUnderneathOf(anchor) else popup.showCenteredInCurrentWindow(project)
-}
-
+/** 持续存活的教程目录页；搜索结果不覆盖普通目录的浏览位置。 */
 internal class TutorialLibrary(project: Project) : JPanel(BorderLayout(0, JBUI.scale(8))), Disposable {
     private val service = project.getService(TutorialService::class.java)
     val search = SearchTextField()
@@ -78,7 +67,9 @@ internal class TutorialLibrary(project: Project) : JPanel(BorderLayout(0, JBUI.s
             override fun caretPositionChanged(event: java.awt.event.InputMethodEvent) = Unit
         })
         add(search, BorderLayout.NORTH)
-        results.add(JBScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER), "list")
+        results.add(JBScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
+            border = JBUI.Borders.empty(); viewportBorder = null
+        }, "list")
         results.add(catalog, "catalog")
         add(results, BorderLayout.CENTER)
         add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEADING)).apply {
@@ -104,12 +95,19 @@ internal class TutorialLibrary(project: Project) : JPanel(BorderLayout(0, JBUI.s
                 }, BorderLayout.CENTER)
             }
         }
-        com.lessplain.ui.installListDeletionMenu(list, "删除", { !service.store.readOnly }) { service.deleteTutorial(it.id) }
+        com.lessplain.ui.installListDeletionMenu(list, "删除", { !service.store.readOnly }, present = { owner, items, point ->
+            val target = list.selectedValue
+            val open = com.lessplain.ui.NativeMenuItem("在编辑器打开", target != null) { target?.let { service.attempt { service.open(it.id) } } }
+            com.lessplain.ui.showNativeMenu(owner, listOf(open) + items, point)
+        }) { service.deleteTutorial(it.id) }
         ToolTipManager.sharedInstance().registerComponent(list)
         list.addMouseListener(object : MouseAdapter() {
             override fun mouseExited(event: MouseEvent) { hoverAt(null) }
             override fun mouseClicked(event: MouseEvent) {
-                if (event.button == MouseEvent.BUTTON1 && event.clickCount == 1) cellAt(event.point)?.let { list.selectedIndex = it; open() }
+                if (event.button == MouseEvent.BUTTON1) cellAt(event.point)?.let {
+                    list.selectedIndex = it
+                    if (event.clickCount == 2) open()
+                }
             }
         })
         list.addMouseMotionListener(object : java.awt.event.MouseMotionAdapter() {
@@ -137,10 +135,12 @@ internal class TutorialLibrary(project: Project) : JPanel(BorderLayout(0, JBUI.s
             })
         }
         search.addDocumentListener(object : DocumentListener {
-            override fun insertUpdate(event: DocumentEvent) = refresh()
-            override fun removeUpdate(event: DocumentEvent) = refresh()
-            override fun changedUpdate(event: DocumentEvent) = refresh()
+            private fun changed() { service.catalogSession.search = search.text; refresh() }
+            override fun insertUpdate(event: DocumentEvent) = changed()
+            override fun removeUpdate(event: DocumentEvent) = changed()
+            override fun changedUpdate(event: DocumentEvent) = changed()
         })
+        search.text = service.catalogSession.search
         refresh()
     }
     fun cellAt(point: Point): Int? = list.locationToIndex(point).takeIf { it >= 0 && list.getCellBounds(it, it)?.contains(point) == true }
@@ -158,7 +158,7 @@ internal class TutorialLibrary(project: Project) : JPanel(BorderLayout(0, JBUI.s
     private fun paths(record: TutorialRecord) = record.sourceIds.map { service.store.source(it).path }.distinct().joinToString().ifBlank { "独立学习文档" }
     private fun open() {
         if (catalogVisible) catalog.openSelection()
-        else list.selectedValue?.let { service.open(it.id); opened() }
+        else list.selectedValue?.let { service.attempt { saveViewport(); service.navigation.openInPanel(it.id); opened() } }
     }
     private fun refresh() {
         val selected = list.selectedValue?.id
@@ -167,11 +167,13 @@ internal class TutorialLibrary(project: Project) : JPanel(BorderLayout(0, JBUI.s
         model.clear()
         service.store.list().filter { it.title.contains(search.text, true) || it.markdown.contains(search.text, true) }.sortedByDescending { it.createdAt }.forEach(model::addElement)
         list.selectedIndex = (0 until model.size).find { model[it].id == selected } ?: previous.coerceAtMost(model.size - 1)
-        catalog.refresh(service.store.list())
-        catalogVisible = search.text.isBlank() && service.catalog.snapshot().isNotEmpty()
+        if (search.text.isBlank()) catalog.refresh(service.store.list())
+        catalogVisible = search.text.isBlank()
         pages.show(results, if (catalogVisible) "catalog" else "list")
     }
-    override fun dispose() { subscription.close(); ToolTipManager.sharedInstance().unregisterComponent(list) }
+    fun saveViewport() { if (catalogVisible) catalog.saveViewport() }
+    fun restoreViewport() { if (catalogVisible) catalog.restoreViewport() }
+    override fun dispose() { saveViewport(); catalog.close(); subscription.close(); ToolTipManager.sharedInstance().unregisterComponent(list) }
 }
 
 private fun html(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

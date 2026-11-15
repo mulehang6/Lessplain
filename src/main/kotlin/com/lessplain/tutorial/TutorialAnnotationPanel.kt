@@ -160,7 +160,7 @@ internal class TutorialAnnotationPanel(
         if (service.store.readOnly) return
         val item = service.store.annotation(currentId)
         open(TutorialAnnotation(newId("q"), item.materialId, "question", item.start, item.end, selected,
-            parentId = item.id, orphaned = item.orphaned))
+            parentId = item.id, orphaned = item.orphaned, stepId = item.stepId, stepSourceId = item.stepSourceId))
     }
 
     private fun requestSubmit() {
@@ -226,7 +226,8 @@ internal class TutorialAnnotationPanel(
                 answer.caretPosition = caret.coerceAtMost(answer.document.length)
             }
             quote.text = (if (item.orphaned) "原文已删除，保留快照：\n" else "原文：\n") + item.quote
-            val showAnswer = item.kind == "question" && (item.answer.isNotEmpty() || item.answerMaterialId != null)
+            val inReadingSequence = item.stepId != null && tutorialSteps(service.store.record(item.materialId).markdown).any { it.id == item.stepId }
+            val showAnswer = !inReadingSequence && item.kind == "question" && (item.answer.isNotEmpty() || item.answerMaterialId != null)
             if (showAnswer && split.secondComponent == null) split.secondComponent = answerPanel
             else if (!showAnswer && split.secondComponent != null) split.secondComponent = null
             materialLink.isVisible = item.answerMaterialId != null

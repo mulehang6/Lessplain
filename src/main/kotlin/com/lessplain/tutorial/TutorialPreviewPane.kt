@@ -19,11 +19,13 @@ import javax.swing.text.View
 import javax.swing.text.ViewFactory
 
 /** 单一只读文本流提供跨段落选择，资源使用真实组件，不拦截文本命中。 */
-internal class TutorialPreviewPane(private val editor: Editor, private val service: TutorialService, private val tutorialId: String) : JTextPane(), AutoCloseable {
+internal class TutorialPreviewPane(private val editor: Editor, private val service: TutorialService, private val tutorialId: String, private val appearance: Editor = editor) : JTextPane(), AutoCloseable {
     var model = TutorialPreviewModel("")
         private set
     private var markdown: String? = null
     var sourceRange: IntRange? = null
+    var supplementalMarkdown: String? = null
+    var hideHeadings = false
     private var renderedRange: IntRange? = null
     private val diagrams = mutableMapOf<String, TutorialDiagramView>()
     private val simulations = mutableMapOf<String, TutorialSimulationView>()
@@ -38,6 +40,11 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
     init {
         isEditable = false
         margin = JBUI.insets(18, 24)
+        addMouseMotionListener(object : java.awt.event.MouseMotionAdapter() {
+            override fun mouseMoved(event: java.awt.event.MouseEvent) {
+                cursor = java.awt.Cursor.getPredefinedCursor(if (linkAt(event.point) != null) java.awt.Cursor.HAND_CURSOR else java.awt.Cursor.TEXT_CURSOR)
+            }
+        })
         editorKit = object : StyledEditorKit() {
             override fun getViewFactory(): ViewFactory {
                 val standard = super.getViewFactory()
@@ -53,10 +60,11 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
     override fun getScrollableTracksViewportWidth() = true
 
     fun refresh(): Int {
-        val next = service.store.record(tutorialId).markdown
-        val scheme = editor.colorsScheme
-        val key = "${UIUtil.getLabelFont()}:${scheme.editorFontName}:${scheme.editorFontSize}:${scheme.defaultForeground.rgb}:${scheme.defaultBackground.rgb}"
-        val reading = tracking.take()
+        val next = supplementalMarkdown ?: service.store.record(tutorialId).markdown
+        val scheme = appearance.colorsScheme
+        val key = "${UIUtil.getLabelFont()}:${scheme.editorFontName}:${scheme.editorFontSize}:${scheme.defaultForeground.rgb}:${scheme.defaultBackground.rgb}:$hideHeadings"
+        val tracked = tracking.take()
+        val reading = if (supplementalMarkdown == null) tracked else PreviewPosition(model.sourceAt(caretPosition), model.selection(selectionStart, selectionEnd), topSource())
         val resources = service.store.resource(tutorialId)
         val available = (resources.diagrams.map { "diagram/${it.id}" } + resources.simulations.map { "simulation/${it.id}" }).toSet()
         val referenced = model.parts.map { "${it.block.kind}/${it.block.resourceId}" }.toSet()
@@ -68,7 +76,7 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
         resources.diagrams.forEach { value -> diagrams.filterKeys { it.substringBefore('#') == "diagram/${value.id}" }.values.forEach { it.refresh(value) } }
         resources.simulations.forEach { value -> simulations.filterKeys { it.substringBefore('#') == "simulation/${value.id}" }.values.forEach { it.refresh(value) } }
         highlighter.removeAllHighlights()
-        val annotations = service.store.annotations(tutorialId).filterNot { it.orphaned }
+        val annotations = if (supplementalMarkdown == null) service.store.annotations(tutorialId).filterNot { it.orphaned } else emptyList()
         annotationInkRuns(annotations).forEach { run ->
             val a = model.visibleAt(run.start); val b = model.visibleAt(run.end)
             if (b > a) highlighter.addHighlight(a, b, TutorialRangePainter { g, region -> paintInk(g, region, run.kind, run.seed) })
@@ -80,7 +88,7 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
     private fun rebuild(next: String, key: String, reading: PreviewPosition) {
         val selection = reading.selection
         val oldCaret = reading.caret
-        model = TutorialPreviewModel(next, sourceRange); markdown = next; fontKey = key; renderedRange = sourceRange
+        model = TutorialPreviewModel(next, sourceRange, !hideHeadings); markdown = next; fontKey = key; renderedRange = sourceRange
         val occurrences = mutableMapOf<String, Int>()
         val resourceKeys = model.parts.filter { it.block.kind in setOf("diagram", "simulation") }.associateWith {
             val id = "${it.block.kind}/${it.block.resourceId}"
@@ -91,10 +99,10 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
         simulations.keys.filterNot { it in resourceKeys.values }.toList().forEach { simulations.remove(it)?.close() }
         text = model.text
         val ui = UIUtil.getLabelFont()
-        val scale = editor.colorsScheme.editorFontSize.toFloat() / com.intellij.openapi.editor.colors.EditorColorsManager.getInstance().globalScheme.editorFontSize.coerceAtLeast(1)
+        val scale = appearance.colorsScheme.editorFontSize.toFloat() / com.intellij.openapi.editor.colors.EditorColorsManager.getInstance().globalScheme.editorFontSize.coerceAtLeast(1)
         font = ui.deriveFont(ui.size2D * scale)
-        foreground = editor.colorsScheme.defaultForeground
-        background = editor.colorsScheme.defaultBackground
+        foreground = appearance.colorsScheme.defaultForeground
+        background = appearance.colorsScheme.defaultBackground
         val body = SimpleAttributeSet().apply {
             StyleConstants.setFontFamily(this, font.family); StyleConstants.setFontSize(this, font.size)
             StyleConstants.setForeground(this, foreground)
@@ -112,8 +120,8 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
             when {
                 block.kind.startsWith("heading") -> { StyleConstants.setBold(attrs, true); StyleConstants.setFontSize(attrs, font.size + 6) }
                 block.kind == "code" -> {
-                    StyleConstants.setFontFamily(attrs, editor.colorsScheme.getFont(EditorFontType.PLAIN).family)
-                    StyleConstants.setFontSize(attrs, editor.colorsScheme.editorFontSize)
+                    StyleConstants.setFontFamily(attrs, appearance.colorsScheme.getFont(EditorFontType.PLAIN).family)
+                    StyleConstants.setFontSize(attrs, appearance.colorsScheme.editorFontSize)
                 }
                 block.kind in setOf("diagram", "simulation") -> {
                     val occurrence = resourceKeys.getValue(part)
@@ -128,12 +136,12 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
                     when (style.kind) {
                         "strong" -> StyleConstants.setBold(this, true)
                         "emphasis" -> StyleConstants.setItalic(this, true)
-                        "code" -> { StyleConstants.setFontFamily(this, editor.colorsScheme.editorFontName); StyleConstants.setFontSize(this, editor.colorsScheme.editorFontSize) }
+                        "code" -> { StyleConstants.setFontFamily(this, appearance.colorsScheme.editorFontName); StyleConstants.setFontSize(this, appearance.colorsScheme.editorFontSize) }
                         "link" -> { StyleConstants.setUnderline(this, true); StyleConstants.setForeground(this, UIUtil.getListSelectionBackground(true)) }
                     }
                 }, false)
             }
-            if (block.kind == "code") styleTutorialCode(styledDocument, part.from, part.mapped.text, block.language, editor)
+            if (block.kind == "code") styleTutorialCode(styledDocument, part.from, part.mapped.text, block.language, appearance)
         }
         caretPosition = model.visibleAt(oldCaret).coerceAtMost(document.length)
         if (selection != null) select(model.visibleAt(selection.first), model.visibleAt(selection.last + 1))
@@ -166,9 +174,15 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
     fun topSource(): Int = model.sourceAt(viewToModel2D(visibleRect.location))
     /** 链接与批注共用真实文字命中，行末空白不能触发链接。 */
     fun linkAt(point: Point): String? {
-        if (selectionStart != selectionEnd || hoverSourceAt(point) == null) return null
+        if (selectionStart != selectionEnd) return null
         val position = viewToModel2D(point)
         val part = model.parts.firstOrNull { position in it.from until it.to } ?: return null
+        part.block.sourceId?.let { id ->
+            val from = modelToView2D(part.from)?.bounds ?: return null
+            val to = modelToView2D(part.to)?.bounds ?: return null
+            if (point.y in from.y until to.y + to.height) return "lessplain://source/$id"
+        }
+        if (hoverSourceAt(point) == null) return null
         return part.mapped.styles.firstOrNull { it.kind == "link" && position - part.from in it.start until it.end }?.href
     }
     fun openLink(point: Point) {

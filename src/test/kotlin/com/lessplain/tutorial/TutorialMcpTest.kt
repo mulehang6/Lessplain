@@ -123,6 +123,7 @@ class TutorialMcpTest {
             call("lessplain_feedback_consume", """{"ids":["${feedback.id}"]}""")
             call("lessplain_feedback_consume", """{"ids":["${feedback.id}"]}""")
             assertTrue(graphs.repository.recentQuestions().none { it.id == feedback.id })
+            onEdt { prepareTutorialEditor(tutorials, tutorialId) }
             call("lessplain_reveal", """{"id":"$tutorialId"}""")
             assertEquals(tools.keys, seen)
 

@@ -15,12 +15,16 @@ internal class TutorialSourceFollower(private val sources: TutorialSources, priv
     private var listener: com.intellij.openapi.editor.event.DocumentListener? = null
     private var listenerLifetime: com.intellij.openapi.Disposable? = null
 
-    fun show(sourceId: String?) {
+    fun show(sourceId: String?, highlightCode: Boolean = true): Pair<Editor, IntRange>? {
         clear()
-        if (sourceId == null) return
+        if (sourceId == null) return null
         val (target, range) = sources.follow(sourceId)
+        target.foldingModel.runBatchFoldingOperation {
+            target.foldingModel.allFoldRegions.filter { !it.isExpanded && it.startOffset <= range.last && it.endOffset > range.first }
+                .forEach { it.isExpanded = true }
+        }
         editor = target
-        highlight = target.markupModel.addRangeHighlighter(range.first, range.last + 1,
+        if (highlightCode) highlight = target.markupModel.addRangeHighlighter(range.first, range.last + 1,
             HighlighterLayer.SELECTION - 1, null, HighlighterTargetArea.EXACT_RANGE).apply {
             customRenderer = SourceSweepRenderer { 1f }
         }
@@ -40,6 +44,7 @@ internal class TutorialSourceFollower(private val sources: TutorialSources, priv
             target.document.addDocumentListener(it, lifetime)
         }
         target.scrollingModel.scrollTo(target.offsetToLogicalPosition(range.first), ScrollType.MAKE_VISIBLE)
+        return target to range
     }
 
     fun clear() {

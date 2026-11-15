@@ -35,17 +35,6 @@ class TutorialStepsTest {
         assertNull(concept.sourceId)
     }
 
-    @Test fun `wheel respects content boundary direction and gesture inertia`() {
-        val wheel = TutorialStepWheel()
-        assertEquals(0, wheel.turn(1.0, false, 1))
-        assertEquals(0, wheel.turn(.3, true, 10))
-        assertEquals(1, wheel.turn(.8, true, 20))
-        assertEquals(0, wheel.turn(2.0, true, 30))
-        assertEquals(0, wheel.turn(.8, true, 100))
-        assertEquals(-1, wheel.turn(-1.0, true, 110))
-        assertEquals(-1, wheel.turn(-1.0, true, 400))
-    }
-
     @Test fun `moving a whole point keeps repeated annotations attached to the right point`() {
         val a = "<!-- lessplain:step a -->\n\n重复解释。\n\n"
         val b = "<!-- lessplain:step b -->\n\n重复解释。\n\n"

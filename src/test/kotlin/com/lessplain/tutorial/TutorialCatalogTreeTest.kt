@@ -24,26 +24,37 @@ class TutorialCatalogTreeTest {
                 val alternate = catalog.createFolder(null, "另一条阅读路线")
                 catalog.place(id, "第一遍", alternate.id)
                 var opened = 0
+                val host = com.lessplain.ui.UnderstandingPanel(fixture.graphs)
                 val panel = TutorialCatalogTree(fixture.tutorials) { opened++ }
-                panel.refresh(fixture.tutorials.store.list())
-                val root = panel.tree.model.root as DefaultMutableTreeNode
-                assertEquals(2, root.childCount)
-                val course = root.getChildAt(0) as DefaultMutableTreeNode
-                val path = TreePath(course.path)
-                panel.tree.selectionPath = path
-                panel.openSelection()
-                assertTrue(panel.tree.isExpanded(path))
-                val chapter = course.getChildAt(0) as DefaultMutableTreeNode
-                val first = chapter.getChildAt(0) as DefaultMutableTreeNode
-                assertEquals("第一遍", first.userObject.toString())
-                panel.tree.selectionPath = TreePath(first.path)
-                panel.openSelection()
-                assertEquals(1, opened)
-                assertEquals(1, fixture.tutorials.store.list().size)
-                catalog.rename((catalog.snapshot().first { it.title == "基础" }).id, "入门")
-                panel.refresh(fixture.tutorials.store.list())
-                assertEquals("第一遍", (panel.tree.selectionPath!!.lastPathComponent as DefaultMutableTreeNode).userObject.toString())
-                assertEquals("同一份正文", fixture.tutorials.document(id).text)
+                try {
+                    panel.refresh(fixture.tutorials.store.list())
+                    val root = panel.tree.model.root as DefaultMutableTreeNode
+                    assertEquals(2, root.childCount)
+                    val course = root.getChildAt(0) as DefaultMutableTreeNode
+                    val path = TreePath(course.path)
+                    panel.tree.selectionPath = path
+                    panel.openSelection()
+                    assertTrue(panel.tree.isExpanded(path))
+                    val chapter = course.getChildAt(0) as DefaultMutableTreeNode
+                    val first = chapter.getChildAt(0) as DefaultMutableTreeNode
+                    assertEquals("第一遍", first.userObject.toString())
+                    panel.tree.selectionPath = TreePath(first.path)
+                    val bounds = panel.tree.getPathBounds(TreePath(first.path))!!
+                    fun click(count: Int, y: Int = bounds.y + 5) = panel.tree.dispatchEvent(java.awt.event.MouseEvent(panel.tree, java.awt.event.MouseEvent.MOUSE_CLICKED, 0, 0, bounds.x + 5, y, count, false, java.awt.event.MouseEvent.BUTTON1))
+                    click(1)
+                    assertEquals(0, opened, "单击只选中，不打开教程")
+                    click(2)
+                    assertEquals(1, opened)
+                    click(2, panel.tree.preferredSize.height + 50)
+                    assertEquals(1, opened, "双击空白不能打开选中的教程")
+                    panel.openSelection()
+                    assertEquals(2, opened)
+                    assertEquals(1, fixture.tutorials.store.list().size)
+                    catalog.rename((catalog.snapshot().first { it.title == "基础" }).id, "入门")
+                    panel.refresh(fixture.tutorials.store.list())
+                    assertEquals("第一遍", (panel.tree.selectionPath!!.lastPathComponent as DefaultMutableTreeNode).userObject.toString())
+                    assertEquals("同一份正文", fixture.tutorials.document(id).text)
+                } finally { panel.close(); com.intellij.openapi.util.Disposer.dispose(host) }
             }
         }
     }

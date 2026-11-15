@@ -19,6 +19,7 @@ class TutorialOpeningThreadingTest {
             val service = fixture.project.getService(TutorialService::class.java)
             service.store.saveContext(TutorialContext("ctx_opening", "测试打开", emptyList()))
             val record = service.create("ctx_opening", "打开教程", "原文", TutorialResourceState())
+            prepareTutorialEditor(service, record.id)
             var result: Result<Unit>? = null
             SwingUtilities.invokeAndWait {
                 result = runCatching {

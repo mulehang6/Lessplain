@@ -109,6 +109,8 @@ data class TutorialAnnotation(
     val parentId: String? = null,
     val orphaned: Boolean = false,
     val relocatable: Boolean = false,
+    val stepId: String? = null,
+    val stepSourceId: String? = null,
 )
 
 @Serializable
@@ -124,6 +126,7 @@ data class TutorialReadingState(
 )
 
 @Serializable
+/** STEPS 仅兼容旧存档并用于目录气泡会话；公开详情只使用三种正文布局。 */
 enum class TutorialDisplayMode { EDIT, PREVIEW, SPLIT, STEPS }
 
 @Serializable

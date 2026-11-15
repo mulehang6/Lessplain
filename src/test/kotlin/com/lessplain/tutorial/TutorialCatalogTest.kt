@@ -5,15 +5,13 @@ import kotlin.test.*
 
 class TutorialCatalogTest {
     @Test
-    fun `nested folders and shared references persist reorder and move without copying content`() {
+    fun `nested folders and shared references persist and move without copying content`() {
         var saved: String? = null
         val catalog = TutorialCatalog({ saved }) { saved = it }
         val course = catalog.createFolder(null, "Agent 完整流程")
         val chapter = catalog.createFolder(course.id, "第一遍")
         val first = catalog.place("tut_one", "普通回复", chapter.id)
         val second = catalog.place("tut_two", "工具调用", chapter.id)
-        catalog.reorder(second.id, -1)
-        assertEquals(listOf(second.id, first.id), catalog.children(chapter.id).map { it.id })
         catalog.place("tut_one", "普通回复", course.id)
         assertEquals(2, catalog.snapshot().count { it.tutorialId == "tut_one" })
         catalog.move(first.id, course.id)

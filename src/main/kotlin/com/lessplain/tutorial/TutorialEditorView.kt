@@ -28,7 +28,14 @@ import javax.swing.SwingUtilities
 import javax.swing.Timer
 
 /** 编辑与只读预览明确分离，模式切换不替换规范 Document 或输入状态。 */
-internal class TutorialEditorView(private val project: Project, val id: String, private val panel: Boolean = false) : JPanel(BorderLayout()), AutoCloseable, com.intellij.openapi.editor.colors.EditorColorsListener {
+internal class TutorialEditorView(
+    private val project: Project,
+    val id: String,
+    private val panel: Boolean = false,
+    reading: TutorialReadingState? = null,
+    back: TutorialBack? = null,
+    guided: Boolean = false,
+) : JPanel(BorderLayout()), AutoCloseable, com.intellij.openapi.editor.colors.EditorColorsListener {
     val service = project.getService(TutorialService::class.java)
     val editor = EditorFactory.getInstance().createEditor(service.document(id), project)
     val preview = TutorialPreviewPane(editor, service, id)
@@ -40,21 +47,32 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
     private val body = JPanel(BorderLayout())
     val split = OnePixelSplitter(false, 0.5f).apply { setHonorComponentsMinimumSize(false) }
     val tabActions = TutorialLayoutActions(this)
-    private val initialReading = service.store.reading(id, panel)
-    var mode = if (panel && initialReading.stepId == null && tutorialSteps(editor.document.text).isNotEmpty()) TutorialDisplayMode.STEPS else initialReading.mode
+    internal val backButton = back?.let { com.lessplain.ui.compactIconButton(com.intellij.icons.AllIcons.Actions.Back, it.label, it.action) }
+    private val initialReading = reading ?: service.store.reading(id, panel)
+    private var divider = initialReading.divider
+    var mode = if (guided) TutorialDisplayMode.STEPS else initialReading.mode.takeUnless { it == TutorialDisplayMode.STEPS } ?: TutorialDisplayMode.PREVIEW
         private set
     internal val steps = TutorialStepReader(this, initialReading)
+    internal var onStepSelected: ((String) -> Unit)? = null
+    internal var detailAnswerId: String? = null
+    private val displayingAnswer get() = detailAnswerId != null || mode == TutorialDisplayMode.STEPS && steps.answer != null
+    private val answerSelection = TutorialAnswerSelection(preview, { displayingAnswer }) { steps.askFromTutorial() }
     val focusTarget get() = if (mode == TutorialDisplayMode.EDIT) editor.contentComponent else preview
     private var registration: AutoCloseable? = null
     private var closed = false
     private var syncing = false
     private var refreshing = false
+    private var readingToRestore: TutorialReadingState? = initialReading
+    private var displayGeneration = 0
     private val timer = Timer(120) { com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!closed) uiRead { refresh() } } }.apply { isRepeats = false }
     private val fonts = com.lessplain.ui.CanvasUiFonts(emptyList()) { timer.restart() }
     private val subscription = service.onChanged { changed -> if (changed == id && !closed) timer.restart() }
 
     init {
-        previewScroll.onStepWheel = steps::wheel
+        if (!panel) tabActions.add(object : com.intellij.openapi.project.DumbAwareAction("移回插件窗口", "接着当前进度在插件窗口阅读", com.intellij.icons.AllIcons.Actions.MoveToWindow) {
+            override fun getActionUpdateThread() = com.intellij.openapi.actionSystem.ActionUpdateThread.EDT
+            override fun actionPerformed(event: com.intellij.openapi.actionSystem.AnActionEvent) { service.attempt { service.navigation.moveToPanel(id) } }
+        })
         editor.settings.apply { isUseSoftWraps = true; additionalColumnsCount = 0; isShowIntentionBulb = false }
         (editor as? com.intellij.openapi.editor.ex.EditorEx)?.highlighter = com.intellij.openapi.editor.highlighter.EditorHighlighterFactory.getInstance().createEditorHighlighter(project, "tutorial.md")
         editor.putUserData(tutorialActionsKey, actions)
@@ -90,6 +108,11 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
             }
         }, lifetime)
         preview.addCaretListener {
+            if (!preview.rebuilding && !syncing) {
+                readingToRestore = null
+                displayGeneration++
+            }
+            if (displayingAnswer) { actions.changed(preview, null, Point(), false); return@addCaretListener }
             val p = preview.modelToView2D(preview.caretPosition)?.bounds?.let { Point(it.x, it.y + it.height + 4) } ?: Point()
             actions.changed(preview, preview.selectedSource(), p, showPopup = !preview.rebuilding)
         }
@@ -105,6 +128,7 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
         })
         preview.addMouseMotionListener(object : MouseMotionAdapter() {
             override fun mouseMoved(event: MouseEvent) {
+                if (displayingAnswer) return
                 val source = preview.hoverSourceAt(event.point)
                 if (source == null) actions.leave(preview) else actions.hover(preview, source, Point(event.x + 8, event.y + 20))
             }
@@ -114,11 +138,16 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
         })
         preview.addFocusListener(object : java.awt.event.FocusAdapter() {
             override fun focusGained(event: java.awt.event.FocusEvent) {
+                if (displayingAnswer) return
                 actions.changed(preview, preview.selectedSource(), preview.modelToView2D(preview.caretPosition)?.bounds?.location ?: Point())
             }
         })
         installNativeMenu(preview) {
             actions.suspendForMenu()
+            if (displayingAnswer) return@installNativeMenu listOf(
+                NativeMenuItem("复制", preview.selectedText != null) { preview.copy() },
+                NativeMenuItem("追问此处", !service.store.readOnly) { steps.askFromTutorial() },
+            )
             listOf(NativeMenuItem("复制", preview.selectedText != null) { preview.copy() },
                 NativeMenuItem("全选") { preview.selectAll() },
                 NativeMenuItem("写笔记", preview.selectedSource() != null) { actions.create("note") },
@@ -132,20 +161,39 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
         }
         preview.addKeyListener(popupKey); editor.contentComponent.addKeyListener(popupKey)
         editor.scrollingModel.addVisibleAreaListener(object : VisibleAreaListener {
-            override fun visibleAreaChanged(event: VisibleAreaEvent) = syncFromEditor()
+            override fun visibleAreaChanged(event: VisibleAreaEvent) { restoreReadingWhenReady(); syncFromEditor() }
         }, lifetime)
-        previewScroll.viewport.addChangeListener { syncFromPreview() }
+        previewScroll.viewport.addChangeListener { restoreReadingWhenReady(); syncFromPreview() }
+        preview.addComponentListener(object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(event: java.awt.event.ComponentEvent) = uiRead { restoreReadingWhenReady() }
+        })
         (editor as? com.intellij.openapi.editor.ex.EditorEx)?.addPropertyChangeListener(java.beans.PropertyChangeListener { timer.restart() }, lifetime)
         registration = service.registerView(id, this)
         refresh()
         display(mode, false)
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
-            if (!closed) uiRead {
-                syncing = true
-                try { editor.scrollingModel.scrollVertically(initialReading.scroll); preview.followSource(initialReading.previewSource) }
-                finally { syncing = false }
-            }
+            if (!closed) uiRead { restoreReadingWhenReady() }
         }
+    }
+
+    /** 先等正文有实际布局再恢复一次；不能让迟到的初始化覆盖后续滚动。 */
+    private fun restoreReadingWhenReady() {
+        val reading = readingToRestore ?: return
+        if (closed || syncing || refreshing) return
+        val ready = if (mode == TutorialDisplayMode.EDIT) editor.scrollingModel.visibleArea.let { it.width > 0 && it.height > 0 }
+            else preview.width > 0 && previewScroll.viewport.extentSize.height > 0 && preview.height >= preview.preferredSize.height
+        if (!ready) return
+        readingToRestore = null
+        syncing = true
+        try {
+            editor.caretModel.moveToOffset(reading.caret.coerceIn(0, editor.document.textLength))
+            editor.scrollingModel.disableAnimation()
+            try { editor.scrollingModel.scrollVertically(reading.scroll) }
+            finally { editor.scrollingModel.enableAnimation() }
+            // 新预览的光标也放在恢复位置，避免 Swing 的延迟光标可见性任务滚回开头。
+            preview.caretPosition = preview.model.visibleAt(reading.previewSource).coerceIn(0, preview.document.length)
+            preview.followSource(reading.previewSource)
+        } finally { syncing = false }
     }
 
     fun navigationItems(anchor: javax.swing.JComponent) = listOf(
@@ -154,6 +202,8 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
             actions.sources(anchor)
         },
     )
+
+    internal fun openStepQuestion(draft: TutorialAnnotation) = floating.open(draft)
 
     private fun sourceSelection() {
         if (closed) return
@@ -184,27 +234,39 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
         finally { editor.scrollingModel.enableAnimation() }
     }
     fun display(next: TutorialDisplayMode, persistCurrent: Boolean = true) {
-        val source = if (mode == TutorialDisplayMode.EDIT) editorSource() else preview.topSource()
+        val source = readingToRestore?.previewSource ?: if (mode == TutorialDisplayMode.EDIT) editorSource() else preview.topSource()
         if (persistCurrent) saveReading()
+        val generation = ++displayGeneration
+        if (persistCurrent) readingToRestore = null
         actions.dismiss(); syncing = true
         try {
             mode = next
             body.removeAll(); split.firstComponent = null; split.secondComponent = null
+            if (backButton != null) {
+                body.add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEADING, com.intellij.util.ui.JBUI.scale(4), 0)).apply {
+                    border = com.intellij.util.ui.JBUI.Borders.empty(4, 8)
+                    backButton?.let { add(it) }
+                }, BorderLayout.NORTH)
+            }
             when (next) {
-                TutorialDisplayMode.EDIT -> body.add(editor.component)
-                TutorialDisplayMode.PREVIEW -> body.add(previewScroll)
-                TutorialDisplayMode.SPLIT -> { split.firstComponent = editor.component; split.secondComponent = previewScroll; body.add(split) }
-                TutorialDisplayMode.STEPS -> { body.add(steps, BorderLayout.NORTH); body.add(previewScroll, BorderLayout.CENTER) }
+                TutorialDisplayMode.EDIT -> body.add(editor.component, BorderLayout.CENTER)
+                TutorialDisplayMode.PREVIEW -> body.add(previewScroll, BorderLayout.CENTER)
+                TutorialDisplayMode.SPLIT -> {
+                    split.firstComponent = editor.component; split.secondComponent = previewScroll
+                    split.proportion = divider.coerceIn(0.15, 0.85).toFloat()
+                    body.add(split, BorderLayout.CENTER)
+                }
+                TutorialDisplayMode.STEPS -> body.add(previewScroll, BorderLayout.CENTER)
             }
             steps.prepare()
             preview.refresh()
             steps.active(next == TutorialDisplayMode.STEPS && isShowing)
+            if (persistCurrent && next == TutorialDisplayMode.STEPS) steps.enter()
             body.revalidate(); body.repaint()
-            com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
-                if (!closed) uiRead {
+            if (persistCurrent) com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
+                if (!closed && generation == displayGeneration && mode == next) uiRead {
                     syncing = true
                     try {
-                        if (next == TutorialDisplayMode.SPLIT) split.proportion = service.store.reading(id, panel).divider.coerceIn(0.15, 0.85).toFloat()
                         scrollEditorTo(source)
                         preview.followSource(source)
                     } finally { syncing = false }
@@ -231,20 +293,28 @@ internal class TutorialEditorView(private val project: Project, val id: String, 
         } finally { refreshing = false }
         toolTipText = service.store.writeFailure?.let { "保存失败：${it.message}" }
     }
+    internal fun captureReading(): TutorialReadingState {
+        if (mode == TutorialDisplayMode.SPLIT) divider = split.proportion.toDouble()
+        val reading = service.store.reading(id, panel)
+        return reading.copy(caret = editor.caretModel.offset, scroll = readingToRestore?.scroll ?: editor.scrollingModel.verticalScrollOffset,
+            mode = mode, previewSource = readingToRestore?.previewSource ?: preview.topSource(), divider = divider,
+            stepId = steps.stepId, followSource = steps.followSource)
+    }
     private fun saveReading() {
         if (service.store.readOnly || service.store.isUnavailable(id)) return
-        val reading = service.store.reading(id, panel)
-        service.store.saveReading(id, reading.copy(caret = editor.caretModel.offset, scroll = editor.scrollingModel.verticalScrollOffset,
-            mode = mode, previewSource = preview.topSource(), divider = if (mode == TutorialDisplayMode.SPLIT) split.proportion.toDouble() else reading.divider,
-            stepId = steps.stepId, followSource = steps.followSource), panel)
+        service.store.saveReading(id, captureReading(), panel)
     }
+    internal fun enterStep() = steps.enter()
     fun active(value: Boolean) { floating.active(value); actions.active(value); steps.active(value && mode == TutorialDisplayMode.STEPS); if (value) timer.restart() }
     override fun globalSchemeChange(scheme: com.intellij.openapi.editor.colors.EditorColorsScheme?) { timer.restart() }
     override fun close() {
         if (closed) return
         closed = true; registration?.close(); timer.stop(); subscription.close(); fonts.close()
-        preview.close(); saveReading(); steps.close(); actions.close(); floating.close(); marks.close()
+        answerSelection.close(); preview.close(); saveReading(); steps.close(); actions.close(); floating.close(); marks.close()
         editor.putUserData(tutorialActionsKey, null)
         Disposer.dispose(lifetime); EditorFactory.getInstance().releaseEditor(editor)
     }
 }
+
+/** 公共返回操作由详情宿主提供，阅读模式只决定它与哪些控件同行。 */
+internal data class TutorialBack(val label: String, val action: () -> Unit)

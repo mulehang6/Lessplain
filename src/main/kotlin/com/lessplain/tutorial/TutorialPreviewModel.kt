@@ -1,7 +1,7 @@
 package com.lessplain.tutorial
 
 /** 预览只有一个连续文本坐标系；格式符和资源控件不改变源码坐标。 */
-internal class TutorialPreviewModel(markdown: String, range: IntRange? = null) {
+internal class TutorialPreviewModel(markdown: String, range: IntRange? = null, includeHeadings: Boolean = true) {
     data class Part(val block: MarkdownContent, val from: Int, val to: Int, val mapped: MappedText)
     val parts: List<Part>
     val text: String
@@ -11,7 +11,7 @@ internal class TutorialPreviewModel(markdown: String, range: IntRange? = null) {
         val visible = StringBuilder()
         val source = mutableListOf<Int>()
         parts = parseMarkdown(markdown).filter { block ->
-            block.kind != "step" && (range == null || block.start >= range.first && block.end <= range.last + 1)
+            block.kind != "step" && (includeHeadings || !block.kind.startsWith("heading")) && (range == null || block.start >= range.first && block.end <= range.last + 1)
         }.map { block ->
             val mapped = when (block.kind) {
                 "diagram", "simulation" -> MappedText("\uFFFC", listOf(block.start, block.end))

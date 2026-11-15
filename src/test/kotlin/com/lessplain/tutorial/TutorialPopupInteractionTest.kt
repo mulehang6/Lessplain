@@ -20,6 +20,7 @@ class TutorialPopupInteractionTest {
         repeat(2) { service.create("ctx_popup", "教程 $it", "正文 $it", TutorialResourceState()) }
         val library = TutorialLibrary(service.project)
         try {
+            library.search.text = "正文"
             library.list.setSize(300, 450)
             library.list.selectedIndex = 1
             fun move(index: Int) {
@@ -52,24 +53,29 @@ class TutorialPopupInteractionTest {
         } finally { library.dispose() }
     }
 
-    @Test fun `catalog single click and enter open while blank area never opens`() = fixture { service ->
+    @Test fun `search single click selects and double click or enter opens while blank area never opens`() = fixture { service ->
         val record = service.create("ctx_popup", "打开教程", "正文", TutorialResourceState())
         val library = TutorialLibrary(service.project)
+        val panel = com.lessplain.ui.UnderstandingPanel(service.project.getService(com.lessplain.ide.UnderstandingService::class.java))
         var opened = 0
         library.opened = { opened++ }
         try {
+            library.search.text = "打开教程"
             library.list.setSize(300, 400)
             library.list.selectedIndex = 0
             library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_CLICKED, 0, 0, 10, 10, 1, false, MouseEvent.BUTTON1))
+            assertEquals(0, opened)
+            library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_CLICKED, 0, 0, 10, 10, 2, false, MouseEvent.BUTTON1))
             assertEquals(1, opened)
             library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_CLICKED, 0, 0, 10, 300, 1, false, MouseEvent.BUTTON1))
             assertEquals(1, opened, "单击空白不能打开选中条目")
             library.list.actionMap["open"].actionPerformed(ActionEvent(library, 0, "enter"))
             assertEquals(2, opened)
             val manager = FileEditorManager.getInstance(service.project)
-            assertTrue(manager.openFiles.filterIsInstance<TutorialVirtualFile>().any { it.tutorialId == record.id })
+            assertEquals(record.id, panel.explanation?.tutorialId)
+            assertFalse(manager.openFiles.filterIsInstance<TutorialVirtualFile>().any { it.tutorialId == record.id })
             manager.openFiles.forEach(manager::closeFile)
-        } finally { library.dispose() }
+        } finally { library.dispose(); com.intellij.openapi.util.Disposer.dispose(panel) }
     }
 
     @Test fun `visible float handles target changes icons menu dismissal and selection lifetime without windows`() = fixture { service ->

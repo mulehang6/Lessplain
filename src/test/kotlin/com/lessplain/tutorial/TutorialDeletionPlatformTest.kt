@@ -46,6 +46,7 @@ class TutorialDeletionPlatformTest {
             lateinit var first: TutorialEditorView
             lateinit var second: TutorialEditorView
             fixture.onEdt { uiRead {
+                prepareTutorialEditor(service, record.id)
                 service.open(record.id)
                 first = TutorialEditorView(fixture.project, record.id)
                 second = TutorialEditorView(fixture.project, record.id)

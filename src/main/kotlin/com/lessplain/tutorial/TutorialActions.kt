@@ -9,6 +9,6 @@ import com.lessplain.ui.TitleActionKind
 class OpenTutorialsAction : AnAction("教程目录", "查找和打开教程", TitleActionIcon(TitleActionKind.BOOK)), DumbAware {
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
-        showTutorialLibrary(project, event.inputEvent?.component)
+        project.getService(TutorialService::class.java).navigation.showCatalog()
     }
 }

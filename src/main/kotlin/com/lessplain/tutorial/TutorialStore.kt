@@ -328,6 +328,7 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
         editable(old.materialId)
         val saved = update(old)
         require(saved.id == old.id && saved.materialId == old.materialId && saved.parentId == old.parentId)
+        require(saved.stepId == old.stepId && saved.stepSourceId == old.stepSourceId)
         annotations[id] = saved
         rememberToolReply(receiptKey, saved)
         persistContent(saved.materialId)

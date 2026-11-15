@@ -20,5 +20,7 @@ internal fun markdownCode(raw: String, start: Int, end: Int, fenced: Boolean): M
         }
     }
     offsets += offsets.lastOrNull()?.plus(1) ?: (start + (body.firstOrNull()?.range?.first ?: raw.length))
-    return MarkdownContent(start, end, "code", MappedText(text.toString(), offsets), opening?.groupValues?.get(3)?.trim().orEmpty())
+    val info = opening?.groupValues?.get(3)?.trim().orEmpty()
+    val source = Regex("(?:^|\\s)source=(src_[A-Za-z0-9_-]+)(?:\\s|$)").find(info)?.groupValues?.get(1)
+    return MarkdownContent(start, end, "code", MappedText(text.toString(), offsets), info.substringBefore(' '), sourceId = source)
 }

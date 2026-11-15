@@ -17,28 +17,86 @@ import javax.swing.KeyStroke
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreePath
+import javax.swing.SwingUtilities
+import javax.swing.event.TreeExpansionEvent
+import javax.swing.event.TreeExpansionListener
 
-/** 可编辑的阅读目录；源码目录与问答层级不进入此树。 */
-internal class TutorialCatalogTree(private val service: TutorialService, private val opened: () -> Unit) : JPanel(BorderLayout()) {
-    private data class Row(val item: CatalogItem, val record: TutorialRecord?) {
-        override fun toString(): String = record?.title ?: item.title
+/** 目录、教程文件及其步骤和追问共用一棵树；结构节点不写入目录组织。 */
+internal class TutorialCatalogTree(private val service: TutorialService, private val opened: () -> Unit) : JPanel(BorderLayout()), AutoCloseable {
+    private data class Row(val item: CatalogItem, val record: TutorialRecord?, val point: TutorialOutlineEntry? = null) {
+        val key get() = point?.let { "${item.id}/step/${it.id}" } ?: item.id
+        override fun toString(): String = point?.label ?: record?.title ?: item.title
     }
     private val root = DefaultMutableTreeNode("教程")
-    val tree = JTree(DefaultTreeModel(root)).apply { isRootVisible = false; showsRootHandles = true }
+    private val lifetime = com.intellij.openapi.util.Disposer.newDisposable("Lessplain catalog hover")
+    val tree = object : com.intellij.ui.treeStructure.Tree(DefaultTreeModel(root)) {
+        override fun getToolTipText(event: MouseEvent): String? = getPathForLocation(event.x, event.y)?.path?.drop(1)?.joinToString(" / ")
+    }.apply { isRootVisible = false; showsRootHandles = true }
+    internal val scroll = JBScrollPane(tree)
     private val catalog get() = service.catalog
+    private val session get() = service.catalogSession
+    private var refreshing = false
+    private var restoringViewport = false
+    private var closed = false
+    private var restoreGeneration = 0
+    private val reading = TutorialCatalogReading(service) { id, step ->
+        val node = root.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>().firstOrNull {
+            val row = it.userObject as? Row
+            row?.record?.id == id && row.point?.id == step
+        }
+        if (node != null) {
+            refreshing = true
+            try { tree.selectionPath = TreePath(node.path); tree.scrollPathToVisible(TreePath(node.path)) }
+            finally { refreshing = false }
+            session.save(session.state.copy(selected = (node.userObject as Row).key))
+        }
+    }
 
     init {
-        add(JBScrollPane(tree), BorderLayout.CENTER)
+        add(scroll, BorderLayout.CENTER)
+        add(reading.controls, BorderLayout.SOUTH)
+        scroll.border = com.intellij.util.ui.JBUI.Borders.empty()
+        scroll.viewportBorder = null
+        tree.border = null
+        com.intellij.ui.hover.TreeHoverListener.DEFAULT.addTo(tree, lifetime)
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(tree)
+        tree.cellRenderer = object : com.intellij.ui.ColoredTreeCellRenderer() {
+            override fun customizeCellRenderer(owner: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, focus: Boolean) {
+                val entry = (value as? DefaultMutableTreeNode)?.userObject as? Row ?: return
+                append(entry.toString())
+                icon = when {
+                    entry.point != null -> com.intellij.icons.AllIcons.Nodes.Method
+                    entry.record != null -> com.intellij.icons.AllIcons.FileTypes.Text
+                    else -> com.intellij.icons.AllIcons.Nodes.Folder
+                }
+                isOpaque = false
+                border = null
+            }
+        }
+        tree.addTreeExpansionListener(object : TreeExpansionListener {
+            override fun treeExpanded(event: TreeExpansionEvent) = expansion(event.path, true)
+            override fun treeCollapsed(event: TreeExpansionEvent) = expansion(event.path, false)
+        })
+        tree.addTreeSelectionListener {
+            if (!refreshing && !closed) session.save(session.state.copy(selected = selected()?.key))
+        }
+        scroll.viewport.addChangeListener { if (!refreshing && !restoringViewport && tree.isShowing) saveViewport() }
+        tree.addHierarchyListener { event ->
+            if (event.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && tree.isShowing) restoreViewport()
+        }
         tree.addMouseListener(object : MouseAdapter() {
             override fun mousePressed(event: MouseEvent) {
                 if (event.button == MouseEvent.BUTTON3) tree.selectionPath = tree.getPathForLocation(event.x, event.y)
             }
             override fun mouseClicked(event: MouseEvent) {
                 if (event.button == MouseEvent.BUTTON1 && event.clickCount == 1) {
+                    val row = tree.getPathForLocation(event.x, event.y)?.lastPathComponent?.let { (it as? DefaultMutableTreeNode)?.userObject as? Row }
+                    if (row?.point != null) service.attempt { reading.select(row.record!!.id, row.point.id) }
+                }
+                if (event.button == MouseEvent.BUTTON1 && event.clickCount == 2) {
                     val path = tree.getPathForLocation(event.x, event.y) ?: return
                     val row = (path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row ?: return
                     if (row.record != null) open(row)
-                    else if (tree.isExpanded(path)) tree.collapsePath(path) else tree.expandPath(path)
                 }
             }
         })
@@ -48,21 +106,27 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
         })
         installNativeMenu(tree) {
             val row = selected()
-            val folder = row?.item?.takeIf { it.tutorialId == null }
+            val folder = row?.item?.takeIf { row.point == null && it.tutorialId == null }
             val writable = !service.store.readOnly
-            listOf(
+            if (row?.point != null) return@installNativeMenu listOf(
+                NativeMenuItem("开始讲解") { service.attempt { reading.select(row.record!!.id, row.point.id) } },
+                NativeMenuItem("查看正文") { open(row) },
+            )
+            buildList {
+                if (row?.record == null) addAll(listOf(
                 NativeMenuItem("新建目录", writable) { createFolder(folder?.id) },
                 NativeMenuItem("重命名目录", writable && folder != null) {
                     folder?.let { item -> input("重命名目录", item.title)?.let { title -> change { catalog.rename(item.id, title) } } }
                 },
-                NativeMenuItem("移动到目录", writable && row != null) { row?.let { relocate(it, copy = false) } },
-                NativeMenuItem("添加引用到目录", writable && row?.record != null) { row?.let { relocate(it, copy = true) } },
-                NativeMenuItem("上移", writable && row != null && !row.item.id.startsWith("unfiled:")) { row?.let { change { catalog.reorder(it.item.id, -1) } } },
-                NativeMenuItem("下移", writable && row != null && !row.item.id.startsWith("unfiled:")) { row?.let { change { catalog.reorder(it.item.id, 1) } } },
                 NativeMenuItem("解散目录，保留内容", writable && folder != null) { folder?.let { change { catalog.dissolve(it.id) } } },
-                NativeMenuItem("移除此处引用", writable && row?.record != null && !row.item.id.startsWith("unfiled:")) { row?.let { change { catalog.removeReference(it.item.id) } } },
-                NativeMenuItem("删除教程", writable && row?.record != null) { row?.record?.let { service.deleteTutorial(it.id) } },
-            )
+                )) else addAll(listOf(
+                NativeMenuItem("开始讲解") { service.attempt { tutorialSteps(row.record.markdown).firstOrNull()?.let { reading.select(row.record.id, it.id) } } },
+                NativeMenuItem("在编辑器打开") { service.attempt { service.open(row.record.id) } },
+                NativeMenuItem("移除此处引用", writable && !row.item.id.startsWith("unfiled:")) { change { catalog.removeReference(row.item.id) } },
+                NativeMenuItem("删除教程", writable) { service.deleteTutorial(row.record.id) },
+                ))
+                if (row != null) add(NativeMenuItem("移动到目录", writable) { relocate(row) })
+            }
         }
     }
 
@@ -86,11 +150,11 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
 
     private fun selected() = (tree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row
 
-    private fun open(row: Row) { row.record?.let { service.open(it.id); opened() } }
+    private fun open(row: Row) { row.record?.let { service.attempt { saveViewport(); reading.detail(it.id, row.point?.id); opened() } } }
 
     private fun change(action: () -> Unit) = service.attempt { action(); service.changed("catalog") }
 
-    private fun relocate(row: Row, copy: Boolean) {
+    private fun relocate(row: Row) {
         val choices = mutableListOf(FolderChoice(null, "目录根层"))
         val folders = catalog.snapshot().filter { it.tutorialId == null }
         val byId = folders.associateBy { it.id }
@@ -103,15 +167,16 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
         if (!dialog.showAndGet()) return
         change {
             val parent = dialog.destination()
-            if (copy || row.item.id.startsWith("unfiled:")) catalog.place(row.record!!.id, row.record.title, parent)
+            if (row.item.id.startsWith("unfiled:")) catalog.place(row.record!!.id, row.record.title, parent)
             else catalog.move(row.item.id, parent)
         }
     }
 
     fun refresh(records: List<TutorialRecord>) {
-        val expanded = (0 until tree.rowCount).mapNotNull { index -> tree.getPathForRow(index)?.takeIf(tree::isExpanded) }
-            .mapNotNull { ((it.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row)?.item?.id }.toSet()
-        val selected = selected()?.item?.id
+        if (closed) return
+        if (tree.isShowing) saveViewport()
+        refreshing = true
+        val state = session.state.copy(selected = selected()?.key ?: session.state.selected)
         val byId = records.associateBy { it.id }
         val items = catalog.snapshot()
         val referenced = items.mapNotNull { it.tutorialId }.toSet()
@@ -121,22 +186,80 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
                 if (item.tutorialId != null && item.tutorialId !in byId) continue
                 val node = DefaultMutableTreeNode(Row(item, item.tutorialId?.let(byId::get)))
                 parent.add(node)
-                if (item.tutorialId == null) append(node, item.id)
+                if (item.tutorialId == null) append(node, item.id) else appendOutline(node)
             }
         }
         append(root, null)
         records.filterNot { it.id in referenced }.sortedByDescending { it.createdAt }.forEach {
-            root.add(DefaultMutableTreeNode(Row(CatalogItem("unfiled:${it.id}", null, it.title, it.id), it)))
+            root.add(DefaultMutableTreeNode(Row(CatalogItem("unfiled:${it.id}", null, it.title, it.id), it)).also(::appendOutline))
         }
         (tree.model as DefaultTreeModel).reload()
-        val nodes = root.depthFirstEnumeration()
-        while (nodes.hasMoreElements()) {
-            val node = nodes.nextElement() as DefaultMutableTreeNode
+        val nodes = root.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>()
+        val valid = nodes.mapNotNull { (it.userObject as? Row)?.key }.toSet()
+        tree.expandsSelectedPaths = false
+        for (node in nodes) {
             val row = node.userObject as? Row ?: continue
             val path = TreePath(node.path)
-            if (row.item.id in expanded) tree.expandPath(path)
-            if (row.item.id == selected) tree.selectionPath = path
+            if (row.key in state.expanded) tree.expandPath(path)
+            if (row.key == state.selected) tree.selectionPath = path
         }
+        // 展开隐藏的子目录会连带展开父目录，最后再应用父目录的收起状态。
+        for (node in nodes.asReversed()) {
+            val row = node.userObject as? Row ?: continue
+            if (row.key !in state.expanded) tree.collapsePath(TreePath(node.path))
+        }
+        tree.expandsSelectedPaths = true
+        session.save(state.copy(expanded = state.expanded.intersect(valid), selected = state.selected?.takeIf { it in valid }, top = state.top?.takeIf { it in valid }))
+        refreshing = false
+        restoreViewport()
+    }
+
+    private fun appendOutline(file: DefaultMutableTreeNode) {
+        val row = file.userObject as Row
+        val record = row.record ?: return
+        val entries = tutorialOutline(record.markdown, service.store.annotations(record.id))
+        val nodes = entries.associate { it.id to DefaultMutableTreeNode(Row(row.item, record, it)) }
+        entries.forEach { entry -> (nodes[entry.parent] ?: file).add(nodes.getValue(entry.id)) }
+    }
+
+    private fun expansion(path: TreePath, expanded: Boolean) {
+        if (refreshing || closed) return
+        val id = ((path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row)?.key ?: return
+        session.save(session.state.copy(expanded = if (expanded) session.state.expanded + id else session.state.expanded - id))
+    }
+
+    fun saveViewport() {
+        if (closed || refreshing || restoringViewport || tree.rowCount == 0 || scroll.viewport.extentSize.height <= 0) return
+        val y = scroll.viewport.viewPosition.y
+        val path = tree.getClosestPathForLocation(0, y) ?: return
+        val id = ((path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row)?.key ?: return
+        val bounds = tree.getPathBounds(path) ?: return
+        session.save(session.state.copy(top = id, offset = y - bounds.y))
+    }
+
+    fun restoreViewport() {
+        if (closed) return
+        restoringViewport = true
+        val generation = ++restoreGeneration
+        SwingUtilities.invokeLater {
+            if (closed || generation != restoreGeneration) return@invokeLater
+            val state = session.state
+            val node = root.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>().firstOrNull { (it.userObject as? Row)?.key == state.top }
+            val bounds = node?.let { tree.getPathBounds(TreePath(it.path)) }
+            val target = bounds?.let { it.y + state.offset } ?: 0
+            val maximum = (tree.preferredSize.height - scroll.viewport.extentSize.height).coerceAtLeast(0)
+            scroll.viewport.viewPosition = java.awt.Point(0, target.coerceIn(0, maximum))
+            restoringViewport = false
+        }
+    }
+
+    override fun close() {
+        saveViewport()
+        reading.close()
+        com.intellij.openapi.util.Disposer.dispose(lifetime)
+        closed = true
+        restoreGeneration++
+        javax.swing.ToolTipManager.sharedInstance().unregisterComponent(tree)
     }
 }
 

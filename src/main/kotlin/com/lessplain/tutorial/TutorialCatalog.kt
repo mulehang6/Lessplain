@@ -24,8 +24,6 @@ internal class TutorialCatalog(private val read: () -> String?, private val writ
 
     fun snapshot(): List<CatalogItem> = items.toList()
 
-    fun children(parentId: String?): List<CatalogItem> = items.filter { it.parentId == parentId }
-
     fun createFolder(parentId: String?, title: String): CatalogItem {
         val item = CatalogItem(newId("folder"), parentId, title.trim())
         commit(items + item)
@@ -63,20 +61,6 @@ internal class TutorialCatalog(private val read: () -> String?, private val writ
             parent = folder.id
         }
         next += CatalogItem(newId("entry"), parent, title, tutorialId)
-        commit(next)
-    }
-
-    fun reorder(id: String, delta: Int) {
-        val item = item(id)
-        val siblings = children(item.parentId)
-        val current = siblings.indexOf(item)
-        val target = (current + delta).coerceIn(0, siblings.lastIndex)
-        if (target == current) return
-        val next = items.toMutableList()
-        val a = next.indexOf(item)
-        val b = next.indexOf(siblings[target])
-        next[a] = siblings[target]
-        next[b] = item
         commit(next)
     }
 

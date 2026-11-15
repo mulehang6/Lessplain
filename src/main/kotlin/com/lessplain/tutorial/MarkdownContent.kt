@@ -10,7 +10,7 @@ internal data class MappedText(val text: String, val offsets: List<Int>, val sty
 }
 
 internal data class TextStyle(val start: Int, val end: Int, val kind: String, val href: String? = null)
-internal data class MarkdownContent(val start: Int, val end: Int, val kind: String, val text: MappedText, val language: String = "", val resourceId: String = "")
+internal data class MarkdownContent(val start: Int, val end: Int, val kind: String, val text: MappedText, val language: String = "", val resourceId: String = "", val sourceId: String? = null)
 
 /** 使用平台 GFM 解析器确定块边界，再生成保留源范围的有限预览模型。 */
 internal fun parseMarkdown(markdown: String): List<MarkdownContent> {
