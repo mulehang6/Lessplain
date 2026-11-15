@@ -68,6 +68,8 @@ lessplain_graph_revise
 
 标记独占一行，后接空行；ID 在当前正文内唯一且后续保留。source 为 source_resolve 返回的主锚点 ID，概念点可省略。Agent 新增和修订会校验格式、重复 ID、空讲解点与来源引用。普通文章无标记时保持原有预览。源码联动高亮不改选区；用户主动点击普通源码链接仍走明确跳转。
 
+代码点在主锚点末行下方显示内嵌讲解；无 source 的背景点也使用气泡，开场放下一处锚点上方，后续接此前锚点下方，不额外高亮代码。源码代码块可使用围栏信息 `kotlin source=src_resolved`，点击整块直接跳转并选中该 source 对应范围；source 同样参与存在性校验。示例代码没有 source 时不执行跳转。
+
 lessplain_tutorial_create
 ~~~json
 {"contextId":"ctx_flow","title":"Flow 何时开始生产值","markdown":"# Flow 何时开始生产值\n\nFlow 在收集时才开始提供值。\n\n[项目返回类型](lessplain://source/src_return)\n\n![事件传递](lessplain://diagram/delivery)\n\n![情境对比](lessplain://simulation/cold_flow)","diagrams":[{"id":"delivery","graph":{"nodes":[{"id":"producer","label":"生产者"},{"id":"collector","label":"收集者"}],"edges":[{"id":"delivery","from":"producer","to":"collector","label":"交付值"}]}}],"simulations":[{"id":"cold_flow","language":"kotlin","code":"suspend fun demo(collect: Boolean) {\n    val f = flow {\n        println(\"开始生产\")\n        emit(\"你好\")\n    }\n    if (collect) f.collect { println(it) }\n}","scenarios":[{"id":"off","label":"不收集","steps":[{"highlightLines":[2],"caption":"创建 Flow，没有执行生产逻辑。"},{"highlightLines":[6],"caption":"跳过收集，没有输出。"}]},{"id":"on","label":"开始收集","steps":[{"highlightLines":[6],"caption":"开始收集。"},{"highlightLines":[3],"caption":"执行生产逻辑。","stdout":"开始生产\n"},{"highlightLines":[4,6],"caption":"发出值并打印。","stdout":"你好\n"}]}]}]}
@@ -95,6 +97,8 @@ lessplain_annotations_list
 {"materialId":"tut_flow","kind":"question","status":"pending","limit":20}
 ~~~
 省略 materialId 查询项目。图注释没有语义分类；kind=feedback 返回 feedbackEligible 的候选，须由用户或 Agent 明确确认。
+
+气泡追问返回 stepId 与 stepSourceId，分别标明原讲解点和冻结源码位置。这类问题直接调用 question_answer，回答保存为该点下的独立子问题，不修改原正文；连续追问通过 parentId 在教程结构中嵌套，气泡按结构先序前后阅读。字段为空的旧批注保持原工作流。
 
 ## 节点细讲、阅读目录与偏好
 
