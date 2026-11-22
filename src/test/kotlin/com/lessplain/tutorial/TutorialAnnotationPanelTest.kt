@@ -32,7 +32,7 @@ class TutorialAnnotationPanelTest {
             lateinit var panel: TutorialAnnotationPanel
             lateinit var subscription: AutoCloseable
             fixture.onEdt { uiRead {
-                panel = TutorialAnnotationPanel(service, note, {}, { closes++ }, { confirm })
+                panel = TutorialAnnotationPanel(service, note, {}, { closes++; panel.close() }, { confirm })
                 subscription = service.onChanged { if (it == record.id) panel.refresh(false) }
             } }
             try {

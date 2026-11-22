@@ -48,11 +48,15 @@ internal fun tutorialSteps(markdown: String, strict: Boolean = false): List<Tuto
 }
 
 /** 普通链接与讲解点的主锚点一起参与来源校验和持久化。 */
-internal fun tutorialSourceIds(markdown: String): List<String> = (
-    Regex("lessplain://source/([^\\s)]+)").findAll(markdown).map { it.groupValues[1] }.toList() +
-        tutorialSteps(markdown).mapNotNull { it.sourceId } +
-        parseMarkdown(markdown).mapNotNull { it.sourceId }
-    ).distinct()
+internal fun tutorialSourceIds(markdown: String): List<String> {
+    val blocks = parseMarkdown(markdown)
+    val links = blocks.flatMap { block ->
+        block.text.styles.mapNotNull { style ->
+            style.href?.takeIf { it.startsWith("lessplain://source/") }?.substringAfterLast('/')
+        }
+    }
+    return (links + tutorialSteps(markdown).mapNotNull { it.sourceId } + blocks.mapNotNull { it.sourceId }).distinct()
+}
 
 /** 整点移动时按稳定身份迁移批注，重复引文也不会落到另一个讲解点。 */
 internal fun movedStepAnnotation(note: TutorialAnnotation, before: String, after: String): TutorialAnnotation? {

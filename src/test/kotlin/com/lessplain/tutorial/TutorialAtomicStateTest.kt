@@ -127,12 +127,15 @@ class TutorialAtomicStateTest {
         }
         // 全局回执不存在，首次原子提交仍须保留原响应。
         TutorialStore(root).use { store ->
+            val other = store.create("ctx", "另一本", "正文", TutorialResourceState(simulations = listOf(first)))
+            store.deleteTutorial(other.id)
             store.saveSimulation(record.id, first.copy(code = "println(2)"), 1)
             store.flush()
             val reply = assertNotNull(store.toolReceipt("simulation_a"))
             assertTrue(reply.contains("println(1)"))
             assertEquals("println(2)", store.resource(record.id).simulations.single().code)
         }
+        TutorialStore(root).use { store -> assertNotNull(store.toolReceipt("simulation_a")) }
     }
 
     private fun create(store: TutorialStore): TutorialRecord {

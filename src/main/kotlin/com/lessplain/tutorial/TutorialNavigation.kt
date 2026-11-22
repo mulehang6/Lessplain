@@ -38,17 +38,7 @@ internal class TutorialNavigation(private val service: TutorialService) {
         openInPanel(id)
         val file = editorFile(id)
         val view = if (file != null) manager.getAllEditors(file).filterIsInstance<TutorialFileEditor>().firstOrNull()?.view else host?.currentTutorial(id)
-        view?.let {
-            if (it.mode == TutorialDisplayMode.STEPS) it.display(TutorialDisplayMode.PREVIEW)
-            point?.let { target ->
-                it.steps.select(target.id)
-                it.detailAnswerId = target.answerId
-                it.preview.supplementalMarkdown = target.answerId?.let { answer -> service.store.annotation(answer).answer }
-                it.preview.refresh()
-                it.editor.caretModel.moveToOffset(target.start)
-                it.preview.followSource(if (target.answerId == null) target.start else 0)
-            }
-        }
+        view?.showDetail(point)
     }
 
     fun openInPanel(id: String, origin: TutorialOrigin = TutorialOrigin()): Unit = edt {

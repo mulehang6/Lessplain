@@ -1,5 +1,8 @@
 package com.lessplain.tutorial
 
+/** 和 IDE Document 使用相同的换行，查找、修改和保存共享相同的字符偏移。 */
+internal fun String.withTutorialLineSeparators(): String = replace("\r\n", "\n").replace('\r', '\n')
+
 /** 先验证整个提交，再修改任何磁盘或内存状态。 */
 internal fun validateTutorial(markdown: String, resources: TutorialResourceState) {
     tutorialSteps(markdown, strict = true)
@@ -9,9 +12,13 @@ internal fun validateTutorial(markdown: String, resources: TutorialResourceState
     uniqueIds(simulations, "simulations")
     resources.diagrams.forEach { validateTutorialGraph(it.graph) }
     resources.simulations.forEach(::validateSimulation)
-    Regex("lessplain://(diagram|simulation)/([^\\s)]+)").findAll(markdown).forEach { match ->
-        val ids = if (match.groupValues[1] == "diagram") diagrams else simulations
-        tutorialRequire(match.groupValues[2] in ids, "RESOURCE_NOT_FOUND", "markdown", "资源引用不存在：${match.value}")
+    for (block in parseMarkdown(markdown)) {
+        val ids = when (block.kind) {
+            "diagram" -> diagrams
+            "simulation" -> simulations
+            else -> continue
+        }
+        tutorialRequire(block.resourceId in ids, "RESOURCE_NOT_FOUND", "markdown", "资源引用不存在：lessplain://${block.kind}/${block.resourceId}")
     }
 }
 

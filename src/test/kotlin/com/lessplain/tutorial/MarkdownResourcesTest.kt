@@ -19,7 +19,12 @@ class MarkdownResourcesTest : MarkdownParsingTest() {
         val image = "![图](lessplain://diagram/delivery)"
         listOf("\\$image", "`$image`", "``示例 `$image` ``", "```markdown\n$image\n```", "~~~markdown\n$image\n~~~").forEach { literal ->
             assertTrue(parseMarkdown(literal).none { it.kind == "diagram" }, literal)
+            validateTutorial(literal, TutorialResourceState())
         }
+        assertEquals("RESOURCE_NOT_FOUND", assertFailsWith<TutorialProblem> { validateTutorial(image, TutorialResourceState()) }.code)
+        val sourceLink = "[源码](lessplain://source/src_missing)"
+        assertEquals(emptyList(), tutorialSourceIds("```markdown\n$sourceLink\n```"))
+        assertEquals(listOf("src_missing"), tutorialSourceIds(sourceLink))
         assertEquals("delivery", parseMarkdown("\\\\$image").single { it.kind == "diagram" }.resourceId)
         assertEquals("delivery", parseMarkdown(image).single().resourceId)
     }

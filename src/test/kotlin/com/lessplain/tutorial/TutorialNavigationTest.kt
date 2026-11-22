@@ -223,4 +223,35 @@ class TutorialNavigationTest {
             } }
         }
     }
+
+    @Test fun `directory opens an answer from edit mode and opens the body again from the file entry`() {
+        TutorialMcpFixture("TutorialDetailAnswer").use { fixture ->
+            fixture.tutorials.store.saveContext(TutorialContext("ctx_detail", "正文细读", emptyList()))
+            val markdown = "<!-- lessplain:step one -->\n第一点。"
+            val record = fixture.tutorials.create("ctx_detail", "教材", markdown, TutorialResourceState())
+            val step = tutorialSteps(markdown).single()
+            val question = fixture.tutorials.annotationDraft(record.id, step.start, step.end, "question").copy(
+                stepId = step.id, status = "answered", answer = "这是回答。",
+            )
+            fixture.tutorials.store.createAnnotation(question)
+            val answer = tutorialReadingSteps(markdown, listOf(question)).last()
+
+            fixture.onEdt { uiRead {
+                val panel = UnderstandingPanel(fixture.graphs)
+                try {
+                    val navigation = fixture.tutorials.navigation
+                    navigation.openInPanel(record.id)
+                    val view = assertNotNull(panel.explanation).view
+                    view.display(TutorialDisplayMode.EDIT)
+                    navigation.openDetail(record.id, answer)
+                    layout(view)
+                    assertEquals(TutorialDisplayMode.PREVIEW, view.mode)
+                    assertEquals(step.start, view.editor.caretModel.offset)
+                    assertContains(view.preview.text, "这是回答。")
+                    navigation.openDetail(record.id, null)
+                    assertContains(view.preview.text, "第一点。")
+                } finally { Disposer.dispose(panel) }
+            } }
+        }
+    }
 }

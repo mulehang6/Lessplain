@@ -21,7 +21,7 @@ internal class TutorialLifetimes(private val root: Path) {
         val deleted: Boolean = false, val annotations: Set<String> = emptySet(), val contexts: Set<String> = emptySet())
 
     fun creationKey(contextId: String, title: String, markdown: String, state: TutorialResourceState): String = sha256(gson.toJson(listOf(
-        contextId, title, markdown.replace("\r\n", "\n"), state.copy(positions = emptyMap(),
+        contextId, title, markdown.withTutorialLineSeparators(), state.copy(positions = emptyMap(),
             diagrams = state.diagrams.map { it.copy(revision = 1) }, simulations = state.simulations.map { it.copy(revision = 1) }),
     )))
     fun creation(key: String): String? = entries.values.firstOrNull { key in it.creations }?.id

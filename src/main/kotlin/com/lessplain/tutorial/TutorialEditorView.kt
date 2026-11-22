@@ -55,6 +55,7 @@ internal class TutorialEditorView(
     internal val steps = TutorialStepReader(this, initialReading)
     internal var onStepSelected: ((String) -> Unit)? = null
     internal var detailAnswerId: String? = null
+        private set
     private val displayingAnswer get() = detailAnswerId != null || mode == TutorialDisplayMode.STEPS && steps.answer != null
     private val answerSelection = TutorialAnswerSelection(preview, { displayingAnswer }) { steps.askFromTutorial() }
     val focusTarget get() = if (mode == TutorialDisplayMode.EDIT) editor.contentComponent else preview
@@ -204,6 +205,29 @@ internal class TutorialEditorView(
     )
 
     internal fun openStepQuestion(draft: TutorialAnnotation) = floating.open(draft)
+
+    /** 目录指定的位置优先于旧阅读进度，等视图完成布局后再恢复滚动。 */
+    internal fun showDetail(point: TutorialStep?) {
+        if (mode == TutorialDisplayMode.STEPS || mode == TutorialDisplayMode.EDIT && point?.answerId != null) {
+            display(TutorialDisplayMode.PREVIEW)
+        }
+        val wasAnswer = detailAnswerId != null
+        detailAnswerId = point?.answerId
+        if (point == null) {
+            if (wasAnswer) refresh()
+            return
+        }
+        steps.select(point.id)
+        displayGeneration++
+        val caret = point.start.coerceIn(0, editor.document.textLength)
+        editor.caretModel.moveToOffset(caret)
+        readingToRestore = captureReading().copy(
+            caret = caret,
+            scroll = editor.offsetToXY(caret).y,
+            previewSource = if (point.answerId == null) caret else 0,
+        )
+        restoreReadingWhenReady()
+    }
 
     private fun sourceSelection() {
         if (closed) return

@@ -158,7 +158,7 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
             return existing
         }
         context(contextId)
-        val content = markdown.replace("\r\n", "\n")
+        val content = markdown.withTutorialLineSeparators()
         validateTutorial(content, resource)
         val normalized = resource.copy(diagrams = resource.diagrams.map { it.copy(revision = 1) }, simulations = resource.simulations.map { it.copy(revision = 1) })
         // 响应丢失后的相同提交返回已创建产物；不把 UUID 负担交给 Agent。
@@ -431,9 +431,9 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
             val retained = records.values.map { it.contextId }.toSet() + annotations.values.mapNotNull { it.contextId }
             contextIds.filterNot { it in retained }.forEach(contexts::remove)
             val legacyResources = ownedResources?.let { state -> (state.diagrams.map(gson::toJson) + state.simulations.map(gson::toJson)).toSet() }.orEmpty()
-            toolReceipts.entries.removeIf { (_, reply) ->
-                val data = gson.fromJson(reply, com.google.gson.JsonObject::class.java)?.get("data")
-                data?.toString() in legacyResources
+            toolReceipts.entries.removeIf { (key, reply) ->
+                lifetimes.requestOwner(key) == null &&
+                    gson.fromJson(reply, com.google.gson.JsonObject::class.java)?.get("data")?.toString() in legacyResources
             }
             toolReceipts.replaceAll { key, reply -> lifetimes.sanitize(key, reply) }
             persist(root.resolve("contexts.json"), contexts.values.toList())

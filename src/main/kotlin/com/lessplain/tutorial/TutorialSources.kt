@@ -39,6 +39,12 @@ internal class TutorialSources(private val project: Project, private val store: 
         return SourceAnchor(source.path, null, source.context, source.version, focusStart = source.start, focusEnd = source.end)
     }
 
+    /** 保存已冻结的源码和精确关注范围，原文件变化后仍可读回。 */
+    fun registerFrozen(anchor: SourceAnchor): TutorialSource = store.saveSource(
+        TutorialSource(newId("src"), anchor.path, anchor.text, anchor.focusedText,
+            anchor.focusStart ?: 0, anchor.focusEnd ?: anchor.text.length, anchor.version),
+    )
+
     fun track(source: TutorialSource): RangeMarker? {
         markers[source.id]?.let { return it.takeIf(RangeMarker::isValid) }
         val file = file(source.path) ?: return null

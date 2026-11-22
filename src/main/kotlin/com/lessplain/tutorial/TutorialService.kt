@@ -81,11 +81,12 @@ class TutorialService(internal val project: Project) : Disposable {
     }
 
     fun create(contextId: String, title: String, markdown: String, resources: TutorialResourceState, receiptKey: String? = null): TutorialRecord {
-        if (store.creation(contextId, title, markdown, resources) == null) {
-            tutorialSourceIds(markdown).forEach(store::source)
+        val content = markdown.withTutorialLineSeparators()
+        if (store.creation(contextId, title, content, resources) == null) {
+            tutorialSourceIds(content).forEach(store::source)
             (resources.diagrams.flatMap { it.graph.sourceIds() } + store.context(contextId).sourceIds).forEach(store::source)
         }
-        val record = store.create(contextId, title, markdown, resources, receiptKey)
+        val record = store.create(contextId, title, content, resources, receiptKey)
         changed(record.id)
         return record
     }
@@ -96,7 +97,8 @@ class TutorialService(internal val project: Project) : Disposable {
         store.receipt(key)?.let { return@edt it }
         val record = store.record(id)
         if (record.revision != expectedRevision) throw TutorialProblem("REVISION_CONFLICT", "expectedRevision", "正文已更新", record.revision)
-        val next = editTutorialText(record.markdown, edits)
+        val normalized = edits.map { TutorialEdit(it.find.withTutorialLineSeparators(), it.replace.withTutorialLineSeparators()) }
+        val next = editTutorialText(record.markdown, normalized)
         validateTutorial(next, store.resource(id))
         tutorialSourceIds(next).forEach(store::source)
         // 使用一个命令修改同一份 Document，原生撤销与 RangeMarker 跟踪保持有效。
@@ -104,7 +106,7 @@ class TutorialService(internal val project: Project) : Disposable {
             WriteCommandAction.runWriteCommandAction(project, "修改教程", null, Runnable {
                 val doc = document(id)
                 try {
-                    edits.forEach { edit ->
+                    normalized.forEach { edit ->
                         val offset = doc.text.indexOf(edit.find)
                         doc.replaceString(offset, offset + edit.find.length, edit.replace)
                     }
@@ -127,9 +129,8 @@ class TutorialService(internal val project: Project) : Disposable {
         }
         // 图仓库只在后台访问；EDT 仅捕获编辑器状态和安装非视觉 RangeMarker。
         val context = if (selection != null) graph.core.captureContext(anchor = selection.first) else graph.captureCurrentContext()
-        val sourceIds = selection?.let { listOf(it.second) } ?: context.anchor?.let { source ->
-            edt { listOf(sources.resolve(source.path, source.text, source.text).id) }
-        }.orEmpty()
+        val sourceIds = selection?.let { listOf(it.second) }
+            ?: context.anchor?.let { listOf(sources.registerFrozen(it).id) }.orEmpty()
         return store.saveContext(TutorialContext(newId("ctx"), question, sourceIds, context.token))
     }
 
