@@ -25,6 +25,7 @@ internal class LatestBackgroundRead<T>(
     }
 
     private fun startNext() {
+        if (closed || running) return
         val request = pending ?: return
         pending = null
         running = true
@@ -47,7 +48,7 @@ internal class LatestBackgroundRead<T>(
         task = null
         if (closed) return
         if (request.version == version) publish(result)
-        if (!closed) startNext()
+        startNext()
     }
 
     override fun close() {

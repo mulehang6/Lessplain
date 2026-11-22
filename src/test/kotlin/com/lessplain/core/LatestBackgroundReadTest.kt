@@ -5,12 +5,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LatestBackgroundReadTest {
-    private class Queue<T> {
+    private class Queue<T>(onPublished: (Result<T>) -> Unit = {}) {
         val work = mutableListOf<() -> T>()
         val finish = mutableListOf<(Result<T>) -> Unit>()
         val published = mutableListOf<Result<T>>()
         var cancellations = 0
-        val reader = LatestBackgroundRead<T>({ read, done -> work += read; finish += done; AutoCloseable { cancellations++ } }, published::add)
+        val reader = LatestBackgroundRead<T>(
+            { read, done -> work += read; finish += done; AutoCloseable { cancellations++ } },
+            { result -> published += result; onPublished(result) },
+        )
         fun complete(index: Int) = finish[index](runCatching(work[index]))
     }
 
@@ -52,5 +55,24 @@ class LatestBackgroundReadTest {
         q.complete(1)
         assertEquals(7, q.published.last().getOrThrow())
         q.reader.close()
+    }
+
+    @Test fun `requests from the publish callback remain serial`() {
+        lateinit var q: Queue<Int>
+        q = Queue { result ->
+            if (result.getOrThrow() == 1) {
+                q.reader.request { 2 }
+                q.reader.request { 3 }
+            }
+        }
+        q.reader.use { reader ->
+            reader.request { 1 }
+            q.complete(0)
+            assertEquals(2, q.work.size)
+            q.complete(1)
+            assertEquals(3, q.work.size)
+            q.complete(2)
+            assertEquals(listOf(1, 3), q.published.map { it.getOrThrow() })
+        }
     }
 }

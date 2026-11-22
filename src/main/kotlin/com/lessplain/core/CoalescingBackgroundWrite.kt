@@ -1,5 +1,7 @@
 package com.lessplain.core
 
+import java.util.concurrent.CancellationException
+
 /** 界面立即更新快照，后台按键合并写入；同一键的旧写入不能晚于新写入完成。 */
 internal class CoalescingBackgroundWrite<K, V>(
     private val dispatch: BackgroundReadDispatch<Unit>,
@@ -19,12 +21,25 @@ internal class CoalescingBackgroundWrite<K, V>(
     }
 
     private fun start() {
-        if (closed || pending.isEmpty()) return
+        if (closed || running || pending.isEmpty()) return
         val batch = pending.values.toList()
         pending.clear()
         running = true
         val request = ++generation
-        val started = dispatch({ batch.forEach(write) }) { result ->
+        val started = dispatch({
+            var failure: Exception? = null
+            for (value in batch) {
+                try {
+                    write(value)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (problem: Exception) {
+                    val first = failure
+                    if (first == null) failure = problem else if (first !== problem) first.addSuppressed(problem)
+                }
+            }
+            failure?.let { throw it }
+        }) { result ->
             task = null
             running = false
             if (!closed) {

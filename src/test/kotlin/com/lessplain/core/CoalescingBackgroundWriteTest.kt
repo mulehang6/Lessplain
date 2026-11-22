@@ -24,4 +24,25 @@ class CoalescingBackgroundWriteTest {
         assertEquals(listOf(1, 3, 4), persisted)
         writer.close()
     }
+
+    @Test fun `a failed record does not discard the other records in its batch`() {
+        val work = mutableListOf<() -> Unit>()
+        val persisted = mutableListOf<Int>()
+        val failures = mutableListOf<Throwable>()
+        val problem = IllegalStateException("write failed")
+        CoalescingBackgroundWrite<String, Int>(
+            { write, done -> work += { done(runCatching(write)) }; AutoCloseable {} },
+            { if (it == 2) throw problem else persisted.add(it) },
+            failures::add,
+        ).use { writer ->
+            writer.submit("a", 1)
+            writer.submit("a", 2)
+            writer.submit("b", 3)
+            work[0]()
+            work[1]()
+
+            assertEquals(listOf(1, 3), persisted)
+            assertEquals(listOf<Throwable>(problem), failures)
+        }
+    }
 }
