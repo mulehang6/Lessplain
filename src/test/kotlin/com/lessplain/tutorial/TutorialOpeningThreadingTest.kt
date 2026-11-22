@@ -3,6 +3,7 @@ package com.lessplain.tutorial
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
+import com.lessplain.ide.uiRead
 import org.junit.jupiter.api.Test
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
@@ -24,6 +25,10 @@ class TutorialOpeningThreadingTest {
             SwingUtilities.invokeAndWait {
                 result = runCatching {
                     assertFalse(app.isWriteIntentLockAcquired, "必须从未持锁的 Swing 回调复现")
+                    uiRead {
+                        assertTrue(app.isReadAccessAllowed)
+                        assertFalse(app.isWriteAccessAllowed, "只读界面操作不能占用排他的写锁")
+                    }
                     service.open(record.id)
                     val manager = FileEditorManager.getInstance(fixture.project)
                     assertTrue(manager.openFiles.filterIsInstance<TutorialVirtualFile>().any { it.tutorialId == record.id })

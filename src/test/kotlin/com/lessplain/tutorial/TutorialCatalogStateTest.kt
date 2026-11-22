@@ -2,6 +2,7 @@ package com.lessplain.tutorial
 
 import com.lessplain.ide.uiRead
 import org.junit.jupiter.api.Test
+import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.TreePath
@@ -91,6 +92,32 @@ class TutorialCatalogStateTest {
                         image.createGraphics().let { graphics -> try { renderer.paint(graphics) } finally { graphics.dispose() } }
                         assertEquals(0, image.getRGB(340, 15) ushr 24)
                     }
+                    val tree = panel.tree
+                    panel.setSize(360, 140)
+                    panel.doLayout()
+                    panel.scroll.doLayout()
+                    panel.scroll.viewport.doLayout()
+                    val bounds = assertNotNull(tree.getRowBounds(0))
+                    val x = tree.width - 24
+                    val y = bounds.y + bounds.height / 2
+                    fun background(): Int {
+                        val image = BufferedImage(tree.width, tree.height, BufferedImage.TYPE_INT_ARGB)
+                        image.createGraphics().let { graphics -> try { tree.paint(graphics) } finally { graphics.dispose() } }
+                        return image.getRGB(x, y)
+                    }
+                    fun mouse(event: Int) =
+                        tree.dispatchEvent(MouseEvent(tree, event, 0, 0, x, y, 0, false))
+
+                    val idle = background()
+                    mouse(MouseEvent.MOUSE_MOVED)
+                    assertNotEquals(idle, background(), "标签右侧也应显示悬停背景")
+                    assertTrue(tree.isSelectionEmpty)
+                    mouse(MouseEvent.MOUSE_EXITED)
+                    assertEquals(idle, background())
+                    tree.setSelectionRow(0)
+                    val selected = background()
+                    mouse(MouseEvent.MOUSE_MOVED)
+                    assertEquals(selected, background(), "悬停保留原生选中背景")
                 } finally { panel.close() }
             }
         }

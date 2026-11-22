@@ -4,9 +4,14 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.render.RenderingUtil
+import com.intellij.ui.tree.TreePathBackgroundSupplier
+import com.intellij.ui.treeStructure.Tree
+import com.intellij.util.ui.tree.TreeUtil
 import com.lessplain.ui.NativeMenuItem
 import com.lessplain.ui.installNativeMenu
 import java.awt.BorderLayout
+import java.awt.Color
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.AbstractAction
@@ -28,10 +33,18 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
         override fun toString(): String = point?.label ?: record?.title ?: item.title
     }
     private val root = DefaultMutableTreeNode("教程")
-    private val lifetime = com.intellij.openapi.util.Disposer.newDisposable("Lessplain catalog hover")
-    val tree = object : com.intellij.ui.treeStructure.Tree(DefaultTreeModel(root)) {
+    private var hoveredPath: TreePath? = null
+    val tree: Tree = object : Tree(DefaultTreeModel(root)), TreePathBackgroundSupplier {
         override fun getToolTipText(event: MouseEvent): String? = getPathForLocation(event.x, event.y)?.path?.drop(1)?.joinToString(" / ")
+
+        override fun getPathBackground(path: TreePath, row: Int): Color? =
+            if (path == hoveredPath) RenderingUtil.getHoverBackground(this) else null
     }.apply { isRootVisible = false; showsRootHandles = true }
+    private val hoverListener = object : MouseAdapter() {
+        override fun mouseEntered(event: MouseEvent) = mouseMoved(event)
+        override fun mouseMoved(event: MouseEvent) = hover(TreeUtil.getPathForLocation(tree, event.x, event.y))
+        override fun mouseExited(event: MouseEvent) = hover(null)
+    }
     internal val scroll = JBScrollPane(tree)
     private val catalog get() = service.catalog
     private val session get() = service.catalogSession
@@ -58,7 +71,8 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
         scroll.border = com.intellij.util.ui.JBUI.Borders.empty()
         scroll.viewportBorder = null
         tree.border = null
-        com.intellij.ui.hover.TreeHoverListener.DEFAULT.addTo(tree, lifetime)
+        tree.addMouseListener(hoverListener)
+        tree.addMouseMotionListener(hoverListener)
         javax.swing.ToolTipManager.sharedInstance().registerComponent(tree)
         tree.cellRenderer = object : com.intellij.ui.ColoredTreeCellRenderer() {
             override fun customizeCellRenderer(owner: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, focus: Boolean) {
@@ -175,6 +189,7 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
     fun refresh(records: List<TutorialRecord>) {
         if (closed) return
         if (tree.isShowing) saveViewport()
+        hover(null)
         refreshing = true
         val state = session.state.copy(selected = selected()?.key ?: session.state.selected)
         val byId = records.associateBy { it.id }
@@ -212,6 +227,15 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
         session.save(state.copy(expanded = state.expanded.intersect(valid), selected = state.selected?.takeIf { it in valid }, top = state.top?.takeIf { it in valid }))
         refreshing = false
         restoreViewport()
+    }
+
+    /** 使用树的整行背景，悬停不改变实际选择。 */
+    private fun hover(path: TreePath?) {
+        val previous = hoveredPath
+        if (previous == path) return
+        hoveredPath = path
+        TreeUtil.repaintPath(tree, previous)
+        TreeUtil.repaintPath(tree, path)
     }
 
     private fun appendOutline(file: DefaultMutableTreeNode) {
@@ -256,7 +280,9 @@ internal class TutorialCatalogTree(private val service: TutorialService, private
     override fun close() {
         saveViewport()
         reading.close()
-        com.intellij.openapi.util.Disposer.dispose(lifetime)
+        tree.removeMouseListener(hoverListener)
+        tree.removeMouseMotionListener(hoverListener)
+        hover(null)
         closed = true
         restoreGeneration++
         javax.swing.ToolTipManager.sharedInstance().unregisterComponent(tree)
