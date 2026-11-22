@@ -14,7 +14,13 @@ import com.intellij.mcpserver.McpToolCallResult
 class LessplainAnnotationTools : LessplainToolsSupport() {
     @McpTool(name = "lessplain_annotations_list")
     @McpDescription("查询当前项目或指定产物的笔记/追问/反馈。status=pending 仅返回已提交待答问题；返回冻结来源，读取不删除记录。")
-    suspend fun annotations(materialId: String? = null, kind: String = "question", status: String = "", limit: Int = 20, cursor: String = ""): McpToolCallResult = durableResult {
+    suspend fun annotations(
+        @McpDescription("教程或图的 ID，省略时查询当前项目。") materialId: String? = null,
+        @McpDescription("批注类型，可选 note、question 或 feedback。") kind: String = "question",
+        @McpDescription("状态过滤。pending 表示已提交待答，空字符串查询所有状态。") status: String = "",
+        @McpDescription("每页条数，范围为 1 到 100。") limit: Int = 20,
+        @McpDescription("上一页返回的 nextCursor，首次查询留空。") cursor: String = "",
+    ): McpToolCallResult = durableResult {
         val tutorials = tutorial(); val graphs = graph()
         tutorialRequire(kind in setOf("note", "question", "feedback"), "INVALID_KIND", "kind", "kind 为 note/question/feedback")
         val start = pageStart(limit, cursor)
@@ -45,17 +51,36 @@ class LessplainAnnotationTools : LessplainToolsSupport() {
 
     @McpTool(name = "lessplain_question_answer")
     @McpDescription("按问题 ID 回答已提交问题，可附已创建产物 ID。回答属于冻结来源，不依赖活动标签，不覆盖笔记或正文。")
-    suspend fun answer(questionId: String, markdown: String, materialId: String? = null): McpToolCallResult = writeResult("question_answer", listOf(questionId, markdown, materialId), useTutorialReceipt = questionId.startsWith("q_"), targetId = questionId.takeIf { it.startsWith("q_") }) { key ->
+    suspend fun answer(
+        @McpDescription("已提交问题的 questionId。") questionId: String,
+        @McpDescription("用于保存答复的 Markdown 正文。") markdown: String,
+        @McpDescription("可选的关联教程或理解图 ID，产物须已创建。") materialId: String? = null,
+    ): McpToolCallResult {
+        if (questionId.startsWith("q_")) {
+            return writeResult("question_answer", listOf(questionId, markdown, materialId), targetId = questionId) { key ->
+                validateAnswer(markdown, materialId)
+                tutorial().answer(questionId, markdown, materialId, key)
+            }
+        }
+        // 图和独立源码问题的答复及回执已在 SQLite 的同一个事务中提交。
+        return result {
+            validateAnswer(markdown, materialId)
+            val graphs = graph()
+            graphs.repository.answerMaterialQuestion(questionId, markdown, materialId).also { graphs.notifyChanged() }
+        }
+    }
+
+    private suspend fun validateAnswer(markdown: String, materialId: String?) {
         tutorialRequire(markdown.isNotBlank(), "EMPTY_ANSWER", "markdown", "回答不能为空")
-        val tutorials = tutorial(); val graphs = graph()
-        if (materialId != null) { if (materialId.startsWith("tut_")) tutorials.store.record(materialId) else graphs.repository.getRecord(materialId) }
-        if (questionId.startsWith("q_")) tutorials.answer(questionId, markdown, materialId, key)
-        else graphs.repository.answerMaterialQuestion(questionId, markdown, materialId).also { graphs.notifyChanged() }
+        if (materialId == null) return
+        if (materialId.startsWith("tut_")) tutorial().store.record(materialId) else graph().repository.getRecord(materialId)
     }
 
     @McpTool(name = "lessplain_feedback_consume")
     @McpDescription("显式消费已读取的缺陷反馈：返回全文，再清理指定反馈。源码追问不能用此工具消费，普通读取无此副作用。")
-    suspend fun feedback(ids: List<String>): McpToolCallResult = result {
+    suspend fun feedback(
+        @McpDescription("从 annotations_list 读到的待处理图节点反馈 ID。") ids: List<String>,
+    ): McpToolCallResult = result {
         val service = graph()
         val normalized = ids.distinct().sorted()
         val payload = gson.toJson(normalized)

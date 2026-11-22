@@ -6,7 +6,6 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolCallResultContent
 import com.intellij.mcpserver.projectOrNull
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.tutorial.*
@@ -71,21 +70,16 @@ abstract class LessplainToolsSupport : McpToolset {
     }
 
     protected fun importContext(service: TutorialService, context: UnderstandingContext, question: String = ""): TutorialContext {
-        val sources = context.anchor?.let { listOf(registerSource(service, it).id) }.orEmpty()
+        val sources = context.anchor?.let { listOf(service.sources.registerFrozen(it).id) }.orEmpty()
         return service.store.saveContext(TutorialContext(context.token, question, sources, context.token))
     }
-
-    protected fun registerSource(service: TutorialService, anchor: SourceAnchor): TutorialSource = service.store.saveSource(
-        TutorialSource(newId("src"), anchor.path, anchor.text, anchor.focusedText,
-            anchor.focusStart ?: 0, anchor.focusEnd ?: anchor.text.length, anchor.version),
-    )
 
     protected fun graphResult(service: TutorialService, record: UnderstandingRecord): Map<String, Any?> = mapOf(
         "id" to record.id, "revision" to record.revision, "title" to (record.displayTitle ?: record.question), "parentId" to record.parentId,
         "graph" to TutorialGraph(
-            record.graph.nodes.map { TutorialNode(it.id, it.label, it.anchor?.let { anchor -> registerSource(service, anchor).id }, it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.tutorialId) },
+            record.graph.nodes.map { TutorialNode(it.id, it.label, it.anchor?.let { anchor -> service.sources.registerFrozen(anchor).id }, it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.tutorialId) },
             record.graph.edges.map { TutorialEdge(it.id, it.from, it.to, it.summary.orEmpty(), it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred) },
-            record.graph.evidence.map { TutorialEvidence(it.id, registerSource(service, it.anchor).id, it.note, it.dependencies.map { dependency -> registerSource(service, dependency).id }) },
+            record.graph.evidence.map { TutorialEvidence(it.id, service.sources.registerFrozen(it.anchor).id, it.note, it.dependencies.map { dependency -> service.sources.registerFrozen(dependency).id }) },
             record.graph.clusters.map { TutorialCluster(it.id, it.title, it.nodeIds) },
         ),
     )

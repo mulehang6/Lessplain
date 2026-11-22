@@ -8,14 +8,18 @@ internal data class RepositoryPage<T>(val items: List<T>, val total: Int)
 
 internal fun UnderstandingRepository.recordsPage(query: String, offset: Int, limit: Int): RepositoryPage<UnderstandingRecord> {
     val normalized = query.trim()
-    val pattern = "%$normalized%"
+    val pattern = containsLikePattern(normalized)
     val from = "records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision"
-    val where = "(?='' OR v.question_text LIKE ? OR v.display_title LIKE ? OR EXISTS " +
-        "(SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ?))"
+    val where = "(?='' OR v.question_text LIKE ? ESCAPE '!' OR v.display_title LIKE ? ESCAPE '!' OR EXISTS " +
+        "(SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ? ESCAPE '!'))"
     return readPage(from, where, listOf(normalized, pattern, pattern, pattern), "v.data", "r.created_at DESC, r.id DESC", offset, limit) { rows ->
         gson.readUnderstandingRecord(rows.getString(1))
     }
 }
+
+/** 历史记录和 MCP 共用字面子串搜索，保留用户输入的通配符字符。 */
+internal fun containsLikePattern(query: String): String =
+    "%" + query.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
 
 internal fun UnderstandingRepository.questionsPage(
     materialId: String?, status: String, feedbackOnly: Boolean, offset: Int, limit: Int,

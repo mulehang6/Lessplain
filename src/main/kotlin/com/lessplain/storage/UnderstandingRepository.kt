@@ -240,7 +240,11 @@ class UnderstandingRepository(
         }
     }
 
-    private fun lookupRequest(requestId: String, operation: String, hash: String): String? = connect().use { db ->
+    /** 图工具的请求 ID 已包含完整原始参数的摘要，重放可先于可变引用的解析。 */
+    internal fun replayGraphRequest(requestId: String): UnderstandingRecord? =
+        lookupRequest(requestId, "present_understanding", hash = null)?.let(gson::readUnderstandingRecord)
+
+    private fun lookupRequest(requestId: String, operation: String, hash: String?): String? = connect().use { db ->
         db.prepareStatement("SELECT operation, payload_hash, response FROM requests WHERE request_id=?")
             .use { statement ->
                 statement.setString(1, requestId)
@@ -248,7 +252,7 @@ class UnderstandingRepository(
                     if (!rows.next()) {
                         null
                     } else {
-                        if (rows.getString(1) != operation || rows.getString(2) != hash) {
+                        if (rows.getString(1) != operation || hash != null && rows.getString(2) != hash) {
                             throw UnderstandingInputException("requestId 已用于不同内容")
                         }
                         val response = rows.getString(3)
@@ -334,12 +338,13 @@ class UnderstandingRepository(
         val result = mutableListOf<UnderstandingRecord>()
         db.prepareStatement(
             "SELECT v.data FROM records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision " +
-                    "WHERE (?='' OR v.question_text LIKE ? OR v.display_title LIKE ? OR EXISTS " +
-                    "(SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ?)) " +
+                    "WHERE (?='' OR v.question_text LIKE ? ESCAPE '!' OR v.display_title LIKE ? ESCAPE '!' OR EXISTS " +
+                    "(SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ? ESCAPE '!')) " +
                     "ORDER BY r.created_at DESC LIMIT ?",
         ).use { statement ->
-            val pattern = "%${query.trim()}%"
-            statement.setString(1, query.trim())
+            val normalized = query.trim()
+            val pattern = containsLikePattern(normalized)
+            statement.setString(1, normalized)
             statement.setString(2, pattern)
             statement.setString(3, pattern)
             statement.setString(4, pattern)
@@ -363,12 +368,12 @@ class UnderstandingRepository(
                     "WHERE root.parent_id IS NULL AND (?='' OR EXISTS (" +
                     "SELECT 1 FROM descendants d JOIN records r ON r.id=d.id " +
                     "JOIN record_versions child ON child.record_id=r.id AND child.revision=r.current_revision " +
-                    "WHERE d.root_id=root.id AND (child.question_text LIKE ? OR child.display_title LIKE ? " +
-                    "OR EXISTS (SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ?)))) " +
+                    "WHERE d.root_id=root.id AND (child.question_text LIKE ? ESCAPE '!' OR child.display_title LIKE ? ESCAPE '!' " +
+                    "OR EXISTS (SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ? ESCAPE '!')))) " +
                     "ORDER BY root.created_at DESC, root.id DESC LIMIT ? OFFSET ?",
         ).use { statement ->
             val normalized = query.trim()
-            val pattern = "%$normalized%"
+            val pattern = containsLikePattern(normalized)
             statement.setString(1, normalized)
             (2..4).forEach { statement.setString(it, pattern) }
             statement.setInt(5, limit.coerceIn(1, 500))
@@ -423,11 +428,12 @@ class UnderstandingRepository(
     fun recentQuestions(query: String = "", limit: Int = 100): List<UnderstandingQuestion> = connect().use { db ->
         val result = mutableListOf<UnderstandingQuestion>()
         db.prepareStatement(
-            "SELECT q.data, q.owner_record_id, q.status FROM questions q WHERE (?='' OR q.text LIKE ? OR EXISTS " +
-                    "(SELECT 1 FROM answers a WHERE a.question_id=q.id AND a.answer_text LIKE ?)) ORDER BY q.rowid DESC LIMIT ?",
+            "SELECT q.data, q.owner_record_id, q.status FROM questions q WHERE (?='' OR q.text LIKE ? ESCAPE '!' OR EXISTS " +
+                    "(SELECT 1 FROM answers a WHERE a.question_id=q.id AND a.answer_text LIKE ? ESCAPE '!')) ORDER BY q.rowid DESC LIMIT ?",
         ).use { statement ->
-            val pattern = "%${query.trim()}%"
-            statement.setString(1, query.trim())
+            val normalized = query.trim()
+            val pattern = containsLikePattern(normalized)
+            statement.setString(1, normalized)
             statement.setString(2, pattern)
             statement.setString(3, pattern)
             statement.setInt(4, limit.coerceIn(1, 500))

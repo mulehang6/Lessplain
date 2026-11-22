@@ -28,6 +28,13 @@ class TutorialMcpPaginationTest {
             assertEquals(501, ids.distinct().size)
             assertEquals("page-500", ids.first())
             assertEquals("page-0", ids.last())
+            repository.write { db ->
+                repository.insertRecord(db, template.copy(id = "literal", question = "读取 use_50%!"))
+                repository.insertRecord(db, template.copy(id = "wildcard", question = "读取 useX500!"))
+            }
+            val literal = test.call("lessplain_materials_list", buildJsonObject { put("kind", "graph"); put("query", "USE_50%!") })
+            assertEquals("literal", literal["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
+            assertEquals(listOf("literal"), repository.recentRootRecords("USE_50%!").map { it.id })
             val invalid = test.invoke("lessplain_materials_list", buildJsonObject { put("kind", "graph"); put("cursor", "99999") })
             assertEquals("INVALID_CURSOR", invalid.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
             val badLimit = test.invoke("lessplain_materials_list", buildJsonObject { put("kind", "graph"); put("limit", 0) })

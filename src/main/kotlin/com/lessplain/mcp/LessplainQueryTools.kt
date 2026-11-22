@@ -10,7 +10,9 @@ import com.intellij.mcpserver.McpToolCallResult
 class LessplainQueryTools : LessplainToolsSupport() {
     @McpTool(name = "lessplain_context_capture")
     @McpDescription("冻结当前选区或图节点，返回 contextId 和插件解析的 sourceId。")
-    suspend fun capture(question: String): McpToolCallResult = durableResult {
+    suspend fun capture(
+        @McpDescription("需要与当前来源一起冻结的用户问题。") question: String,
+    ): McpToolCallResult = durableResult {
         val service = tutorial()
         val context = service.capture(question)
         mapOf("contextId" to context.id, "sourceId" to context.sourceIds.singleOrNull(), "context" to context, "sources" to context.sourceIds.map(service.store::source),
@@ -19,7 +21,9 @@ class LessplainQueryTools : LessplainToolsSupport() {
 
     @McpTool(name = "lessplain_context_read")
     @McpDescription("读取复制载荷提供的冻结上下文与源码，普通读取没有消费副作用。")
-    suspend fun contextRead(contextId: String): McpToolCallResult = durableResult {
+    suspend fun contextRead(
+        @McpDescription("捕获工具或复制载荷中的 contextId。") contextId: String,
+    ): McpToolCallResult = durableResult {
         val tutorials = tutorial()
         val context = try { tutorials.store.context(contextId) } catch (_: TutorialProblem) { importContext(tutorials, graph().core.context(contextId)) }
         mapOf("context" to context, "sources" to context.sourceIds.map(tutorials.store::source), "graphContext" to context.graphContextToken?.let { graph().core.context(it) },
@@ -28,7 +32,12 @@ class LessplainQueryTools : LessplainToolsSupport() {
 
     @McpTool(name = "lessplain_materials_list")
     @McpDescription("按标题或正文查找 tutorial/graph，返回摘要和分页游标。")
-    suspend fun materials(kind: String, query: String = "", limit: Int = 20, cursor: String = ""): McpToolCallResult = result {
+    suspend fun materials(
+        @McpDescription("产物类型，可选 tutorial 或 graph。") kind: String,
+        @McpDescription("要匹配的原文，留空查询全部。") query: String = "",
+        @McpDescription("每页条数，范围为 1 到 100。") limit: Int = 20,
+        @McpDescription("上一页返回的 nextCursor，首次查询留空。") cursor: String = "",
+    ): McpToolCallResult = result {
         val start = pageStart(limit, cursor)
         when (kind) {
             "tutorial" -> {
@@ -50,7 +59,9 @@ class LessplainQueryTools : LessplainToolsSupport() {
 
     @McpTool(name = "lessplain_item_read")
     @McpDescription("读取教程、图、批注或 tutorialId/diagrams/id、tutorialId/simulations/id 资源及其当前版本。")
-    suspend fun item(id: String): McpToolCallResult = durableResult {
+    suspend fun item(
+        @McpDescription("产物、批注、源码引用 ID 或教程资源的完整 ID。") id: String,
+    ): McpToolCallResult = durableResult {
         val tutorials = tutorial()
         when {
             id.contains("/diagrams/") -> tutorials.store.resource(id.substringBefore('/')).diagrams.find { it.id == id.substringAfterLast('/') } ?: throw TutorialProblem("NOT_FOUND", "id", "插图不存在")
@@ -74,7 +85,11 @@ class LessplainQueryTools : LessplainToolsSupport() {
 
     @McpTool(name = "lessplain_source_resolve")
     @McpDescription("使用项目相对路径、唯一定位上下文及关注文本解析精确源码引用。歧义返回候选行，绝不绑定第一个同名词。")
-    suspend fun source(path: String, context: String, focus: String): McpToolCallResult = durableResult {
+    suspend fun source(
+        @McpDescription("相对于项目根目录的源码文件路径。") path: String,
+        @McpDescription("在源码文档内唯一出现的连续原文。") context: String,
+        @McpDescription("在 context 内唯一出现的关注原文。") focus: String,
+    ): McpToolCallResult = durableResult {
         val service = tutorial()
         val source = edt { service.sources.resolve(path, context, focus) }
         mapOf("sourceId" to source.id, "source" to source)
@@ -82,7 +97,9 @@ class LessplainQueryTools : LessplainToolsSupport() {
 
     @McpTool(name = "lessplain_reveal")
     @McpDescription("明确打开教程、理解图、批注或精确源码范围；返回源码时完整选中对应文本。")
-    suspend fun reveal(id: String): McpToolCallResult = result {
+    suspend fun reveal(
+        @McpDescription("要打开的教程、图、批注或源码引用 ID。") id: String,
+    ): McpToolCallResult = result {
         val tutorials = tutorial()
         val project = project()
         val graphs = graph()

@@ -12,6 +12,16 @@ import java.sql.Connection
 
 internal data class DeletedUnderstanding(val recordIds: Set<String>, val questionIds: Set<String>)
 
+/** 修订重试从原版本继承省略的字段，使请求内容和首次提交一致。 */
+internal fun UnderstandingRepository.getRecordVersion(recordId: String, revision: Int): UnderstandingRecord? =
+    connect().use { db ->
+        db.prepareStatement("SELECT data FROM record_versions WHERE record_id=? AND revision=?").use { statement ->
+            statement.setString(1, recordId)
+            statement.setInt(2, revision)
+            statement.executeQuery().use { rows -> if (rows.next()) gson.readUnderstandingRecord(rows.getString(1)) else null }
+        }
+    }
+
 /** 只替换图，保留记录身份、历史和关联问题。 */
 internal fun UnderstandingRepository.reviseRecordGraph(
     db: Connection,

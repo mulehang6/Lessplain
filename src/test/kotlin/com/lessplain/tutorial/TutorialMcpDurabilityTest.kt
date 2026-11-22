@@ -78,16 +78,18 @@ class TutorialMcpDurabilityTest {
             val contextId = test.call("lessplain_context_capture", buildJsonObject { put("question", "Flow") })["contextId"]!!.jsonPrimitive.content
             val graph = TutorialGraph(listOf(TutorialNode("flow", "原标签", sourceId)), emptyList())
             val gson = Gson()
-            val created = test.call("lessplain_graph_create", Json.parseToJsonElement(gson.toJson(mapOf("contextId" to contextId, "title" to "Flow", "graph" to graph))).jsonObject)
+            val createRequest = Json.parseToJsonElement(gson.toJson(mapOf("contextId" to contextId, "title" to "Flow", "graph" to graph))).jsonObject
+            val created = test.call("lessplain_graph_create", createRequest)
             val id = created["id"]!!.jsonPrimitive.content
             val revised = graph.copy(nodes = listOf(graph.nodes.single().copy(label = "新标签")))
             val prepared = revised.toUnderstanding(test.tutorials.sources::anchor)
             val record = test.graphs.repository.getRecord(id)
             test.graphs.core.revise(4, sha256(gson.toJson(listOf("graph_revise", id, 1, revised))), record.question, prepared, id, 1, ClusterUpdate.Replace(prepared.clusters))
-            val response = test.call("lessplain_graph_revise", Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 1, "graph" to revised))).jsonObject)
+            val request = Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 1, "graph" to revised))).jsonObject
+            val response = test.call("lessplain_graph_revise", request)
             assertEquals(2, response["revision"]!!.jsonPrimitive.int)
             assertEquals(2, test.graphs.repository.getRecord(id).revision)
-            val replay = test.call("lessplain_graph_revise", Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 1, "graph" to revised))).jsonObject)
+            val replay = test.call("lessplain_graph_revise", request)
             assertEquals(response, replay, "相同请求通过 SQLite 回执重放，不另建教程缓存")
             val changed = revised.copy(nodes = listOf(revised.nodes.single().copy(label = "另一个修订")))
             val conflict = test.invoke("lessplain_graph_revise", Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 1, "graph" to changed))).jsonObject)
@@ -96,6 +98,16 @@ class TutorialMcpDurabilityTest {
             assertEquals("REVISION_CONFLICT", error["code"]!!.jsonPrimitive.content)
             assertEquals("expectedRevision", error["field"]!!.jsonPrimitive.content)
             assertEquals(2, error["currentRevision"]!!.jsonPrimitive.int)
+            val tutorial = test.tutorials.create(contextId, "细讲", "正文", TutorialResourceState())
+            val linked = revised.copy(nodes = listOf(revised.nodes.single().copy(tutorialId = tutorial.id)))
+            val linkRequest = Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 2, "graph" to linked))).jsonObject
+            val linkedResponse = test.call("lessplain_graph_revise", linkRequest)
+            assertEquals(response, test.call("lessplain_graph_revise", request))
+            assertEquals(tutorial.id, test.graphs.repository.getRecord(id).graph.nodes.single().tutorialId)
+            test.tutorials.store.deleteTutorial(tutorial.id)
+            assertFailsWith<TutorialProblem> { test.tutorials.store.context(contextId) }
+            assertEquals(created, test.call("lessplain_graph_create", createRequest))
+            assertEquals(linkedResponse, test.call("lessplain_graph_revise", linkRequest))
         }
     }
     @Test fun `deduplicated creation retains its original reply if the global receipt write fails`() {

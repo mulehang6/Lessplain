@@ -50,6 +50,7 @@ class TutorialMcpTest {
             assertEquals(15, tools.size)
             assertTrue(tools.keys.all { it.startsWith("lessplain_") })
             assertTrue(tools.getValue("lessplain_tutorial_create").descriptor.inputSchema.prettyPrint().contains("\"diagrams\""))
+            assertContains(tools.getValue("lessplain_source_resolve").descriptor.inputSchema.prettyPrint(), "相对于项目根目录的源码文件路径")
             val seen = mutableSetOf<String>()
             fun invoke(name: String, args: String): McpToolCallResult = runBlocking {
                 seen += name
@@ -79,7 +80,8 @@ class TutorialMcpTest {
             assertEquals(tutorialId, call("lessplain_tutorial_create", """{"contextId":"$contextId","title":"Flow","markdown":"# Flow\n\n旧的说明\n\n![图](lessplain://diagram/delivery)\n\n![模拟](lessplain://simulation/cold)","diagrams":[$diagram],"simulations":[$simulation]}""")["tutorial"]!!.jsonObject["id"]!!.jsonPrimitive.content)
             call("lessplain_materials_list", """{"kind":"tutorial","query":"说明"}""")
             call("lessplain_item_read", """{"id":"$tutorialId"}""")
-            call("lessplain_tutorial_edit", """{"id":"$tutorialId","expectedRevision":1,"edits":[{"find":"旧的说明","replace":"收集时执行"}]}""")
+            val edited = call("lessplain_tutorial_edit", """{"id":"$tutorialId","expectedRevision":1,"edits":[{"find":"# Flow\r\n\r\n旧的说明","replace":"# Flow\r\n\r\n收集时执行"}]}""")
+            assertTrue(edited["markdown"]!!.jsonPrimitive.content.startsWith("# Flow\n\n收集时执行"))
             call("lessplain_diagram_save", """{"tutorialId":"$tutorialId","id":"delivery","expectedRevision":1,"graph":{"nodes":[{"id":"flow","label":"新的 Flow"}],"edges":[]}}""")
             call("lessplain_simulation_save", """{"tutorialId":"$tutorialId","id":"cold","expectedRevision":1,"language":"kotlin","code":"println(2)","scenarios":[{"id":"on","label":"执行","steps":[{"highlightLines":[1],"caption":"打印","stdout":"2\n"}]}]}""")
             val createdGraph = call("lessplain_graph_create", """{"contextId":"$contextId","title":"运行入口","graph":{"nodes":[{"id":"flow","label":"返回事件流","sourceId":"$sourceId"}],"edges":[]}}""")
@@ -98,6 +100,19 @@ class TutorialMcpTest {
                 } finally { animation.dispose() }
             } }
             call("lessplain_graph_revise", """{"id":"$graphId","expectedRevision":1,"graph":{"nodes":[{"id":"flow","label":"准备事件流","sourceId":"$sourceId"}],"edges":[]}}""")
+            val revisedGraph = graphs.repository.getRecord(graphId)
+            onEdt { uiRead {
+                val manager = FileEditorManager.getInstance(project)
+                manager.openFiles.forEach(manager::closeFile)
+                graphs.select(revisedGraph, "flow", navigateSource = false)
+            } }
+            Files.writeString(path, "fun run() = Unit")
+            onEdt { LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path) }
+            val nodeCapture = call("lessplain_context_capture", """{"question":"图节点冻结了什么？"}""")
+            val frozenSource = nodeCapture["sources"]!!.jsonArray.single().jsonObject
+            assertEquals("Flow<Event>", frozenSource["focus"]!!.jsonPrimitive.content)
+            assertEquals(11, frozenSource["start"]!!.jsonPrimitive.int)
+            assertEquals(focusedAnchor.version, frozenSource["version"]!!.jsonPrimitive.content)
             lateinit var annotation: TutorialAnnotation
             onEdt { annotation = tutorials.annotationDraft(tutorialId, 0, 6, "question"); tutorials.store.createAnnotation(annotation.copy(text = "为什么？")); tutorials.submitQuestion(annotation.id) }
             val pending = call("lessplain_annotations_list", """{"materialId":"$tutorialId","kind":"question","status":"pending"}""")
@@ -145,6 +160,11 @@ class TutorialMcpTest {
             try {
                 tutorials.store.saveReading(tutorialId, TutorialReadingState())
                 assertEquals("PERSISTENCE_FAILED", assertFailsWith<TutorialProblem> { tutorials.store.flush() }.code)
+                val graphQuestion = graphs.core.prepareQuestion("图问题的答复独立保存", transactionalContext.token).question
+                val answerArgs = """{"questionId":"${graphQuestion.id}","markdown":"答复已保存"}"""
+                val graphAnswer = call("lessplain_question_answer", answerArgs)
+                assertEquals(graphAnswer, call("lessplain_question_answer", answerArgs))
+                assertEquals("答复已保存", graphs.repository.answersForQuestion(graphQuestion.id).single().answer)
                 val consumed = call("lessplain_feedback_consume", feedbackArgs)
                 assertEquals(transactional.text, consumed["feedback"]!!.jsonArray.single().jsonObject["question"]!!.jsonPrimitive.content)
                 assertEquals(consumed, call("lessplain_feedback_consume", feedbackArgs))
