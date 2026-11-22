@@ -206,3 +206,17 @@ test("legacy missing and ambiguous anchors remain non-navigable after reload", a
     assert.ok(document.querySelector(".change-link"));
   }
 });
+
+test("reload recovers from a saved graph with missing edges", async () => {
+  const key = "understanding-prototype-v04";
+  const saved = JSON.parse(localStorage.getItem(key)!);
+  const frame = saved.frames.find((item: { id: string }) => item.id === saved.active);
+  delete frame.trace;
+  delete frame.edges;
+
+  await act(async () => root.unmount());
+  localStorage.setItem(key, JSON.stringify(saved));
+  root = createRoot(document.getElementById("root")!);
+  await act(async () => root.render(<App />));
+  assert.ok(element(".graph-playback"));
+});

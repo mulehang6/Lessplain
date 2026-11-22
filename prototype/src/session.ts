@@ -52,10 +52,17 @@ export function readSession(): Session {
     if (ids.size !== saved.frames.length) return freshSession();
     for (const frame of saved.frames) {
       const visit = saved.visits[frame.id];
+      if (!Array.isArray(frame.nodes) || !Array.isArray(frame.edges))
+        return freshSession();
+      const nodeIds = new Set(frame.nodes.map((node) => node.id));
       if (
         !frame.nodes.length ||
+        nodeIds.size !== frame.nodes.length ||
+        frame.edges.some(
+          (edge) => !nodeIds.has(edge.from) || !nodeIds.has(edge.to),
+        ) ||
         !visit ||
-        !frame.nodes.some((n) => n.id === visit.nodeId) ||
+        !nodeIds.has(visit.nodeId) ||
         !["branch", "snapshot", "strategy"].includes(visit.file) ||
         !Number.isInteger(visit.cursor) ||
         visit.cursor < -1 ||
