@@ -1,12 +1,31 @@
 package com.lessplain.ui
 
 import com.intellij.openapi.util.Disposer
+import com.intellij.ui.OnePixelSplitter
+import com.lessplain.diagram.referencedNodes
+import com.lessplain.diagram.selectUnderstandingNode
+import com.lessplain.ide.PanelPage
 import com.lessplain.ide.uiRead
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
+import com.lessplain.storage.GraphReferenceTarget
+import com.lessplain.storage.MaterialReference
+import com.lessplain.storage.TutorialReferenceKind
+import com.lessplain.storage.TutorialReferenceTarget
+import com.lessplain.storage.addMaterialReference
+import com.lessplain.tutorial.TutorialContext
 import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.tutorial.TutorialReferenceBadges
+import com.lessplain.tutorial.TutorialResourceState
+import com.lessplain.tutorial.prepareTutorialEditor
 import org.junit.jupiter.api.Test
+import java.awt.Component
+import java.awt.Container
 import java.util.concurrent.TimeUnit
+import javax.swing.JPanel
+import javax.swing.JTree
+import javax.swing.tree.DefaultMutableTreeNode
+import javax.swing.tree.TreePath
 import kotlin.test.*
 
 class UnderstandingPanelTest {
@@ -83,6 +102,143 @@ class UnderstandingPanelTest {
             fixture.onEdt { assertEquals(0, panel.componentCount); assertNull(panel.canvas) }
         }
     }
+
+    @Test fun `split preserves each view and opens references in their existing destination`() {
+        TutorialMcpFixture("LessplainSplitPanel").use { fixture ->
+            val graph = sourceGraph(fixture)
+            val first = fixture.graphs.core.present(4, "first", "第一张图", graph, "root")
+            val linked = fixture.graphs.core.present(4, "linked", "被引用的图", graph, "root")
+            fixture.tutorials.store.saveContext(TutorialContext("ctx_split", "分屏", emptyList()))
+            val tutorial = fixture.tutorials.create("ctx_split", "对照教程",
+                "<!-- lessplain:step one -->\n\n## 第一步\n\n<!-- lessplain:step two -->\n\n## 第二步", TutorialResourceState())
+            lateinit var panel: UnderstandingPanel
+            lateinit var splitter: OnePixelSplitter
+            fixture.onEdt { uiRead {
+                fixture.graphs.showRoot(first)
+                panel = UnderstandingPanel(fixture.graphs)
+                splitter = panel.components.single() as OnePixelSplitter
+            } }
+            try {
+                await(fixture) { panel.canvas != null }
+                lateinit var canvas: PanelCanvasView
+                fixture.onEdt {
+                    canvas = assertNotNull(panel.canvas)
+                    assertFalse(splitter.secondComponent.isVisible)
+                    fixture.graphs.togglePanelSplit()
+                }
+                await(fixture) { splitter.secondComponent.isVisible }
+                fixture.onEdt { uiRead {
+                    panel.setSize(620, 600)
+                    panel.doLayout()
+                    splitter.proportion = 0.65f
+                    splitter.doLayout()
+                    assertTrue(splitter.firstComponent.height > splitter.secondComponent.height)
+                    assertTrue(splitter.firstComponent.y + splitter.firstComponent.height < splitter.secondComponent.y)
+                    val view = panel.showTutorial(tutorial.id, null)
+                    view.steps.select("two")
+                    assertSame(canvas, panel.canvas)
+                    fixture.graphs.openGraphReference(GraphReferenceTarget(linked.id, "n"))
+                    fixture.tutorials.navigation.openDetail(tutorial.id, null)
+                    assertSame(view, panel.tutorialPanel?.view)
+                } }
+                await(fixture) { fixture.graphs.panelRecordId == linked.id && panel.canvas != null && panel.canvas !== canvas }
+                fixture.onEdt {
+                    canvas = assertNotNull(panel.canvas)
+                    assertEquals("n", fixture.graphs.activeNodeId)
+                    assertEquals("two", panel.tutorialPanel?.view?.steps?.stepId)
+                    fixture.graphs.panelDisplay.focus(tutorial = true)
+                    fixture.graphs.togglePanelSplit()
+                }
+                await(fixture) { !splitter.firstComponent.isVisible }
+                fixture.onEdt {
+                    assertEquals(PanelPage.TUTORIAL, fixture.graphs.panelPage)
+                    fixture.graphs.togglePanelSplit()
+                }
+                await(fixture) { splitter.firstComponent.isVisible }
+                fixture.onEdt { uiRead {
+                    assertEquals(0.65f, splitter.proportion)
+                    assertSame(canvas, panel.canvas)
+                    assertEquals("two", panel.tutorialPanel?.view?.steps?.stepId)
+                    prepareTutorialEditor(fixture.tutorials, tutorial.id)
+                    fixture.tutorials.navigation.openInEditor(tutorial.id)
+                    assertNull(panel.tutorialPanel)
+                    assertSame(canvas, panel.canvas)
+                    fixture.tutorials.navigation.moveToPanel(tutorial.id)
+                    assertEquals("two", panel.tutorialPanel?.view?.steps?.stepId)
+                    assertSame(canvas, panel.canvas)
+                    fixture.tutorials.navigation.revealReference(TutorialReferenceTarget(TutorialReferenceKind.STEP, tutorial.id, "two"))
+                    assertNull(panel.tutorialPanel)
+                    assertSame(canvas, panel.canvas)
+                    assertEquals(PanelPage.CANVAS, fixture.graphs.panelDisplay.graphPage)
+                    assertEquals(PanelPage.TUTORIALS, fixture.graphs.panelPage)
+                    fixture.graphs.showHistory()
+                } }
+                await(fixture) { panel.canvas == null }
+                fixture.onEdt {
+                    assertTrue(splitter.secondComponent.isVisible)
+                    assertEquals(PanelPage.TUTORIALS, fixture.graphs.panelDisplay.tutorialPage)
+                }
+            } finally { fixture.onEdt { Disposer.dispose(panel) } }
+        }
+    }
+
+    @Test fun `split shows matching references in both directions without opening the other material`() {
+        TutorialMcpFixture("LessplainSplitReferences").use { fixture ->
+            val original = sourceGraph(fixture)
+            val graph = original.copy(nodes = original.nodes + original.nodes.single().copy(id = "other", label = "另一节点"))
+            val record = fixture.graphs.core.present(4, "split", "引用联动", graph, "root")
+            fixture.tutorials.store.saveContext(TutorialContext("ctx_links", "分屏引用", emptyList()))
+            val tutorial = fixture.tutorials.create("ctx_links", "对照教程",
+                "<!-- lessplain:step one -->\n\n## 第一步\n\n<!-- lessplain:step two -->\n\n## 第二步", TutorialResourceState())
+            val first = TutorialReferenceTarget(TutorialReferenceKind.STEP, tutorial.id, "one")
+            val second = TutorialReferenceTarget(TutorialReferenceKind.STEP, tutorial.id, "two")
+            fixture.graphs.repository.addMaterialReference(MaterialReference(GraphReferenceTarget(record.id, "n"), first))
+            fixture.graphs.repository.addMaterialReference(MaterialReference(GraphReferenceTarget(record.id, "other"), second))
+            lateinit var panel: UnderstandingPanel
+            lateinit var tree: JTree
+            fixture.onEdt { uiRead {
+                fixture.graphs.showRoot(record, "n")
+                fixture.graphs.togglePanelSplit()
+                panel = UnderstandingPanel(fixture.graphs)
+                val splitter = panel.components.single() as OnePixelSplitter
+                tree = children(splitter.secondComponent).filterIsInstance<JTree>().single()
+            } }
+            fun path(label: String) = (tree.model.root as DefaultMutableTreeNode).preorderEnumeration().asSequence()
+                .filterIsInstance<DefaultMutableTreeNode>().first { it.toString() == label }.let { TreePath(it.path) }
+            fun marked(path: TreePath): Boolean {
+                val cell = tree.cellRenderer.getTreeCellRendererComponent(tree, path.lastPathComponent,
+                    false, false, true, tree.getRowForPath(path), false) as JPanel
+                return cell.components.filterIsInstance<TutorialReferenceBadges>().single().direct.isVisible
+            }
+            try {
+                await(fixture) { panel.canvas != null && marked(path("第一步")) }
+                fixture.onEdt { uiRead {
+                    val diagram = assertNotNull(panel.canvas).diagram
+                    assertTrue(tree.getRowForPath(path("第一步")) >= 0, "上方选中节点会展开通往引用步骤的路径")
+                    assertFalse(marked(path("第二步")))
+                    tree.selectionPath = path("第二步").parentPath
+                    assertEquals(setOf("n", "other"), diagram.referencedNodes())
+                    tree.selectionPath = path("第二步")
+                    assertEquals(setOf("other"), diagram.referencedNodes())
+                    assertEquals("n", diagram.currentNodeId)
+                    assertTrue(marked(path("第一步")))
+                    assertNull(panel.tutorialPanel)
+                    diagram.selectUnderstandingNode("other", notify = true)
+                } }
+                await(fixture) { marked(path("第二步")) && !marked(path("第一步")) }
+                fixture.onEdt {
+                    assertEquals(path("第二步"), tree.selectionPath)
+                    assertNull(panel.tutorialPanel)
+                    fixture.graphs.panelDisplay.focus(tutorial = false)
+                    fixture.graphs.togglePanelSplit()
+                }
+                await(fixture) { panel.canvas?.diagram?.referencedNodes()?.isEmpty() == true && !marked(path("第二步")) }
+            } finally { fixture.onEdt { Disposer.dispose(panel) } }
+        }
+    }
+
+    private fun children(component: Component): Sequence<Component> =
+        sequenceOf(component) + if (component is Container) component.components.asSequence().flatMap(::children) else emptySequence()
 
     private fun sourceGraph(fixture: TutorialMcpFixture): UnderstandingGraph {
         val code = "fun run(): Flow<Event> = TODO()"

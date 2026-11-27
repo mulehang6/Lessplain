@@ -6,8 +6,6 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.Disposer
 import com.lessplain.ide.PanelPage
 import com.lessplain.ide.uiRead
-import com.lessplain.model.GraphNode
-import com.lessplain.model.UnderstandingGraph
 import com.lessplain.ui.UnderstandingPanel
 import org.junit.jupiter.api.Test
 import kotlin.test.*
@@ -24,7 +22,7 @@ class TutorialNavigationTest {
                     lateinit var migrated: TutorialFileEditor
                     fixture.onEdt { uiRead {
                         fixture.tutorials.navigation.openInPanel(record.id)
-                        val view = assertNotNull(panel.explanation).view
+                        val view = assertNotNull(panel.tutorialPanel).view
                         view.display(TutorialDisplayMode.STEPS)
                         if (view.steps.stepId != "two") view.steps.move(1)
                         view.display(mode)
@@ -37,7 +35,7 @@ class TutorialNavigationTest {
                         val editor = manager.getAllEditors(file).filterIsInstance<TutorialFileEditor>().single()
                         migrated = editor
                         layout(editor.view)
-                        assertNull(panel.explanation)
+                        assertNull(panel.tutorialPanel)
                         assertTrue(view.editor.isDisposed)
                         assertEquals(PanelPage.TUTORIALS, fixture.graphs.panelPage)
                         assertEquals(mode, editor.view.mode)
@@ -56,7 +54,7 @@ class TutorialNavigationTest {
                         }
                         val moveBack = editor.tabActions.getChildren(null).single { it.templatePresentation.text == "移回插件窗口" }
                         moveBack.actionPerformed(AnActionEvent.createEvent(moveBack, DataContext.EMPTY_CONTEXT, null, "TutorialTest", com.intellij.openapi.actionSystem.ActionUiKind.NONE, null))
-                        val returned = assertNotNull(panel.explanation).view
+                        val returned = assertNotNull(panel.tutorialPanel).view
                         layout(returned)
                         assertTrue(FileEditorManager.getInstance(fixture.project).openFiles.none { it is TutorialVirtualFile })
                         assertTrue(editor.view.editor.isDisposed)
@@ -65,7 +63,7 @@ class TutorialNavigationTest {
                         assertEquals(editor.view.steps.followSource, returned.steps.followSource)
                         assertSame(fixture.tutorials.document(record.id), returned.editor.document)
                     } }
-                    fixture.onEdt { assertEquals(8, panel.explanation!!.view.editor.caretModel.offset) }
+                    fixture.onEdt { assertEquals(8, panel.tutorialPanel!!.view.editor.caretModel.offset) }
                 }
             } finally { fixture.onEdt { Disposer.dispose(panel) } }
         }
@@ -82,14 +80,14 @@ class TutorialNavigationTest {
             fixture.onEdt { uiRead {
                 panel = UnderstandingPanel(fixture.graphs)
                 fixture.tutorials.navigation.openInPanel(record.id)
-                layout(panel.explanation!!.view)
+                layout(panel.tutorialPanel!!.view)
                 prepareTutorialEditor(fixture.tutorials, record.id)
                 fixture.tutorials.store.saveReading(record.id, TutorialReadingState(previewSource = text.indexOf("第3段")))
             } }
             javax.swing.SwingUtilities.invokeAndWait {}
             try {
                 fixture.onEdt { uiRead {
-                    val original = panel.explanation!!.view
+                    val original = panel.tutorialPanel!!.view
                     original.preview.followSource(text.indexOf("第40段"))
                     sourcePosition = original.preview.topSource()
                     assertTrue(sourcePosition > text.indexOf("第30段"))
@@ -103,11 +101,11 @@ class TutorialNavigationTest {
                 fixture.onEdt { uiRead {
                     assertTrue(kotlin.math.abs(editor.view.preview.topSource() - sourcePosition) < 30, "迁移前=$sourcePosition，编辑器=${editor.view.preview.topSource()}，快照=${editor.view.captureReading()}，尺寸=${editor.view.preview.size}，期望=${editor.view.preview.preferredSize}，视口=${editor.view.previewScroll.viewport.viewPosition}")
                     fixture.tutorials.navigation.moveToPanel(record.id)
-                    layout(panel.explanation!!.view)
+                    layout(panel.tutorialPanel!!.view)
                 } }
                 javax.swing.SwingUtilities.invokeAndWait {}
                 fixture.onEdt {
-                    assertTrue(kotlin.math.abs(panel.explanation!!.view.preview.topSource() - sourcePosition) < 30, "迁移前=$sourcePosition，插件=${panel.explanation!!.view.preview.topSource()}")
+                    assertTrue(kotlin.math.abs(panel.tutorialPanel!!.view.preview.topSource() - sourcePosition) < 30, "迁移前=$sourcePosition，插件=${panel.tutorialPanel!!.view.preview.topSource()}")
                 }
             } finally { fixture.onEdt { Disposer.dispose(panel) } }
         }
@@ -122,37 +120,27 @@ class TutorialNavigationTest {
         view.preview.setSize(view.previewScroll.viewport.extentSize.width, view.preview.preferredSize.height)
     }
 
-    @Test fun `return target survives migration and stale graph origin falls back to the catalog`() {
-        TutorialMcpFixture("TutorialReturnOrigin").use { fixture ->
+    @Test fun `tutorial returns to the catalog after moving between hosts`() {
+        TutorialMcpFixture("TutorialReturnCatalog").use { fixture ->
             fixture.tutorials.store.saveContext(TutorialContext("ctx_return", "返回", emptyList()))
             val tutorial = fixture.tutorials.create("ctx_return", "教材", "正文", TutorialResourceState())
-            val source = fixture.source()["sourceId"]!!.let { (it as kotlinx.serialization.json.JsonPrimitive).content }
-            val graph = fixture.graphs.core.present(4, "origin", "原图", UnderstandingGraph(listOf(GraphNode("n", "节点", anchor = fixture.tutorials.sources.anchor(source), tutorialId = tutorial.id)), emptyList()), "root")
-            fixture.graphs.storage.loadRecord(graph.id)
             lateinit var panel: UnderstandingPanel
-            fixture.onEdt { uiRead { fixture.graphs.showRoot(graph); panel = UnderstandingPanel(fixture.graphs) } }
+            fixture.onEdt { uiRead { panel = UnderstandingPanel(fixture.graphs) } }
             try {
                 fixture.onEdt { uiRead {
-                    val origin = TutorialOrigin(fixture.graphs.panelLocation())
-                    fixture.tutorials.navigation.openInPanel(tutorial.id, origin)
+                    fixture.tutorials.navigation.openInPanel(tutorial.id)
                     prepareTutorialEditor(fixture.tutorials, tutorial.id)
                     fixture.tutorials.open(tutorial.id)
                     val manager = FileEditorManager.getInstance(fixture.project)
                     val file = manager.openFiles.filterIsInstance<TutorialVirtualFile>().single()
                     val editor = manager.getAllEditors(file).single()
                     fixture.tutorials.navigation.openInPanel(tutorial.id)
-                    assertNull(panel.explanation, "从目录激活已有 Tab 不迁移宿主")
+                    assertNull(panel.tutorialPanel, "从目录激活已有 Tab 不迁移宿主")
                     assertSame(editor, manager.getAllEditors(file).single())
-                    assertEquals(origin, fixture.tutorials.navigation.origin(tutorial.id))
                     fixture.tutorials.navigation.moveToPanel(tutorial.id)
-                    assertEquals(origin, panel.explanation?.origin)
-                    assertEquals("返回理解图", panel.explanation?.view?.backButton?.accessibleContext?.accessibleName)
-                    panel.explanation!!.view.backButton!!.click()
-                    assertNull(panel.explanation)
-                    assertEquals(PanelPage.CANVAS, fixture.graphs.panelPage)
-                    assertEquals(graph.id, fixture.graphs.panelRecordId)
-                    fixture.tutorials.navigation.openInPanel(tutorial.id, TutorialOrigin(origin.graph!!.copy(recordId = "missing")))
-                    panel.explanation!!.view.backButton!!.click()
+                    assertEquals("返回目录", panel.tutorialPanel?.view?.backButton?.accessibleContext?.accessibleName)
+                    panel.tutorialPanel!!.view.backButton!!.click()
+                    assertNull(panel.tutorialPanel)
                     assertEquals(PanelPage.TUTORIALS, fixture.graphs.panelPage)
                 } }
             } finally { fixture.onEdt { Disposer.dispose(panel) } }
@@ -170,8 +158,9 @@ class TutorialNavigationTest {
                 val file = manager.openFiles.filterIsInstance<TutorialVirtualFile>().single()
                 val editor = manager.getAllEditors(file).single()
                 val binding = fixture.tutorials.navigation.attach(object : TutorialPanelHost {
-                    override fun showTutorial(id: String, origin: TutorialOrigin, reading: TutorialReadingState?): TutorialEditorView = error("目标打开失败")
+                    override fun showTutorial(id: String, reading: TutorialReadingState?): TutorialEditorView = error("目标打开失败")
                     override fun currentTutorial(id: String): TutorialEditorView? = null
+                    override fun revealReference(target: com.lessplain.storage.TutorialReferenceTarget) = Unit
                     override fun releaseTutorial(id: String) = Unit
                 })
                 try {
@@ -192,13 +181,13 @@ class TutorialNavigationTest {
                 val panel = UnderstandingPanel(fixture.graphs)
                 try {
                     fixture.tutorials.navigation.openInPanel(record.id)
-                    val original = assertNotNull(panel.explanation).view
+                    val original = assertNotNull(panel.tutorialPanel).view
                     fixture.tutorials.editorFile(record.id).putUserData(com.intellij.openapi.fileEditor.FileEditorProvider.KEY,
                         object : com.intellij.openapi.fileEditor.FileEditorProvider by TutorialEditorProvider() {
                             override fun createEditor(project: com.intellij.openapi.project.Project, file: com.intellij.openapi.vfs.VirtualFile): com.intellij.openapi.fileEditor.FileEditor = error("编辑器创建失败")
                         })
                     assertFailsWith<IllegalStateException> { fixture.tutorials.open(record.id) }
-                    assertSame(original, panel.explanation?.view)
+                    assertSame(original, panel.tutorialPanel?.view)
                     assertFalse(original.editor.isDisposed)
                     assertEquals(PanelPage.TUTORIAL, fixture.graphs.panelPage)
                     assertSame(fixture.tutorials.document(record.id), original.editor.document)
@@ -241,7 +230,7 @@ class TutorialNavigationTest {
                 try {
                     val navigation = fixture.tutorials.navigation
                     navigation.openInPanel(record.id)
-                    val view = assertNotNull(panel.explanation).view
+                    val view = assertNotNull(panel.tutorialPanel).view
                     view.display(TutorialDisplayMode.EDIT)
                     navigation.openDetail(record.id, answer)
                     layout(view)

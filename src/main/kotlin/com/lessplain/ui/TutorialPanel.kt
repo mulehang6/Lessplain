@@ -5,20 +5,18 @@ import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.uiRead
 import com.lessplain.tutorial.TutorialBack
 import com.lessplain.tutorial.TutorialEditorView
-import com.lessplain.tutorial.TutorialOrigin
 import com.lessplain.tutorial.TutorialReadingState
 import java.awt.BorderLayout
 import javax.swing.JPanel
 
-/** 目录和图节点共用正文宿主；来源只决定返回目标，不复制教程内容。 */
+/** 工具窗口中的教程正文，复用独立编辑器使用的文档与阅读状态。 */
 internal class TutorialPanel(
     service: UnderstandingService,
     val tutorialId: String,
-    val origin: TutorialOrigin,
     reading: TutorialReadingState? = null,
     back: () -> Unit,
 ) : JPanel(BorderLayout()), AutoCloseable {
-    val view = uiRead { TutorialEditorView(service.project, tutorialId, panel = true, reading = reading, back = TutorialBack(origin.backLabel, back)) }
+    val view = uiRead { TutorialEditorView(service.project, tutorialId, panel = true, reading = reading, back = TutorialBack("返回目录", back)) }
     private var closed = false
 
     init {

@@ -9,7 +9,7 @@ import java.awt.RenderingHints
 import java.awt.geom.Path2D
 import javax.swing.Icon
 
-internal enum class TitleActionKind { BOOK, HISTORY }
+internal enum class TitleActionKind { BOOK, GRAPH, STACKED }
 
 /** 工具窗口标题动作使用的小型主题图标。 */
 internal class TitleActionIcon(private val kind: TitleActionKind, private val unread: Boolean = false) : Icon {
@@ -24,7 +24,7 @@ internal class TitleActionIcon(private val kind: TitleActionKind, private val un
             g.color = component?.foreground ?: JBColor.foreground()
             g.stroke = BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            if (unread) { g.color = UnderstandingUiStyle.accent; g.fillOval(11, 0, 5, 5); g.color = component?.foreground ?: JBColor.foreground() }
+            if (unread) { g.color = UnderstandingUiStyle.accent; g.fillOval(1, 0, 5, 5); g.color = component?.foreground ?: JBColor.foreground() }
             when (kind) {
                 TitleActionKind.BOOK -> {
                     g.draw(Path2D.Double().apply {
@@ -35,10 +35,16 @@ internal class TitleActionIcon(private val kind: TitleActionKind, private val un
                     })
                     g.drawLine(8, 4, 8, 14)
                 }
-                TitleActionKind.HISTORY -> {
-                    g.drawOval(2, 2, 12, 12)
-                    g.drawLine(8, 4, 8, 8)
-                    g.drawLine(8, 8, 11, 10)
+                TitleActionKind.GRAPH -> {
+                    g.drawLine(6, 7, 10, 4)
+                    g.drawLine(6, 9, 10, 12)
+                    g.drawRoundRect(1, 6, 5, 4, 1, 1)
+                    g.drawRoundRect(10, 2, 5, 4, 1, 1)
+                    g.drawRoundRect(10, 10, 5, 4, 1, 1)
+                }
+                TitleActionKind.STACKED -> {
+                    g.drawRoundRect(1, 2, 14, 12, 2, 2)
+                    g.drawLine(1, 8, 15, 8)
                 }
             }
         } finally { g.dispose() }

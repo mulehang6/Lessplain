@@ -1,34 +1,62 @@
 package com.lessplain.ui
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.diagnostic.Logger
+import com.intellij.ui.OnePixelSplitter
 import com.intellij.util.ui.JBUI
 import com.lessplain.core.LatestBackgroundRead
+import com.lessplain.core.cancellationAwareResult
+import com.lessplain.diagram.setReferencedNodes
 import com.lessplain.ide.GraphLayerKey
 import com.lessplain.ide.PanelCanvasRoute
 import com.lessplain.ide.PanelPage
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.storage.GraphReferenceTarget
+import com.lessplain.storage.MaterialReference
+import com.lessplain.storage.TutorialReferenceKind
+import com.lessplain.storage.TutorialReferenceTarget
+import com.lessplain.storage.graphMaterialReferences
 import com.lessplain.tutorial.TutorialEditorView
 import com.lessplain.tutorial.TutorialLibrary
-import com.lessplain.tutorial.TutorialOrigin
 import com.lessplain.tutorial.TutorialPanelHost
 import com.lessplain.tutorial.TutorialReadingState
 import com.lessplain.tutorial.TutorialService
 import java.awt.BorderLayout
 import java.awt.CardLayout
+import java.awt.Component
+import java.awt.KeyboardFocusManager
+import java.beans.PropertyChangeListener
 import javax.swing.JLabel
 import javax.swing.JPanel
+import javax.swing.SwingUtilities
 
 private data class PreparedPanel(
     val request: UnderstandingPanelRequest,
     val data: UnderstandingPanelData,
     val canvas: QuestionCanvas?,
+    val references: List<MaterialReference>,
 )
 
 /** 原生组件持续存活；读取只更新列表或实际发生修订的画布，不卸载搜索输入框。 */
 internal class UnderstandingPanel(private val service: UnderstandingService) : JPanel(BorderLayout()), Disposable, TutorialPanelHost {
     private val cards = CardLayout()
     private val content = JPanel(cards)
+    private val tutorialCards = CardLayout()
+    private val tutorialContent = JPanel(tutorialCards)
+    private val splitter = OnePixelSplitter(true, service.panelDisplay.splitProportion, 0.15f, 0.85f).apply {
+        setHonorComponentsMinimumSize(false)
+        firstComponent = content
+        secondComponent = tutorialContent
+    }
+    private val focusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
+    private val focusListener = PropertyChangeListener { event ->
+        val focused = event.newValue as? Component ?: return@PropertyChangeListener
+        when {
+            SwingUtilities.isDescendingFrom(focused, content) -> service.panelDisplay.focus(tutorial = false)
+            SwingUtilities.isDescendingFrom(focused, tutorialContent) -> service.panelDisplay.focus(tutorial = true)
+        }
+    }
     private val message = JLabel("正在加载…")
     internal val history = HistoryPanel(service) { query ->
         historySearch = query
@@ -43,45 +71,40 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
     private var canvasKey: List<Any?>? = null
     internal var canvas: PanelCanvasView? = null
         private set
-    internal var explanation: TutorialPanel? = null
+    internal var tutorialPanel: TutorialPanel? = null
         private set
     private val tutorials = service.project.getService(TutorialService::class.java)
     private val tutorialHost = tutorials.navigation.attach(this)
     private var library: TutorialLibrary? = null
+    private var revealedReferenceScope: GraphReferenceTarget? = null
     private val tutorialSubscription = tutorials.onChanged {
-        if (explanation?.tutorialId?.let(tutorials.store::isUnavailable) == true) tutorials.navigation.showCatalog()
+        if (service.panelTutorialId?.let(tutorials.store::isUnavailable) == true) {
+            closeTutorial()
+            service.forgetPanelTutorial()
+        }
     }
     private val loader = LatestBackgroundRead<PreparedPanel>(service::readBackground, ::publish)
     private val subscription = service.onChanged(::refresh)
+    private val selectionSubscription = service.onSelectionChanged { _, _ -> refreshSplitReferences() }
 
     init {
         message.border = JBUI.Borders.empty(UnderstandingUiMetrics.PAGE_PADDING)
         content.add(history, "history")
         content.add(message, "message")
-        add(content, BorderLayout.CENTER)
+        add(splitter, BorderLayout.CENTER)
+        focusManager.addPropertyChangeListener("permanentFocusOwner", focusListener)
         refresh()
     }
 
     private fun refresh() {
         if (disposed) return
-        if (service.panelPage == PanelPage.TUTORIALS || service.panelPage == PanelPage.TUTORIAL) {
-            // 使画布的迟到结果失效，保持当前教程页面；画布组件保留原路径和视角。
-            request = null
-            if (service.panelPage == PanelPage.TUTORIALS) {
-                closeExplanation()
-                val directory = library ?: TutorialLibrary(service.project).also { library = it; content.add(it, "tutorials") }
-                cards.show(content, "tutorials")
-                directory.restoreViewport()
-            } else service.panelTutorialId?.let { id ->
-                if (explanation?.tutorialId != id) showTutorial(id, tutorials.navigation.origin(id), null)
-                else cards.show(content, "explanation")
-            }
-            revalidate()
-            repaint()
+        updateVisibility()
+        if (tutorialContent.isVisible) refreshTutorial()
+        if (!content.isVisible) {
+            refreshSplitReferences()
             return
         }
-        closeExplanation()
-        val historyVisible = service.panelPage == PanelPage.HISTORY || service.panelRecordId == null
+        val historyVisible = service.panelDisplay.graphPage == PanelPage.HISTORY || service.panelRecordId == null
         val next = UnderstandingPanelRequest(
             if (historyVisible) PanelPage.HISTORY else PanelPage.CANVAS,
             service.panelRecordId, service.panelRootRecordId, service.panelLayers.toList(),
@@ -91,12 +114,13 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             request = next
             loaded = null
             if (historyVisible) {
-                closeExplanation()
                 closeCanvas()
                 updateHistory(null)
             } else if (canvasKey?.get(0) != (next.layers.lastOrNull()?.recordId ?: next.activeRecordId) ||
                 canvasKey?.get(2) != next.layers.lastOrNull()?.nodeId) showMessage("正在加载…")
         }
+        refreshSplitReferences()
+        val split = service.panelDisplay.split
         val pending = service.resultInbox.pending()
         loader.request {
             val data = readUnderstandingPanelData(service.repository, next, pending)
@@ -112,12 +136,70 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                     }
                 }
             }
-            PreparedPanel(next, data, questionCanvas)
+            val references = if (split && next.page == PanelPage.CANVAS) cancellationAwareResult {
+                val ids = questionCanvas?.sources?.values?.map { it.record.id }?.distinct()
+                    ?: listOfNotNull(data.displayed?.id)
+                ids.flatMap(service.repository::graphMaterialReferences)
+            }.onFailure { Logger.getInstance(UnderstandingPanel::class.java).warn("无法读取分屏引用", it) }
+                .getOrDefault(emptyList()) else emptyList()
+            PreparedPanel(next, data, questionCanvas, references)
+        }
+    }
+
+    /** 选择只更新另一侧的引用标记和目录位置，沿用原有正文和源码入口。 */
+    private fun refreshSplitReferences() {
+        val view = canvas
+        if (!service.panelDisplay.split || service.panelDisplay.graphPage != PanelPage.CANVAS || view?.isVisible != true) {
+            library?.setLinkedTargets(emptySet())
+            view?.diagram?.setReferencedNodes(emptySet())
+            revealedReferenceScope = null
+            return
+        }
+        val links = loaded?.references.orEmpty()
+        val scope = view.referenceScope
+        val targets = links.filter { it.graph == scope }.mapTo(linkedSetOf()) { it.tutorial }
+        library?.setLinkedTargets(targets)
+        val showingDirectory = service.panelTutorialId == null
+        val reveal = scope.takeIf { showingDirectory && targets.isNotEmpty() }
+        val shouldReveal = reveal != null && reveal != revealedReferenceScope
+        revealedReferenceScope = reveal
+        if (shouldReveal) library?.scrollToFirstReference(targets)
+
+        val selected = if (showingDirectory) library?.selectedReferences()
+            else service.panelTutorialId?.let { setOf(TutorialReferenceTarget(TutorialReferenceKind.FILE, it)) }
+        val graphTargets = links.filter { link ->
+            selected == null || link.tutorial in selected ||
+                link.tutorial.kind == TutorialReferenceKind.STEP &&
+                TutorialReferenceTarget(TutorialReferenceKind.FILE, link.tutorial.id) in selected
+        }.mapTo(hashSetOf()) { it.graph }
+        view.diagram.setReferencedNodes(view.referenceNodes.filterValues { it in graphTargets }.keys)
+    }
+
+    private fun updateVisibility() {
+        val showGraph = service.panelDisplay.showGraph
+        val showTutorial = service.panelDisplay.showTutorial
+        if (content.isVisible == showGraph && tutorialContent.isVisible == showTutorial) return
+        content.isVisible = showGraph
+        tutorialContent.isVisible = showTutorial
+        splitter.revalidate()
+        splitter.repaint()
+    }
+
+    private fun refreshTutorial() {
+        val id = service.panelTutorialId
+        if (id == null) {
+            closeTutorial()
+            tutorialLibrary()
+            tutorialCards.show(tutorialContent, "tutorials")
+        } else if (tutorials.store.isUnavailable(id)) {
+            service.forgetPanelTutorial()
+        } else {
+            displayTutorial(id, null)
         }
     }
 
     private fun publish(result: Result<PreparedPanel>) {
-        if (disposed || request == null) return
+        if (disposed || request == null || !service.panelDisplay.showGraph) return
         result.onFailure { failure ->
             if (request?.page == PanelPage.HISTORY) updateHistory(Result.failure(failure))
             else if (loaded == null || canvas == null) showMessage("图无法加载：${failure.message}")
@@ -144,7 +226,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                 closeCanvas()
                 com.lessplain.core.cancellationAwareResult {
                     PanelCanvasView(service, record, prepared.request.layers.lastOrNull()?.nodeId,
-                        data.initialBrowse, prepared.canvas, ::openQuestions, ::openExplanation)
+                        data.initialBrowse, prepared.canvas, ::openQuestions)
                 }.onSuccess {
                     canvas = it
                     canvasKey = key
@@ -157,6 +239,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             canvas?.update(data.hierarchy, prepared.request.layers, service.panelFocusQuestionId,
                 service.canReturnToPrevious, service.returnLabel, ::navigateTo, service::returnToPrevious)
             cards.show(content, "canvas")
+            refreshSplitReferences()
             service.panelSession.remember(PanelCanvasRoute(data.hierarchyRootId ?: record.id, prepared.request.layers))
             revalidate()
             repaint()
@@ -206,55 +289,69 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         canvasKey = null
     }
 
-    private fun openExplanation(record: UnderstandingRecord, nodeId: String) {
-        val id = record.graph.nodes.find { it.id == nodeId }?.tutorialId ?: return
-        if (!disposed) tutorials.attempt { tutorials.navigation.openInPanel(id, TutorialOrigin(service.panelLocation())) }
+    override fun showTutorial(id: String, reading: TutorialReadingState?): TutorialEditorView {
+        check(!disposed)
+        val view = displayTutorial(id, reading)
+        service.showTutorialPage(id)
+        updateVisibility()
+        refreshSplitReferences()
+        return view
     }
 
-    override fun showTutorial(id: String, origin: TutorialOrigin, reading: TutorialReadingState?): TutorialEditorView {
-        check(!disposed)
-        explanation?.takeIf { it.tutorialId == id && reading == null }?.let {
-            service.showTutorialPage(id)
-            cards.show(content, "explanation")
+    private fun displayTutorial(id: String, reading: TutorialReadingState?): TutorialEditorView {
+        tutorialPanel?.takeIf { it.tutorialId == id && reading == null }?.let {
             return it.view
         }
-        val next = TutorialPanel(service, id, origin, reading, back = {
-            closeExplanation()
-            service.returnFromTutorial(origin.graph)
+        val next = TutorialPanel(service, id, reading, back = {
+            closeTutorial()
+            service.showTutorialPage()
         })
         library?.saveViewport()
-        closeExplanation()
-        explanation = next
-        content.add(next, "explanation")
-        service.showTutorialPage(id)
-        cards.show(content, "explanation")
-        revalidate()
-        repaint()
+        closeTutorial()
+        tutorialPanel = next
+        tutorialContent.add(next, "tutorialPanel")
+        tutorialCards.show(tutorialContent, "tutorialPanel")
         return next.view
     }
 
-    override fun currentTutorial(id: String) = explanation?.takeIf { it.tutorialId == id }?.view
-
-    override fun releaseTutorial(id: String) {
-        if (explanation?.tutorialId == id) closeExplanation()
+    private fun tutorialLibrary(): TutorialLibrary = library ?: TutorialLibrary(service.project).also {
+        library = it
+        it.onReferenceSelectionChanged = ::refreshSplitReferences
+        tutorialContent.add(it, "tutorials")
     }
 
-    private fun closeExplanation() {
-        service.panelTutorialId = null
-        explanation?.let { content.remove(it); it.close() }
-        explanation = null
+    override fun revealReference(target: TutorialReferenceTarget) {
+        service.showTutorialPage()
+        updateVisibility()
+        refreshTutorial()
+        refreshSplitReferences()
+        tutorialLibrary().revealReference(target)
+    }
+
+    override fun currentTutorial(id: String) = tutorialPanel?.takeIf { it.tutorialId == id }?.view
+
+    override fun releaseTutorial(id: String) {
+        if (tutorialPanel?.tutorialId == id) closeTutorial()
+    }
+
+    private fun closeTutorial() {
+        tutorialPanel?.let { tutorialContent.remove(it); it.close() }
+        tutorialPanel = null
     }
 
     override fun dispose() {
         if (disposed) return
         disposed = true
+        service.panelDisplay.splitProportion = splitter.proportion
         subscription.close()
+        selectionSubscription.close()
+        focusManager.removePropertyChangeListener("permanentFocusOwner", focusListener)
         tutorialSubscription.close()
         tutorialHost.close()
         loader.close()
         history.close()
         library?.dispose()
-        closeExplanation()
+        closeTutorial()
         closeCanvas()
         removeAll()
     }

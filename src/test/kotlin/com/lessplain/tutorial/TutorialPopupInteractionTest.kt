@@ -1,10 +1,10 @@
 package com.lessplain.tutorial
 
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ui.popup.JBPopup
-import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
+import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.uiRead
+import com.lessplain.ui.UnderstandingPanel
 import org.junit.jupiter.api.Test
 import java.awt.Component
 import java.awt.Container
@@ -56,7 +56,9 @@ class TutorialPopupInteractionTest {
     @Test fun `search single click selects and double click or enter opens while blank area never opens`() = fixture { service ->
         val record = service.create("ctx_popup", "打开教程", "正文", TutorialResourceState())
         val library = TutorialLibrary(service.project)
-        val panel = com.lessplain.ui.UnderstandingPanel(service.project.getService(com.lessplain.ide.UnderstandingService::class.java))
+        val graphs = service.project.getService(UnderstandingService::class.java)
+        graphs.showTutorialPage()
+        val panel = UnderstandingPanel(graphs)
         var opened = 0
         library.opened = { opened++ }
         try {
@@ -72,7 +74,7 @@ class TutorialPopupInteractionTest {
             library.list.actionMap["open"].actionPerformed(ActionEvent(library, 0, "enter"))
             assertEquals(2, opened)
             val manager = FileEditorManager.getInstance(service.project)
-            assertEquals(record.id, panel.explanation?.tutorialId)
+            assertEquals(record.id, panel.tutorialPanel?.tutorialId)
             assertFalse(manager.openFiles.filterIsInstance<TutorialVirtualFile>().any { it.tutorialId == record.id })
             manager.openFiles.forEach(manager::closeFile)
         } finally { library.dispose(); com.intellij.openapi.util.Disposer.dispose(panel) }
@@ -130,14 +132,12 @@ class TutorialPopupInteractionTest {
         if (component is Container) component.components.flatMap(::children) else emptyList()
 
     private fun fixture(test: (TutorialService) -> Unit) {
-        val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("LessplainPopupEvents", true).fixture
-        fixture.setUp()
-        try {
-            ApplicationManager.getApplication().invokeAndWait { uiRead {
-                val service = fixture.project.getService(TutorialService::class.java)
+        TutorialMcpFixture("LessplainPopupEvents").use { fixture ->
+            fixture.onEdt { uiRead {
+                val service = fixture.tutorials
                 service.store.saveContext(TutorialContext("ctx_popup", "测试", emptyList()))
                 test(service)
             } }
-        } finally { ApplicationManager.getApplication().invokeAndWait { fixture.tearDown() } }
+        }
     }
 }

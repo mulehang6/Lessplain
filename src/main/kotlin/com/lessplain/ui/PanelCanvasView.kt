@@ -10,12 +10,12 @@ import com.lessplain.diagram.bindNodeContextCopy
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.graphBrowseState
 import com.lessplain.diagram.requestFocusCluster
-import com.lessplain.diagram.onNodeActivated
 import com.lessplain.ide.CanvasDraftHost
 import com.lessplain.ide.GraphLayerKey
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.BrowseState
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.storage.GraphReferenceTarget
 import java.awt.BorderLayout
 import javax.swing.BoxLayout
 import javax.swing.JButton
@@ -31,7 +31,6 @@ internal class PanelCanvasView(
     initialBrowse: BrowseState?,
     private val canvas: QuestionCanvas?,
     onQuestions: (UnderstandingRecord, String) -> Unit,
-    onExplanation: (UnderstandingRecord, String) -> Unit = { _, _ -> },
 ) : JPanel(BorderLayout()), AutoCloseable {
     private val graphKey = GraphLayerKey(record.id, nodeId)
     private val saved = if (canvas == null) service.graphStates.get(graphKey).browse ?: initialBrowse
@@ -46,21 +45,16 @@ internal class PanelCanvasView(
         saved?.navigationState, scopes = canvas?.sources?.mapValues { it.value.record.id }.orEmpty())
     private val navigation = bindDiagramSourceNavigation(service, graphKey, diagram, explorer, record, canvas)
     private fun source(id: String) = canvas?.sources?.get(id) ?: if (canvas == null) SourceNode(record, id) else null
+    internal val referenceNodes: Map<String, GraphReferenceTarget> =
+        diagram.nodeIds.mapNotNull { id -> source(id)?.let { id to GraphReferenceTarget(it.record.id, it.nodeId) } }.toMap()
+    internal val referenceScope: GraphReferenceTarget?
+        get() = diagram.currentNodeId?.let(referenceNodes::get)
+            ?: GraphReferenceTarget(record.id).takeIf { canvas == null && diagram.currentNodeId == null }
     private val copy = diagram.bindNodeContextCopy(service, ::source)
     private val content = diagram.bindContentActions(service, record.id, ::source,
         { canvas?.clusterSources?.get(it) }, titleRecord = record.takeIf { canvas == null },
         draftHost = CanvasDraftHost(graphKey, editor = false))
     private val questions = diagram.onQuestionBadgeClicked { id -> source(id)?.let { onQuestions(it.record, it.nodeId) } }
-    private val explanations = diagram.onNodeActivated { id ->
-        source(id)?.let { target ->
-            if (target.record.graph.nodes.find { it.id == target.nodeId }?.tutorialId != null) {
-                onExplanation(target.record, target.nodeId)
-                true
-            } else false
-        } ?: false
-    }
-    internal val explain = JButton("讲解")
-    private val explanationSelection = diagram.onNodeSelected { updateExplanation() }
     private val back = JButton("‹ 返回")
     private val previous = JButton()
     private val controls = JPanel().apply {
@@ -68,7 +62,6 @@ internal class PanelCanvasView(
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
         add(back)
         add(previous)
-        add(explain)
     }
     private val overlay = object : JLayeredPane() {
         override fun getPreferredSize() = diagram.jComponent.preferredSize
@@ -97,17 +90,7 @@ internal class PanelCanvasView(
         add(overlay, BorderLayout.CENTER)
         back.addActionListener { if (parentIndex >= 0) navigate(parentIndex) }
         previous.addActionListener { returnPrevious() }
-        explain.addActionListener { diagram.currentNodeId?.let { id ->
-            source(id)?.let { target -> onExplanation(target.record, target.nodeId) }
-        } }
-        updateExplanation()
-    }
-
-    private fun updateExplanation() {
-        val target = diagram.currentNodeId?.let(::source)
-        explain.isVisible = target?.record?.graph?.nodes?.find { it.id == target.nodeId }?.tutorialId != null
-        controls.isVisible = back.isVisible || previous.isVisible || explain.isVisible
-        overlay.revalidate()
+        controls.isVisible = false
     }
 
     fun update(entries: List<GraphHierarchyEntry>, layers: List<FollowUpLayer>, focusQuestionId: String?,
@@ -122,7 +105,7 @@ internal class PanelCanvasView(
         back.isEnabled = parentIndex >= 0
         previous.text = returnLabel
         previous.isVisible = canReturn
-        updateExplanation()
+        controls.isVisible = back.isVisible || previous.isVisible
         readOnly.isVisible = service.readOnly
         if (focusedQuestion != focusQuestionId) {
             focusedQuestion = focusQuestionId
@@ -141,8 +124,6 @@ internal class PanelCanvasView(
         closed = true
         navigation.close()
         questions.close()
-        explanations.close()
-        explanationSelection.close()
         copy.close()
         content.close()
         fonts.close()
