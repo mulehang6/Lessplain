@@ -30,16 +30,16 @@ class ReaderPreferencesTest {
                 fixture.onEdt { store.save(ReaderPreferences("解释项目对象", "不熟悉会话树")) }
                 val source = fixture.source()
                 assertFalse(source.containsKey("readerPreferences"))
-                val captured = fixture.call("lessplain_context_capture", buildJsonObject { put("question", "看这个入口") })
+                val captured = fixture.call("lessplain_context", buildJsonObject { put("question", "看这个入口") })
                 assertEquals("解释项目对象", captured["readerPreferences"]!!.jsonObject["guidance"]!!.jsonPrimitive.content)
                 val id = captured["contextId"]!!.jsonPrimitive.content
                 fixture.onEdt { store.save(ReaderPreferences("简单判断不用展开", "")) }
-                val read = fixture.call("lessplain_context_read", buildJsonObject { put("contextId", id) })
+                val read = fixture.call("lessplain_context", buildJsonObject { put("contextId", id) })
                 assertEquals(captured["context"], read["context"])
                 assertEquals("简单判断不用展开", read["readerPreferences"]!!.jsonObject["guidance"]!!.jsonPrimitive.content)
                 val sources = assertNotNull(read["sources"])
                 assertEquals(captured["sources"], sources)
-                val materials = fixture.call("lessplain_materials_list", buildJsonObject { put("kind", "tutorial") })
+                val materials = fixture.call("lessplain_tutorial_read", buildJsonObject {})
                 assertFalse(materials.containsKey("readerPreferences"))
             } finally { fixture.onEdt { store.save(previous) } }
         }

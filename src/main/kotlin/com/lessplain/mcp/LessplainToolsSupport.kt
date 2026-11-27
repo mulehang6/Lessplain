@@ -6,6 +6,10 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolCallResultContent
 import com.intellij.mcpserver.projectOrNull
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.ide.commitSourceDocuments
+import com.lessplain.ide.resolveSourceInReadAction
+import com.lessplain.ide.sourceEvidenceMessage
+import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.tutorial.*
@@ -74,15 +78,29 @@ abstract class LessplainToolsSupport : McpToolset {
         return service.store.saveContext(TutorialContext(context.token, question, sources, context.token))
     }
 
-    protected fun graphResult(service: TutorialService, record: UnderstandingRecord): Map<String, Any?> = mapOf(
-        "id" to record.id, "revision" to record.revision, "title" to (record.displayTitle ?: record.question), "parentId" to record.parentId,
-        "graph" to TutorialGraph(
-            record.graph.nodes.map { TutorialNode(it.id, it.label, it.anchor?.let { anchor -> service.sources.registerFrozen(anchor).id }, it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.tutorialId) },
+    protected fun graphResult(service: TutorialService, record: UnderstandingRecord, checkSources: Boolean = false): Map<String, Any?> {
+        val anchors = mutableMapOf<String, SourceAnchor>()
+        fun register(anchor: SourceAnchor): String = service.sources.registerFrozen(anchor).id.also { anchors[it] = anchor }
+        val graph = TutorialGraph(
+            record.graph.nodes.map { TutorialNode(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome) },
             record.graph.edges.map { TutorialEdge(it.id, it.from, it.to, it.summary.orEmpty(), it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred) },
-            record.graph.evidence.map { TutorialEvidence(it.id, service.sources.registerFrozen(it.anchor).id, it.note, it.dependencies.map { dependency -> service.sources.registerFrozen(dependency).id }) },
+            record.graph.evidence.map { TutorialEvidence(it.id, register(it.anchor), it.note, it.dependencies.map(::register)) },
             record.graph.clusters.map { TutorialCluster(it.id, it.title, it.nodeIds) },
-        ),
-    )
+        )
+        val issues = if (checkSources && anchors.isNotEmpty()) commitSourceDocuments(service.project) {
+            anchors.mapValues { (_, anchor) -> sourceEvidenceMessage(resolveSourceInReadAction(service.project, anchor).located) }
+        } else emptyMap()
+        return mapOf("id" to record.id, "revision" to record.revision, "title" to (record.displayTitle ?: record.question),
+            "parentId" to record.parentId, "graph" to graph,
+            "sources" to graph.sourceIds().distinct().map { id -> sourceResult(service.store.source(id), issues[id]) })
+    }
+
+    protected fun sourceResult(source: TutorialSource, issue: String?): Any =
+        if (issue == null) source
+        else gson.toJsonTree(source).asJsonObject.apply { addProperty("sourceIssue", issue) }
+
+    protected suspend fun invalid(field: String, message: String): McpToolCallResult =
+        result { throw TutorialProblem("INVALID_INPUT", field, message) }
 
     protected fun pageStart(limit: Int, cursor: String): Int {
         tutorialRequire(limit in 1..100, "INVALID_LIMIT", "limit", "limit 需为 1..100")

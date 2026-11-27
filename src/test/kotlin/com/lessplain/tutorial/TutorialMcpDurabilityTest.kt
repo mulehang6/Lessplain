@@ -17,7 +17,7 @@ class TutorialMcpDurabilityTest {
             val source = test.source()
             val sourceId = source["sourceId"]!!.jsonPrimitive.content
             TutorialStore(test.storeRoot).use { assertEquals(sourceId, it.source(sourceId).id) }
-            val capture = test.call("lessplain_context_capture", buildJsonObject { put("question", "何时执行？") })
+            val capture = test.call("lessplain_context", buildJsonObject { put("question", "何时执行？") })
             val contextId = capture["contextId"]!!.jsonPrimitive.content
             TutorialStore(test.storeRoot).use { store ->
                 assertEquals(contextId, store.context(contextId).id)
@@ -27,19 +27,19 @@ class TutorialMcpDurabilityTest {
             val graph = UnderstandingGraph(listOf(GraphNode("flow", "事件流", anchor = anchor)), emptyList())
             val saved = test.graphs.core.present(4, "durable-graph", "理解 Flow", graph, "root")
             val frozen = test.graphs.core.captureContext(saved.id, "flow", anchor)
-            val context = test.call("lessplain_context_read", buildJsonObject { put("contextId", frozen.token) })
+            val context = test.call("lessplain_context", buildJsonObject { put("contextId", frozen.token) })
             val importedSource = context["context"]!!.jsonObject["sourceIds"]!!.jsonArray.single().jsonPrimitive.content
             TutorialStore(test.storeRoot).use { store -> assertEquals(frozen.token, store.context(frozen.token).id); store.source(importedSource) }
-            val item = test.call("lessplain_item_read", buildJsonObject { put("id", saved.id) })
+            val item = test.call("lessplain_graph_read", buildJsonObject { put("id", saved.id) })
             val nodeSource = item["graph"]!!.jsonObject["nodes"]!!.jsonArray.single().jsonObject["sourceId"]!!.jsonPrimitive.content
             TutorialStore(test.storeRoot).use { it.source(nodeSource) }
             val questionContext = test.graphs.core.captureContext(saved.id, "flow", anchor)
-            val question = test.graphs.core.prepareQuestion("为什么？", questionContext.token).question
-            test.call("lessplain_item_read", buildJsonObject { put("id", question.id) })
+            test.graphs.core.prepareQuestion("为什么？", questionContext.token)
+            test.call("lessplain_graph_read", buildJsonObject { put("view", "questions"); put("id", saved.id) })
             TutorialStore(test.storeRoot).use { it.context(questionContext.token) }
             val annotationContext = test.graphs.core.captureContext(saved.id, "flow", anchor)
             test.graphs.core.prepareQuestion("再次追问", annotationContext.token)
-            test.call("lessplain_annotations_list", buildJsonObject { put("materialId", saved.id); put("status", "pending") })
+            test.call("lessplain_graph_read", buildJsonObject { put("view", "questions"); put("id", saved.id); put("status", "pending") })
             TutorialStore(test.storeRoot).use { store -> store.context(annotationContext.token).sourceIds.forEach { store.source(it) } }
         }
     }
@@ -64,7 +64,7 @@ class TutorialMcpDurabilityTest {
             val blocked = test.storeRoot.resolve("contexts.json.tmp")
             Files.createDirectory(blocked)
             try {
-                val response = test.invoke("lessplain_context_capture", buildJsonObject { put("question", "不能提前返回") })
+                val response = test.invoke("lessplain_context", buildJsonObject { put("question", "不能提前返回") })
                 assertTrue(response.isError)
                 assertEquals("PERSISTENCE_FAILED", response.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
                 assertNull(response.structuredContent!!["data"])
@@ -75,7 +75,7 @@ class TutorialMcpDurabilityTest {
     @Test fun `graph revision replays SQLite commit and reports genuine conflicts`() {
         TutorialMcpFixture("LessplainGraphRetry").use { test ->
             val sourceId = test.source()["sourceId"]!!.jsonPrimitive.content
-            val contextId = test.call("lessplain_context_capture", buildJsonObject { put("question", "Flow") })["contextId"]!!.jsonPrimitive.content
+            val contextId = test.call("lessplain_context", buildJsonObject { put("question", "Flow") })["contextId"]!!.jsonPrimitive.content
             val graph = TutorialGraph(listOf(TutorialNode("flow", "原标签", sourceId)), emptyList())
             val gson = Gson()
             val createRequest = Json.parseToJsonElement(gson.toJson(mapOf("contextId" to contextId, "title" to "Flow", "graph" to graph))).jsonObject
@@ -86,28 +86,27 @@ class TutorialMcpDurabilityTest {
             val record = test.graphs.repository.getRecord(id)
             test.graphs.core.revise(4, sha256(gson.toJson(listOf("graph_revise", id, 1, revised))), record.question, prepared, id, 1, ClusterUpdate.Replace(prepared.clusters))
             val request = Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 1, "graph" to revised))).jsonObject
-            val response = test.call("lessplain_graph_revise", request)
+            val response = test.call("lessplain_graph_update", request)
             assertEquals(2, response["revision"]!!.jsonPrimitive.int)
             assertEquals(2, test.graphs.repository.getRecord(id).revision)
-            val replay = test.call("lessplain_graph_revise", request)
+            val replay = test.call("lessplain_graph_update", request)
             assertEquals(response, replay, "相同请求通过 SQLite 回执重放，不另建教程缓存")
             val changed = revised.copy(nodes = listOf(revised.nodes.single().copy(label = "另一个修订")))
-            val conflict = test.invoke("lessplain_graph_revise", Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 1, "graph" to changed))).jsonObject)
+            val conflict = test.invoke("lessplain_graph_update", Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 1, "graph" to changed))).jsonObject)
             assertTrue(conflict.isError)
             val error = conflict.structuredContent!!["error"]!!.jsonObject
             assertEquals("REVISION_CONFLICT", error["code"]!!.jsonPrimitive.content)
             assertEquals("expectedRevision", error["field"]!!.jsonPrimitive.content)
             assertEquals(2, error["currentRevision"]!!.jsonPrimitive.int)
             val tutorial = test.tutorials.create(contextId, "细讲", "正文", TutorialResourceState())
-            val linked = revised.copy(nodes = listOf(revised.nodes.single().copy(tutorialId = tutorial.id)))
-            val linkRequest = Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 2, "graph" to linked))).jsonObject
-            val linkedResponse = test.call("lessplain_graph_revise", linkRequest)
-            assertEquals(response, test.call("lessplain_graph_revise", request))
-            assertEquals(tutorial.id, test.graphs.repository.getRecord(id).graph.nodes.single().tutorialId)
+            val secondRequest = Json.parseToJsonElement(gson.toJson(mapOf("id" to id, "expectedRevision" to 2, "graph" to changed))).jsonObject
+            val secondResponse = test.call("lessplain_graph_update", secondRequest)
+            assertEquals(response, test.call("lessplain_graph_update", request))
+            assertEquals(3, test.graphs.repository.getRecord(id).revision)
             test.tutorials.store.deleteTutorial(tutorial.id)
             assertFailsWith<TutorialProblem> { test.tutorials.store.context(contextId) }
             assertEquals(created, test.call("lessplain_graph_create", createRequest))
-            assertEquals(linkedResponse, test.call("lessplain_graph_revise", linkRequest))
+            assertEquals(secondResponse, test.call("lessplain_graph_update", secondRequest))
         }
     }
     @Test fun `deduplicated creation retains its original reply if the global receipt write fails`() {
@@ -148,15 +147,15 @@ class TutorialMcpDurabilityTest {
             service.store.createAnnotation(question); service.store.flush()
             val blocked = test.storeRoot.resolve(record.id).resolve("content.json.tmp")
             Files.createDirectory(blocked)
-            val args = buildJsonObject { put("questionId", question.id); put("markdown", "原始答案") }
+            val args = buildJsonObject { putJsonObject("answer") { put("questionId", question.id); put("markdown", "原始答案") } }
             try {
                 repeat(2) {
-                    val failed = test.invoke("lessplain_question_answer", args)
+                    val failed = test.invoke("lessplain_tutorial_update", args)
                     assertTrue(failed.isError, "缓存中的未持久化回执不能提前返回成功")
                     assertEquals("PERSISTENCE_FAILED", failed.structuredContent?.get("error")?.jsonObject?.get("code")?.jsonPrimitive?.content)
                 }
             } finally { Files.delete(blocked) }
-            val saved = test.call("lessplain_question_answer", args)
+            val saved = test.call("lessplain_tutorial_update", args)
             assertEquals("原始答案", saved["answer"]?.jsonPrimitive?.content)
             TutorialStore(test.storeRoot).use { reader -> assertEquals("原始答案", reader.annotation(question.id).answer) }
         }

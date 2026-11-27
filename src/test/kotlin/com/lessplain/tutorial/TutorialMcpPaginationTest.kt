@@ -20,7 +20,7 @@ class TutorialMcpPaginationTest {
             val ids = mutableListOf<String>()
             var cursor = ""
             do {
-                val page = test.call("lessplain_materials_list", buildJsonObject { put("kind", "graph"); put("query", "paging sample"); put("limit", 100); put("cursor", cursor) })
+                val page = test.call("lessplain_graph_read", buildJsonObject { put("query", "paging sample"); put("limit", 100); put("cursor", cursor) })
                 ids += page["items"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content }
                 cursor = page["nextCursor"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content.orEmpty()
             } while (cursor.isNotEmpty())
@@ -32,14 +32,14 @@ class TutorialMcpPaginationTest {
                 repository.insertRecord(db, template.copy(id = "literal", question = "读取 use_50%!"))
                 repository.insertRecord(db, template.copy(id = "wildcard", question = "读取 useX500!"))
             }
-            val literal = test.call("lessplain_materials_list", buildJsonObject { put("kind", "graph"); put("query", "USE_50%!") })
+            val literal = test.call("lessplain_graph_read", buildJsonObject { put("query", "USE_50%!") })
             assertEquals("literal", literal["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
             assertEquals(listOf("literal"), repository.recentRootRecords("USE_50%!").map { it.id })
-            val invalid = test.invoke("lessplain_materials_list", buildJsonObject { put("kind", "graph"); put("cursor", "99999") })
+            val invalid = test.invoke("lessplain_graph_read", buildJsonObject { put("cursor", "99999") })
             assertEquals("INVALID_CURSOR", invalid.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
-            val badLimit = test.invoke("lessplain_materials_list", buildJsonObject { put("kind", "graph"); put("limit", 0) })
+            val badLimit = test.invoke("lessplain_graph_read", buildJsonObject { put("limit", 0) })
             assertEquals("INVALID_LIMIT", badLimit.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
-            val malformed = test.invoke("lessplain_annotations_list", buildJsonObject { put("cursor", "invalid") })
+            val malformed = test.invoke("lessplain_graph_read", buildJsonObject { put("view", "questions"); put("cursor", "invalid") })
             assertEquals("INVALID_CURSOR", malformed.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
         }
     }
@@ -59,9 +59,9 @@ class TutorialMcpPaginationTest {
                 repository.insertQuestion(db, UnderstandingQuestion("newer-$index", "其他已答$index", otherContext.token, other.id, "answered", index.toLong()))
             } }
             val plainQuestion = core.prepareQuestion("独立源码问题", plain.token).question
-            val filtered = test.call("lessplain_annotations_list", buildJsonObject { put("materialId", owner.id); put("kind", "question"); put("status", "pending") })
+            val filtered = test.call("lessplain_graph_read", buildJsonObject { put("id", owner.id); put("view", "questions"); put("status", "pending") })
             assertEquals(wanted.id, filtered["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
-            val feedback = test.call("lessplain_annotations_list", buildJsonObject { put("kind", "feedback"); put("status", "pending") })
+            val feedback = test.call("lessplain_graph_read", buildJsonObject { put("view", "feedback"); put("status", "pending") })
             assertEquals(wanted.id, feedback["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
             assertFalse(feedback["items"]!!.jsonArray.any { it.jsonObject["id"]!!.jsonPrimitive.content == plainQuestion.id })
 
@@ -69,19 +69,21 @@ class TutorialMcpPaginationTest {
             val tutorialContext = test.tutorials.store.saveContext(TutorialContext("ctx_page", "教程", listOf(tutorialSource.id)))
             val tutorial = test.tutorials.create(tutorialContext.id, "跨类型分页", "正文", TutorialResourceState())
             test.tutorials.store.createAnnotation(TutorialAnnotation("q_page", tutorial.id, "question", 0, 2, "正文", "教程追问", "pending", contextId = tutorialContext.id))
-            val first = test.call("lessplain_annotations_list", buildJsonObject { put("status", "pending"); put("limit", 1) })
+            val first = test.call("lessplain_tutorial_read", buildJsonObject { put("view", "annotations"); put("status", "pending"); put("limit", 1) })
             assertEquals("q_page", first["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
             assertEquals(listOf(tutorialSource.id), first["sources"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content })
-            val second = test.call("lessplain_annotations_list", buildJsonObject { put("status", "pending"); put("limit", 1); put("cursor", first["nextCursor"]!!.jsonPrimitive.content) })
+            assertNull(first["nextCursor"]?.takeUnless { it is JsonNull })
+            val second = test.call("lessplain_graph_read", buildJsonObject { put("view", "questions"); put("status", "pending"); put("limit", 1) })
             assertEquals(plainQuestion.id, second["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
             assertTrue(second["sources"]!!.jsonArray.isEmpty())
-            val third = test.call("lessplain_annotations_list", buildJsonObject { put("status", "pending"); put("limit", 1); put("cursor", second["nextCursor"]!!.jsonPrimitive.content) })
+            val third = test.call("lessplain_graph_read", buildJsonObject {
+                put("view", "questions"); put("status", "pending"); put("limit", 1); put("cursor", second["nextCursor"]!!.jsonPrimitive.content)
+            })
             assertEquals(wanted.id, third["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
             assertEquals("A.kt", third["sources"]!!.jsonArray.single().jsonObject["path"]!!.jsonPrimitive.content)
             assertNull(third["nextCursor"]?.takeUnless { it is JsonNull })
-            // 不加过滤也能越过 500 条；第一页教程问题之后是全部图问题。
-            val tail = test.call("lessplain_annotations_list", buildJsonObject { put("limit", 100); put("cursor", "500") })
-            assertEquals(13, tail["items"]!!.jsonArray.size)
+            val tail = test.call("lessplain_graph_read", buildJsonObject { put("view", "questions"); put("limit", 100); put("cursor", "500") })
+            assertEquals(12, tail["items"]!!.jsonArray.size)
             assertTrue(tail["items"]!!.jsonArray.any { it.jsonObject["id"]!!.jsonPrimitive.content == wanted.id })
         }
     }

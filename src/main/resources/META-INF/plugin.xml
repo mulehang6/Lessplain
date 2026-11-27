@@ -32,8 +32,8 @@
     </extensions>
     <extensions defaultExtensionNs="com.intellij.mcpServer">
         <mcpToolset implementation="com.lessplain.mcp.LessplainQueryTools"/>
-        <mcpToolset implementation="com.lessplain.mcp.LessplainMaterialTools"/>
-        <mcpToolset implementation="com.lessplain.mcp.LessplainAnnotationTools"/>
+        <mcpToolset implementation="com.lessplain.mcp.LessplainGraphTools"/>
+        <mcpToolset implementation="com.lessplain.mcp.LessplainTutorialTools"/>
     </extensions>
     <actions>
         <!-- 复用 Project 原生跟随设置与同一状态，不复制其实现。 -->

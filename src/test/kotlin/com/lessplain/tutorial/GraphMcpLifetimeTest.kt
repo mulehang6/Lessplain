@@ -24,15 +24,15 @@ class GraphMcpLifetimeTest {
             val revise = buildJsonObject {
                 put("id", id); put("expectedRevision", 1); put("graph", create.getValue("graph"))
             }
-            fixture.call("lessplain_graph_revise", revise)
+            fixture.call("lessplain_graph_update", revise)
             val frozen = fixture.graphs.core.captureContext(id, "n")
             val question = fixture.graphs.core.prepareQuestion("测试反馈", frozen.token).question
-            val feedback = buildJsonObject { put("ids", buildJsonArray { add(question.id) }) }
-            fixture.call("lessplain_feedback_consume", feedback)
+            val feedback = buildJsonObject { put("feedbackIds", buildJsonArray { add(question.id) }) }
+            fixture.call("lessplain_graph_update", feedback)
             fixture.graphs.repository.deleteRootRecord(id)
             assertTrue(fixture.invoke("lessplain_graph_create", create).isError)
-            assertTrue(fixture.invoke("lessplain_graph_revise", revise).isError)
-            assertTrue(fixture.invoke("lessplain_feedback_consume", feedback).isError)
+            assertTrue(fixture.invoke("lessplain_graph_update", revise).isError)
+            assertTrue(fixture.invoke("lessplain_graph_update", feedback).isError)
             assertTrue(fixture.graphs.repository.recentRecords().isEmpty())
         }
     }

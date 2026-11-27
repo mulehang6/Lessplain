@@ -11,8 +11,8 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.uiRead
-import com.lessplain.mcp.LessplainAnnotationTools
-import com.lessplain.mcp.LessplainMaterialTools
+import com.lessplain.mcp.LessplainGraphTools
+import com.lessplain.mcp.LessplainTutorialTools
 import com.lessplain.mcp.LessplainQueryTools
 import com.lessplain.storage.sha256
 import kotlinx.coroutines.runBlocking
@@ -32,7 +32,7 @@ internal class TutorialMcpFixture(name: String) : AutoCloseable {
         private set
     lateinit var graphs: UnderstandingService
         private set
-    private val tools = listOf(LessplainQueryTools(), LessplainMaterialTools(), LessplainAnnotationTools())
+    private val tools = listOf(LessplainQueryTools(), LessplainTutorialTools(), LessplainGraphTools())
         .flatMap { it.asTools() }.associateBy { it.descriptor.name }
     val storeRoot get() = PathManager.getConfigDir().resolve("lessplain/tutorials").resolve(sha256(project.locationHash))
 
