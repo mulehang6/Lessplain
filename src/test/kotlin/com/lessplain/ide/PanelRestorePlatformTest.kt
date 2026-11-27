@@ -92,49 +92,6 @@ class PanelRestorePlatformTest {
         } finally { edt { fixture.tearDown() } }
     }
 
-    @Test fun `inactive automatic delivery keeps unread result while explicit opening still works`() {
-        val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("LessplainInactiveDelivery", true).fixture
-        fixture.setUp()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        var service: UnderstandingService? = null
-        try {
-            val graph = UnderstandingGraph(listOf(GraphNode("n", "节点")), emptyList())
-            val record = UnderstandingRepository(Path.of(requireNotNull(fixture.project.basePath))).use { repository ->
-                UnderstandingCore(repository).present(4, "delivery", "异步结果", graph, "root")
-            }
-            val pending = PendingResult("record:${record.id}", record.id, null, 1)
-            lateinit var current: UnderstandingService
-            fun finishReads() {
-                runBlocking {
-                    withTimeout(5_000) { scope.coroutineContext.job.children.toList().flatMap { it.children.toList() }.joinAll() }
-                }
-                edt {} // 后台任务先排入平台队列，再等待该队列交付完毕。
-            }
-            edt {
-                current = UnderstandingService(fixture.project, scope)
-                service = current
-                current.resultInbox.register(pending)
-                current.showResult(pending, automatic = true)
-            }
-            finishReads()
-            edt {
-                assertEquals(PanelPage.HISTORY, current.panelPage)
-                assertNull(current.panelRecordId)
-                assertEquals(listOf(pending), current.resultInbox.pending())
-                current.showResult(pending)
-            }
-            finishReads()
-            edt {
-                assertEquals(PanelPage.CANVAS, current.panelPage)
-                assertEquals(record.id, current.panelRecordId)
-                assertTrue(current.resultInbox.pending().isEmpty())
-            }
-        } finally {
-            edt { service?.dispose(); fixture.tearDown() }
-            scope.cancel()
-        }
-    }
-
     private fun edt(action: () -> Unit) = ApplicationManager.getApplication().invokeAndWait { uiRead(action) }
     private fun await(condition: () -> Boolean) {
         val deadline = System.nanoTime() + 5_000_000_000L

@@ -2,6 +2,7 @@ package com.lessplain.ide
 
 import com.google.gson.Gson
 import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.diagnostic.Logger
@@ -9,7 +10,6 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindowManager
-import com.intellij.openapi.wm.WindowManager
 import com.lessplain.core.BackgroundTasks
 import com.lessplain.core.StaticExplorer
 import com.lessplain.core.UnderstandingCore
@@ -18,29 +18,28 @@ import com.lessplain.diagram.UnderstandingVirtualFile
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository
+import com.lessplain.storage.GraphReferenceTarget
 import com.lessplain.storage.deleteRootRecord
 import com.lessplain.ui.QuestionOriginWindow
 import com.lessplain.ui.FollowUpLayer
 import kotlinx.coroutines.CoroutineScope
 import java.awt.Component
-import java.awt.KeyboardFocusManager
 import java.awt.Point
 import java.awt.datatransfer.StringSelection
-import java.beans.PropertyChangeListener
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.swing.SwingUtilities
 import javax.swing.Timer
 
-internal enum class PanelPage { HISTORY, CANVAS, TUTORIALS, TUTORIAL }
-
-internal data class PanelLocation(
+private data class PanelLocation(
     val page: PanelPage,
+    val graphPage: PanelPage,
     val recordId: String?,
     val nodeId: String?,
     val layers: List<FollowUpLayer>,
     val rootRecordId: String?,
     val focusQuestionId: String?,
+    val tutorialId: String?,
 )
 
 class UnderstandingService(internal val project: Project, coroutineScope: CoroutineScope) : Disposable {
@@ -80,9 +79,10 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal val graphStates = GraphViewStateStore(project)
     private val selection = UnderstandingSelection(project, this, storage)
     internal val resultInbox = ResultInbox(project)
-    @Volatile
-    private var pendingAutoOpenKey: String? = null
-    internal var panelPage: PanelPage = PanelPage.HISTORY
+    internal val panelDisplay = PanelDisplay()
+    internal var panelPage: PanelPage
+        get() = panelDisplay.activePage
+        set(value) { panelDisplay.navigate(value) }
     internal var panelRecordId: String? = null
     internal val panelSession = PanelCanvasSession(project)
     internal var panelFocusQuestionId: String? = null
@@ -97,17 +97,17 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!disposed && !project.isDisposed) action() }
     }
     private val deletionConfirmation = MaterialDeletionConfirmation(project, ::deleteConfirmedRoot)
-    private val resultTimer = Timer(180) { handlePendingResults() }.apply { isRepeats = false }
-    private val focusListener = PropertyChangeListener {
-        SwingUtilities.invokeLater { if (!project.isDisposed && panelIsActive()) showLatestPendingResult() }
-    }
+    private val notificationTimer = Timer(180) { notifyPendingResults() }.apply { isRepeats = false }
 
     init {
         storage.initialize()
         val restoreGeneration = navigationGeneration
-        SwingUtilities.invokeLater { if (!disposed && !project.isDisposed && restoreGeneration == navigationGeneration) restorePanelCanvas() }
-        KeyboardFocusManager.getCurrentKeyboardFocusManager()
-            .addPropertyChangeListener("focusOwner", focusListener)
+        SwingUtilities.invokeLater {
+            if (!disposed && !project.isDisposed) {
+                if (restoreGeneration == navigationGeneration) restorePanelCanvas()
+                if (resultInbox.pending().any { !it.notified }) notificationTimer.restart()
+            }
+        }
     }
 
     /** 工具窗口导航状态独立于组件生命周期保留。 */
@@ -116,8 +116,14 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     internal val canReturnToPrevious: Boolean get() = previousLocation != null
     internal val returnLabel: String
-        get() = if (previousLocation?.page == PanelPage.CANVAS)
+        get() = if (previousLocation?.let { if (panelDisplay.split) it.graphPage else it.page } == PanelPage.CANVAS)
             "返回刚才的画布" else "返回刚才的页面"
+
+    internal fun togglePanelSplit() {
+        panelDisplay.toggleSplit()
+        if (!panelDisplay.showGraph) navigationGeneration++
+        notifyChanged()
+    }
 
     internal fun showHistory() {
         navigationGeneration++
@@ -127,7 +133,9 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         notifyChanged()
     }
 
-    internal fun showRoot(record: UnderstandingRecord) {
+    internal fun showRoot(record: UnderstandingRecord, nodeId: String? = null) = showRoot(record, nodeId, activatePane = true)
+
+    private fun showRoot(record: UnderstandingRecord, nodeId: String?, activatePane: Boolean) {
         storage.remember(record)
         if (storage.record(record.id) == null) return
         navigationGeneration++
@@ -137,13 +145,26 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         panelRootRecordId = null
         panelFocusQuestionId = null
         previousLocation = null
-        panelPage = PanelPage.CANVAS
-        select(record, navigateSource = false)
-        resultInbox.pending().filter { it.recordId == record.id }.forEach {
-            resultInbox.markViewed(it.key)
-            if (pendingAutoOpenKey == it.key) pendingAutoOpenKey = null
-        }
+        panelDisplay.navigate(PanelPage.CANVAS, activatePane || !panelDisplay.split)
+        select(record, nodeId, navigateSource = false)
+        resultInbox.pending().filter { it.recordId == record.id && it.questionId == null }
+            .forEach { resultInbox.markViewed(it.key) }
         notifyChanged()
+    }
+
+    internal fun openGraphReference(target: GraphReferenceTarget) {
+        panelDisplay.focus(tutorial = false)
+        val request = ++navigationGeneration
+        readBackground({
+            repository.getRecord(target.recordId).also { record ->
+                require(target.nodeId == null || record.graph.nodes.any { it.id == target.nodeId }) { "图节点已不存在" }
+            }
+        }) { result ->
+            if (request == navigationGeneration) result.onSuccess { record ->
+                showRoot(record, target.nodeId, activatePane = false)
+                ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.activate(null)
+            }.onFailure { contentActions.notifyQuestionCopy(it.message ?: "无法打开图", true) }
+        }
     }
 
     internal fun returnToPrevious() {
@@ -151,11 +172,13 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         val previous = previousLocation ?: return
         previousLocation = null
         panelRecordId = previous.recordId
-        panelPage = previous.page
+        val page = if (panelDisplay.split) previous.graphPage else previous.page
+        panelPage = page
         panelLayers = previous.layers
         panelRootRecordId = previous.rootRecordId
         panelFocusQuestionId = previous.focusQuestionId
-        if (previous.page == PanelPage.CANVAS) previous.recordId?.let { panelSession.remember(PanelCanvasRoute(previous.rootRecordId ?: it, previous.layers)) }
+        if (page.isTutorial) panelTutorialId = previous.tutorialId
+        if (page == PanelPage.CANVAS) previous.recordId?.let { panelSession.remember(PanelCanvasRoute(previous.rootRecordId ?: it, previous.layers)) }
         previous.recordId?.let { id ->
             storage.record(id)?.let {
                 select(it, previous.nodeId, navigateSource = false)
@@ -189,72 +212,54 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 )
             )
         ) return
-        pendingAutoOpenKey = key
         notifyChanged()
-        SwingUtilities.invokeLater { if (!disposed && !project.isDisposed) resultTimer.restart() }
+        SwingUtilities.invokeLater { if (!disposed && !project.isDisposed) notificationTimer.restart() }
     }
 
-    private fun handlePendingResults() {
-        when (resultDelivery(panelIsVisible(), projectWindowIsActive())) {
-            ResultDelivery.OPEN -> {
-                showLatestPendingResult()
-                return
-            }
-
-            ResultDelivery.WAIT -> return
-            ResultDelivery.NOTIFY -> Unit
-        }
+    private fun notifyPendingResults() {
         val fresh = resultInbox.pending().filterNot { it.notified }
         if (fresh.isEmpty()) return
-        NotificationGroupManager.getInstance().getNotificationGroup("code.comprehension.results")
+        val single = fresh.singleOrNull()
+        val notification = NotificationGroupManager.getInstance().getNotificationGroup("code.comprehension.results")
             .createNotification(
                 resultNotificationTitle(fresh),
-                "从历史中打开带蓝点的记录查看",
+                "可从图历史查看未读结果",
                 NotificationType.INFORMATION
             )
-            .notify(project)
+        notification.addAction(NotificationAction.createSimple(if (single == null) "打开图历史" else "查看结果") {
+            if (!disposed && !project.isDisposed) {
+                if (single != null && resultInbox.pending().any { it.key == single.key }) showResult(single)
+                else showHistory()
+                ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.activate(null)
+                notification.expire()
+            }
+        })
+        notification.notify(project)
         resultInbox.markNotified(fresh.mapTo(mutableSetOf()) { it.key })
-        notifyChanged()
     }
 
-    private fun panelIsActive(): Boolean {
-        return panelIsVisible() && projectWindowIsActive()
-    }
-
-    private fun panelIsVisible(): Boolean =
-        ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.isVisible == true
-
-    private fun projectWindowIsActive(): Boolean = WindowManager.getInstance().getFrame(project)?.isActive == true
-
-    internal fun showLatestPendingResult() {
-        if (!panelIsActive()) return
-        val key = pendingAutoOpenKey ?: return
-        val result = resultInbox.pending().firstOrNull { it.key == key }
-            ?: run { pendingAutoOpenKey = null; return }
-        showResult(result, automatic = true)
-    }
-
-    internal fun showResult(result: PendingResult, automatic: Boolean = false) {
+    internal fun showResult(result: PendingResult) {
         val previous = previousLocation
             ?: PanelLocation(
-                panelPage, panelRecordId, activeNodeId.takeIf { activeRecordId == panelRecordId }, panelLayers,
-                panelRootRecordId, panelFocusQuestionId
+                if (panelDisplay.split) panelDisplay.graphPage else panelPage,
+                panelDisplay.graphPage, panelRecordId, activeNodeId.takeIf { activeRecordId == panelRecordId }, panelLayers,
+                panelRootRecordId, panelFocusQuestionId, panelTutorialId
             )
+        panelDisplay.focus(tutorial = false)
         val request = ++navigationGeneration
         readBackground({ loadResultLocation(repository, result)?.also { storage.remember(it.record) } }) { loaded ->
-            if (request != navigationGeneration || automatic && !panelIsActive()) return@readBackground
+            if (request != navigationGeneration) return@readBackground
             loaded.onFailure { storageFailed(it); contentActions.notifyQuestionCopy("结果无法打开：${it.message}", true) }.onSuccess { destination ->
                 if (destination == null || storage.record(destination.record.id) == null) { contentActions.notifyQuestionCopy("该结果已失效，无法定位", true); return@onSuccess }
                 panelRecordId = destination.record.id
                 panelLayers = destination.layers
                 panelRootRecordId = destination.rootRecordId
                 panelFocusQuestionId = destination.questionId
-                panelPage = PanelPage.CANVAS
+                panelDisplay.navigate(PanelPage.CANVAS, activate = !panelDisplay.split)
                 panelSession.remember(PanelCanvasRoute(destination.rootRecordId ?: destination.record.id, destination.layers))
                 select(destination.record, navigateSource = false)
                 previousLocation = previous
                 resultInbox.markViewed(result.key)
-                if (pendingAutoOpenKey == result.key) pendingAutoOpenKey = null
                 notifyChanged()
             }
         }
@@ -264,35 +269,21 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     val activeNodeId: String? get() = selection.activeNodeId
     val sourceLocationMessage: String? get() = selection.sourceLocationMessage ?: storageError
 
-    /** 工具窗口当前正文，供标题栏唯一的编辑器入口使用；不参与图选择与持久化。 */
+    /** 教程区域的当前正文，隐藏时也保留。 */
     internal var panelTutorialId: String? = null
+        private set
 
-    /** 教程导航不覆盖最后画布；导航代次阻止旧的后台读取抢回页面。 */
+    /** 单页切换时取消图导航，分屏里的教程操作不取消上方的图加载。 */
     internal fun showTutorialPage(id: String? = null) {
-        navigationGeneration++
+        if (!panelDisplay.split) navigationGeneration++
         panelTutorialId = id
         panelPage = if (id == null) PanelPage.TUTORIALS else PanelPage.TUTORIAL
         notifyChanged()
     }
 
-    internal fun panelLocation() = PanelLocation(
-        panelPage, panelRecordId, activeNodeId.takeIf { activeRecordId == panelRecordId },
-        panelLayers.toList(), panelRootRecordId, panelFocusQuestionId,
-    )
-
-    internal fun returnFromTutorial(location: PanelLocation?) {
+    internal fun forgetPanelTutorial() {
         panelTutorialId = null
-        if (location?.page != PanelPage.CANVAS || location.recordId?.let(storage::record) == null) {
-            showTutorialPage()
-            return
-        }
-        navigationGeneration++
-        panelPage = PanelPage.CANVAS
-        panelRecordId = location.recordId
-        panelLayers = location.layers
-        panelRootRecordId = location.rootRecordId
-        panelFocusQuestionId = location.focusQuestionId
-        storage.record(location.recordId)?.let { select(it, location.nodeId, navigateSource = false) }
+        panelDisplay.tutorialUnavailable()
         notifyChanged()
     }
 
@@ -361,33 +352,41 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     private fun deleteConfirmedRoot(recordId: String) {
         check(!project.isDisposed && !readOnly) { "当前项目不可删除记录" }
         confirmedWrites.dispatch({ repository.deleteRootRecord(recordId) }) { result ->
-            result.onFailure { storageFailed(it); contentActions.notifyQuestionCopy("删除失败：${it.message}", true) }.onSuccess { deleted ->
-                storage.remove(deleted.recordIds)
-                resultInbox.removeDeleted(deleted.recordIds, deleted.questionIds)
-                editorFiles.entries.removeIf { (_, file) ->
-                    if (file.recordId !in deleted.recordIds) false else {
-                        FileEditorManager.getInstance(project).closeFile(file)
-                        true
-                    }
-                }
-                panelSession.removeDeleted(deleted.recordIds)
-                if (panelOrigins.isInitialized()) panelOrigins.value.removeDeleted(deleted.recordIds)
-                if (editorOrigins.isInitialized()) editorOrigins.value.removeDeleted(deleted.recordIds)
-                if (activeRecordId in deleted.recordIds) selection.reset()
-                if (panelRecordId in deleted.recordIds || panelRootRecordId in deleted.recordIds || panelLayers.any { it.recordId in deleted.recordIds }) {
-                    panelRecordId = null
-                    panelLayers = emptyList()
-                    panelRootRecordId = null
-                    panelFocusQuestionId = null
-                    panelPage = PanelPage.HISTORY
-                    selection.clear()
-                }
-                previousLocation?.let { previous ->
-                    if (previous.recordId in deleted.recordIds || previous.rootRecordId in deleted.recordIds || previous.layers.any { it.recordId in deleted.recordIds }) previousLocation = null
-                }
-                notifyChanged()
+            result.onFailure { storageFailed(it); contentActions.notifyQuestionCopy("删除失败：${it.message}", true) }
+                .onSuccess(::applyGraphDeletion)
+        }
+    }
+
+    internal fun deleteFromTool(id: String, revision: Int) {
+        val deleted = repository.deleteRootRecord(id, revision)
+        com.lessplain.tutorial.edt { if (!disposed && !project.isDisposed) applyGraphDeletion(deleted) }
+    }
+
+    private fun applyGraphDeletion(deleted: com.lessplain.storage.DeletedUnderstanding) {
+        storage.remove(deleted.recordIds)
+        resultInbox.removeDeleted(deleted.recordIds, deleted.questionIds)
+        editorFiles.entries.removeIf { (_, file) ->
+            if (file.recordId !in deleted.recordIds) false else {
+                FileEditorManager.getInstance(project).closeFile(file)
+                true
             }
         }
+        panelSession.removeDeleted(deleted.recordIds)
+        if (panelOrigins.isInitialized()) panelOrigins.value.removeDeleted(deleted.recordIds)
+        if (editorOrigins.isInitialized()) editorOrigins.value.removeDeleted(deleted.recordIds)
+        if (activeRecordId in deleted.recordIds) selection.reset()
+        if (panelRecordId in deleted.recordIds || panelRootRecordId in deleted.recordIds || panelLayers.any { it.recordId in deleted.recordIds }) {
+            panelRecordId = null
+            panelLayers = emptyList()
+            panelRootRecordId = null
+            panelFocusQuestionId = null
+            panelDisplay.graphUnavailable()
+            selection.clear()
+        }
+        previousLocation?.let { previous ->
+            if (previous.recordId in deleted.recordIds || previous.rootRecordId in deleted.recordIds || previous.layers.any { it.recordId in deleted.recordIds }) previousLocation = null
+        }
+        notifyChanged()
     }
 
     private fun restorePanelCanvas() {
@@ -404,7 +403,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 panelRecordId = displayed.id
                 panelLayers = route.layers
                 panelRootRecordId = route.rootId.takeIf { route.layers.isNotEmpty() }
-                panelPage = PanelPage.CANVAS
+                panelDisplay.navigate(PanelPage.CANVAS, activate = !panelDisplay.split)
                 select(displayed, navigateSource = false)
                 notifyChanged()
             }.onFailure {
@@ -473,9 +472,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         tasks.close()
         deletionConfirmation.close()
         contentActions.close()
-        resultTimer.stop()
-        KeyboardFocusManager.getCurrentKeyboardFocusManager()
-            .removePropertyChangeListener("focusOwner", focusListener)
+        notificationTimer.stop()
         listeners.clear()
         selectionListeners.clear()
         storage.close()

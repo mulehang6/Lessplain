@@ -80,6 +80,13 @@ class UnderstandingRepository(
                     statement.execute("CREATE INDEX IF NOT EXISTS idx_records_created ON records(created_at DESC)")
                     statement.execute("CREATE INDEX IF NOT EXISTS idx_answers_question ON answers(question_id)")
                     if (version < 2) statement.execute("ALTER TABLE record_versions ADD COLUMN display_title TEXT")
+                    statement.execute(
+                        "CREATE TABLE IF NOT EXISTS material_references (" +
+                            "graph_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, node_id TEXT NOT NULL, " +
+                            "tutorial_kind TEXT NOT NULL, tutorial_id TEXT NOT NULL, step_id TEXT NOT NULL, " +
+                            "PRIMARY KEY(graph_id, node_id, tutorial_kind, tutorial_id, step_id))",
+                    )
+                    statement.execute("CREATE INDEX IF NOT EXISTS idx_material_references_tutorial ON material_references(tutorial_kind, tutorial_id, step_id)")
                     verifySchema(db)
                     statement.execute("PRAGMA user_version=$DATABASE_SCHEMA_VERSION")
                 }
@@ -106,6 +113,7 @@ class UnderstandingRepository(
             ),
             "answers" to setOf("id", "question_id", "answer_text", "data"),
             "requests" to setOf("request_id", "operation", "payload_hash", "response"),
+            "material_references" to setOf("graph_id", "node_id", "tutorial_kind", "tutorial_id", "step_id"),
             "browse_state" to setOf("record_id", "data"),
         )
         expected.forEach { (table, columns) ->
@@ -487,5 +495,5 @@ internal fun sha256(value: String): String = MessageDigest.getInstance("SHA-256"
     .digest(value.toByteArray(Charsets.UTF_8))
     .joinToString("") { "%02x".format(it) }
 
-private const val DATABASE_SCHEMA_VERSION = 2
+private const val DATABASE_SCHEMA_VERSION = 3
 internal const val DELETED_REQUEST_RESPONSE = "__deleted__"

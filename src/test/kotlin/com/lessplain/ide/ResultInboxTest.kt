@@ -51,13 +51,6 @@ class ResultInboxTest {
     }
 
     @Test
-    fun `open tool window never sends a notification`() {
-        assertEquals(ResultDelivery.OPEN, resultDelivery(toolWindowVisible = true, projectWindowActive = true))
-        assertEquals(ResultDelivery.WAIT, resultDelivery(toolWindowVisible = true, projectWindowActive = false))
-        assertEquals(ResultDelivery.NOTIFY, resultDelivery(toolWindowVisible = false, projectWindowActive = true))
-    }
-
-    @Test
     fun `notification title distinguishes new and updated graphs after restart`() {
         var saved: String? = null
         val inbox = ResultInbox({ saved }, { saved = it })

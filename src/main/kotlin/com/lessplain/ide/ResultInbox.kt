@@ -15,14 +15,6 @@ internal data class PendingResult(
     val isUpdate: Boolean = false,
 )
 
-internal enum class ResultDelivery { OPEN, WAIT, NOTIFY }
-
-internal fun resultDelivery(toolWindowVisible: Boolean, projectWindowActive: Boolean): ResultDelivery = when {
-    toolWindowVisible && projectWindowActive -> ResultDelivery.OPEN
-    toolWindowVisible -> ResultDelivery.WAIT
-    else -> ResultDelivery.NOTIFY
-}
-
 internal fun resultNotificationTitle(results: List<PendingResult>): String = when {
     results.all { it.isUpdate } -> "理解图已更新"
     results.none { it.isUpdate } -> "新增理解图"

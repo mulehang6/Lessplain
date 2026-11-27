@@ -150,11 +150,24 @@ fun UnderstandingRepository.editPendingQuestion(questionId: String, text: String
     }
 }
 
-internal fun UnderstandingRepository.deleteRootRecord(rootId: String): DeletedUnderstanding = write { db ->
-    val isRoot = db.prepareStatement("SELECT parent_id FROM records WHERE id=?").use { statement ->
+internal fun UnderstandingRepository.deleteRootRecord(rootId: String, expectedRevision: Int? = null): DeletedUnderstanding {
+    if (expectedRevision == null) return write { db -> deleteRootRecord(db, rootId, null) }
+    val payload = gson.toJson(listOf(rootId, expectedRevision))
+    val response = request("delete:${sha256(payload)}", "delete_graph", payload) { db ->
+        gson.toJson(deleteRootRecord(db, rootId, expectedRevision))
+    }
+    return gson.fromJson(response, DeletedUnderstanding::class.java)
+}
+
+private fun UnderstandingRepository.deleteRootRecord(db: Connection, rootId: String, expectedRevision: Int?): DeletedUnderstanding {
+    val isRoot = db.prepareStatement("SELECT parent_id, current_revision FROM records WHERE id=?").use { statement ->
         statement.setString(1, rootId)
         statement.executeQuery().use { rows ->
             if (!rows.next()) throw UnderstandingInputException("理解记录不存在")
+            val current = rows.getInt(2)
+            if (expectedRevision != null && current != expectedRevision) {
+                throw com.lessplain.model.UnderstandingRevisionConflict(current)
+            }
             rows.getString(1) == null
         }
     }
@@ -197,7 +210,7 @@ internal fun UnderstandingRepository.deleteRootRecord(rootId: String): DeletedUn
             "DELETE FROM contexts WHERE token IN (${marks(removable)})", removable,
         )
     }
-    DeletedUnderstanding(records, questions)
+    return DeletedUnderstanding(records, questions)
 }
 
 private fun tombstoneRequests(db: Connection, records: Set<String>, questions: Set<String>, answers: Set<String>) {
