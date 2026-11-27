@@ -6,6 +6,7 @@ import java.awt.Dimension
 import javax.swing.Icon
 import javax.swing.AbstractButton
 import javax.swing.JButton
+import javax.swing.JComponent
 import javax.swing.JMenuItem
 import javax.swing.JPanel
 import javax.swing.JPopupMenu
@@ -128,7 +129,17 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
 
     fun arrangeSteps(availableWidth: Int, availableHeight: Int) {
         val bottom = (availableHeight - INSET - BUTTON_SIZE).coerceAtLeast(0)
-        val steps = listOf(previousButton, nextButton) + if (routeButton.isVisible) listOf(routeButton) else emptyList()
+        val status = diagram.sourceStatus
+        val steps = buildList<JComponent> {
+            add(previousButton)
+            add(nextButton)
+            if (routeButton.isVisible) add(routeButton)
+            if (status.isVisible) {
+                val lastVisible = indexOfLast { it.isVisible }
+                if (lastVisible < 0) clear()
+                add(lastVisible + 1, status)
+            }
+        }
         val columns = ((availableWidth - INSET * 2 + GAP) / (BUTTON_SIZE + GAP)).coerceIn(1, steps.size)
         val rows = (steps.size + columns - 1) / columns
         steps.forEachIndexed { index, button ->

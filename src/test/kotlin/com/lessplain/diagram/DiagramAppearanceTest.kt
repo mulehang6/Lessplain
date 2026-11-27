@@ -61,7 +61,6 @@ class DiagramAppearanceTest {
             SwingUtilities.invokeAndWait {
                 val current = checkNotNull(diagram)
                 assertEquals(23, current.header.label.font.size)
-                assertEquals(23, current.sourceStatus.label.font.size)
                 assertTrue(current.header.label.font.isBold)
                 assertTrue(current.layoutRequestPending, "字体变化会重新测量图表")
                 current.dispose()

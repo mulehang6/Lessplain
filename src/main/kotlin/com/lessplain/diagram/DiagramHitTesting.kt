@@ -84,7 +84,18 @@ internal fun UnderstandingDiagram.noteActionAt(point: Point): String? {
     }?.node?.id
 }
 
-internal fun UnderstandingDiagram.actionAvailability() = DiagramActionAvailability(copyCallbacks.isNotEmpty(), questionCallbacks.isNotEmpty(), noteCallbacks.isNotEmpty(), addNoteCallbacks.isNotEmpty())
+internal fun UnderstandingDiagram.referenceActionAt(point: Point): String? {
+    if (referenceCallbacks.isEmpty()) return null
+    val hovered = hoveredNodeId?.let(layout.nodes::get) ?: return null
+    return hovered.node.id.takeIf {
+        hovered.node.kind != "placeholder" && DiagramNodePainter.referenceBounds(hovered.bounds).contains(screenToWorld(point))
+    }
+}
+
+internal fun UnderstandingDiagram.actionAvailability() = DiagramActionAvailability(
+    copyCallbacks.isNotEmpty(), questionCallbacks.isNotEmpty(), noteCallbacks.isNotEmpty(),
+    addNoteCallbacks.isNotEmpty(), referenceCallbacks.isNotEmpty(),
+)
 
 /** 注释预览放在气泡下方，使气泡仍可点击固定预览。 */
 internal fun UnderstandingDiagram.notePopupAnchor(point: Point): Point {

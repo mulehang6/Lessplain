@@ -53,10 +53,10 @@ internal class UnderstandingDiagram(
     internal var nodePositions = emptyMap<String, GraphNodePosition>()
     private var nodePositionsChanged: ((Map<String, GraphNodePosition>) -> Unit)? = null
     internal val callbacks = mutableSetOf<(String) -> Unit>()
-    internal val activatedCallbacks = mutableSetOf<(String) -> Boolean>()
     internal val questionCallbacks = mutableSetOf<(String) -> Unit>()
     internal val clusterCallbacks = mutableSetOf<(String) -> Unit>()
     internal val copyCallbacks = mutableSetOf<(String) -> Unit>()
+    internal val referenceCallbacks = mutableSetOf<(String, java.awt.Point) -> Unit>()
     internal val addNoteCallbacks = mutableSetOf<(String) -> Unit>()
     internal val renameNodeCallbacks = mutableSetOf<(String) -> Unit>()
     internal val edgeLabelCallbacks = mutableSetOf<(String) -> Unit>()
@@ -294,7 +294,7 @@ internal class UnderstandingDiagram(
     fun bindStateSubscription(subscription: AutoCloseable) { stateSubscription = subscription }
 
     private val viewportSaveTimer = Timer(200) { viewportChanged?.invoke() }.apply { isRepeats = false }
-    private val uiFonts = CanvasUiFonts(listOf(this, sourceStatus.label)) {
+    private val uiFonts = CanvasUiFonts(listOf(this)) {
         if (!disposed) {
             header.refreshAppearance()
             layoutCoordinator.invalidateMeasurements()
@@ -360,7 +360,7 @@ internal class UnderstandingDiagram(
         copyActionAt(event.point)?.let { return "复制" }
         questionActionAt(event.point)?.let { return "查看 ${questionCounts.getValue(it)} 个追问" }
         nodeAt(event.point)?.let { id ->
-            return if (id == hoveredNodeId) layout.nodes[id]?.node?.let { it.label + if (it.tutorialId != null) " · 有细讲（双击或 Enter）" else "" } else null
+            return if (id == hoveredNodeId) layout.nodes[id]?.node?.label else null
         }
         return edgeTooltipAt(event.point)
     }
@@ -377,7 +377,6 @@ internal class UnderstandingDiagram(
         header.arrange(width, controls.bounds, controls.components.first().height)
         controls.arrangeSide(width, height)
         controls.arrangeSteps(width, height)
-        sourceStatus.arrange(width, controls.previousButton.y)
         super.doLayout()
     }
 
@@ -445,7 +444,7 @@ internal class UnderstandingDiagram(
             pendingNoteCounts,
             startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
             animateFlow, flowPhase, controls.height, overlays.titles, branchIds, draftNoteNodes,
-            routeChoice.edgeIds, routeChoice.focusedEdgeId, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds))
+            routeChoice.edgeIds, routeChoice.focusedEdgeId, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes()))
         if (!layoutReady || layoutFailure != null) {
             val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
             graphics.font = DiagramTextMetrics.font()
@@ -477,10 +476,11 @@ internal class UnderstandingDiagram(
         viewportChanged = null
         nodePositionsChanged = null
         preferenceChanged = null
-        callbacks.clear(); activatedCallbacks.clear()
+        callbacks.clear()
         questionCallbacks.clear()
         clusterCallbacks.clear()
         copyCallbacks.clear()
+        referenceCallbacks.clear()
         addNoteCallbacks.clear()
         renameNodeCallbacks.clear()
         edgeLabelCallbacks.clear()

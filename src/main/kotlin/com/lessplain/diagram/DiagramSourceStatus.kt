@@ -1,45 +1,33 @@
 package com.lessplain.diagram
 
+import com.intellij.icons.AllIcons
 import com.intellij.ide.setToolTipText
 import com.intellij.openapi.util.text.HtmlChunk
-import com.intellij.util.ui.JBUI
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ui.SourceNode
-import java.awt.BorderLayout
 import javax.swing.JLabel
-import javax.swing.JPanel
+import javax.swing.SwingConstants
 
-/** 编辑器和工具窗口画布共用安静且可访问的源码状态提示。 */
-internal class DiagramSourceStatus : JPanel(BorderLayout()) {
-    internal val label = JLabel()
-
+/** 画布只为提示图标留位置，完整定位原因由悬停提示和无障碍名称提供。 */
+internal class DiagramSourceStatus : JLabel(AllIcons.General.Warning, SwingConstants.CENTER) {
     init {
         isFocusable = false
-        border = JBUI.Borders.empty(4, 8)
-        add(label, BorderLayout.CENTER)
+        isOpaque = false
         isVisible = false
     }
 
     fun showMessage(message: String?) {
-        if (label.text == message.orEmpty() && isVisible == (message != null)) return
-        label.text = message.orEmpty()
-        if (message != null) label.setToolTipText(HtmlChunk.text(message)) else label.toolTipText = null
-        label.accessibleContext.accessibleName = message.orEmpty()
+        val accessibility = getAccessibleContext()
+        if (accessibility.accessibleName == message.orEmpty() && isVisible == (message != null)) return
+        if (message != null) setToolTipText(HtmlChunk.text(message)) else toolTipText = null
+        accessibility.accessibleName = message.orEmpty()
         isVisible = message != null
         parent?.revalidate()
-        repaint()
+        parent?.repaint()
     }
 
     fun showForSelection(message: String?, source: Pair<String, String>?, selection: Pair<String?, String?>) {
         showMessage(message.takeIf { source != null && source == selection })
-    }
-
-    fun arrange(availableWidth: Int, bottom: Int) {
-        val gap = JBUI.scale(8)
-        val margin = JBUI.scale(12)
-        val h = preferredSize.height
-        setBounds(margin.coerceAtMost(availableWidth), (bottom - gap - h).coerceAtLeast(0),
-            (availableWidth - margin * 2).coerceAtLeast(0), h)
     }
 }
 

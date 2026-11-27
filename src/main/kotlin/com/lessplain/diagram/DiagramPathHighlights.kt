@@ -37,6 +37,13 @@ internal class DiagramPathHighlights(
         select(nodeId, centerNode)
     }
 
+    fun clearSelection() {
+        upstreamEdgeIds = emptySet()
+        diagram.routeEdgeIds = emptySet()
+        diagram.currentNodeId = null
+        diagram.repaint()
+    }
+
     private fun select(nodeId: String, centerNode: Boolean) {
         diagram.currentNodeId = nodeId
         diagram.selectedNodeId = nodeId

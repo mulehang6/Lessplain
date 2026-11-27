@@ -10,7 +10,7 @@ import javax.swing.Icon
 
 internal enum class GraphControlIconKind {
     ZOOM_IN, ZOOM_OUT, FIT, ARRANGE, CLUSTERS, HIERARCHY, COMPLETE_ROUTE, CANCEL_ROUTE, MORE, PREVIOUS, NEXT,
-    COPY, COPIED, QUESTIONS, NOTE, COMMENT,
+    COPY, COPIED, QUESTIONS, NOTE, COMMENT, REFERENCE,
 }
 
 /** 使用简单矢量图标，使控件在 IDE 主题和预览绘制中保持可见。 */
@@ -110,6 +110,11 @@ internal class GraphControlIcon(private val kind: GraphControlIconKind) : Icon {
                         g.drawLine(4, 6, 12, 6)
                         g.drawLine(4, 9, 9, 9)
                     }
+                }
+                GraphControlIconKind.REFERENCE -> {
+                    g.drawRoundRect(1, 7, 8, 6, 4, 4)
+                    g.drawRoundRect(7, 3, 8, 6, 4, 4)
+                    g.drawLine(6, 10, 10, 6)
                 }
                 GraphControlIconKind.COMMENT -> {
                     g.draw(java.awt.geom.Path2D.Double().apply {

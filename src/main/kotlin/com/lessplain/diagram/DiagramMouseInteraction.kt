@@ -37,7 +37,7 @@ internal class DiagramMouseInteraction(
         diagram.requestFocusInWindow()
         diagram.overlays.pressed(event.point)
         if (diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
-            diagram.noteActionAt(event.point) == null) {
+            diagram.noteActionAt(event.point) == null && diagram.referenceActionAt(event.point) == null) {
             draggedNodeId = diagram.nodeAt(event.point)
             if (draggedNodeId == null) draggedExampleClusterId = diagram.examplePanelAt(event.point)
             if (draggedExampleClusterId == null) draggedNodeId = diagram.draggableNodeAt(event.point)
@@ -83,6 +83,7 @@ internal class DiagramMouseInteraction(
             val copyNode = diagram.copyActionAt(event.point)
             val questionNode = diagram.questionActionAt(event.point)
             val noteNode = diagram.noteActionAt(event.point)
+            val referenceNode = diagram.referenceActionAt(event.point)
             val origin = diagram.clusterQuestionAt(event.point)
             val titleEdit = diagram.clusterEditAt(event.point)
             if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
@@ -92,6 +93,7 @@ internal class DiagramMouseInteraction(
                     diagram.noteCallbacks.toList().forEach { it(noteNode, diagram, event.point) }
                 } else diagram.addNoteCallbacks.toList().forEach { it(noteNode) }
             }
+            else if (referenceNode != null) diagram.referenceCallbacks.toList().forEach { it(referenceNode, event.point) }
             else if (copyNode != null) diagram.copyCallbacks.toList().forEach { it(copyNode) }
             else if (questionNode != null) diagram.questionCallbacks.toList().forEach { it(questionNode) }
             else {
@@ -117,7 +119,6 @@ internal class DiagramMouseInteraction(
     override fun mouseClicked(event: MouseEvent) {
         if (event.button == MouseEvent.BUTTON1 && event.clickCount == 2) {
             if (diagram.clusterQuestionAt(event.point) != null || diagram.clusterEditAt(event.point) != null) return
-            diagram.nodeAt(event.point)?.let { id -> if (diagram.activateNode(id)) { event.consume(); return } }
             val edge = diagram.edgeAt(event.point)
             if (edge != null && diagram.edgeLabelCallbacks.isNotEmpty()) {
                 diagram.edgeLabelCallbacks.toList().forEach { it(edge.id) }; event.consume(); return
@@ -141,6 +142,7 @@ internal class DiagramMouseInteraction(
             diagram.copyActionAt(event.point) != null -> DiagramNodeAction.COPY
             diagram.questionActionAt(event.point) != null -> DiagramNodeAction.QUESTIONS
             diagram.noteActionAt(event.point) != null -> DiagramNodeAction.NOTE
+            diagram.referenceActionAt(event.point) != null -> DiagramNodeAction.REFERENCE
             else -> null
         }
         diagram.overlays.moved(event.point)
