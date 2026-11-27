@@ -14,14 +14,20 @@ import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
 /** 搜索组件在异步读取期间始终存活，输入法提交后才搜索；更新只修改列表和分页。 */
-internal class HistoryPanel(private val service: UnderstandingService, initialQuery: String = "", private val queryChanged: (String) -> Unit) : JPanel(BorderLayout(0, JBUI.scale(PopupUi.GAP))), AutoCloseable {
+internal class HistoryPanel(
+    private val service: UnderstandingService,
+    initialQuery: String = "",
+    chooseGraph: ((String) -> Unit)? = null,
+    private val queryChanged: (String) -> Unit,
+) : JPanel(BorderLayout(0, JBUI.scale(PopupUi.GAP))), AutoCloseable {
     val search = SearchTextField()
-    val records = RecordListPanel(service) { item ->
-        if (item.pending != null) service.showResult(item.pending)
+    val records = RecordListPanel(service, allowDeletion = chooseGraph == null) { item ->
+        if (chooseGraph != null) item.recordId?.let(chooseGraph)
+        else if (item.pending != null) service.showResult(item.pending)
         else item.recordId?.let(service.storage::record)?.let(service::showRoot)
     }
     val paging = HistoryPagingPanel()
-    private val heading = JLabel("历史记录")
+    private val heading = JLabel(if (chooseGraph == null) "图历史" else "选择图")
     private val readOnly = JLabel("此项目已在另一 IDE 实例中打开，当前只读")
     private var composing = false
     private var closed = false

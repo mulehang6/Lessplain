@@ -18,11 +18,12 @@ internal fun nativePopupBuilder(
     focus: JComponent?,
     title: String,
     cancelOnOutside: Boolean,
+    useCustomMask: Boolean = true,
     canClose: () -> Boolean = { true },
 ): ComponentPopupBuilder = JBPopupFactory.getInstance().createComponentPopupBuilder(content, focus)
     .setTitle(title)
     .setCancelButton(popupCloseIcon)
-    .setMaskProvider(popupMask)
+    .apply { if (useCustomMask) setMaskProvider(popupMask) }
     .setShowBorder(true).setShowShadow(true)
     .setMovable(true).setFocusable(true).setRequestFocus(true)
     .setCancelKeyEnabled(true)
@@ -34,7 +35,7 @@ internal fun nativePopupBuilder(
 /** 同一关闭入口必须提供不同的常态和悬停资源，由平台处理命中与状态切换。 */
 internal val popupCloseIcon = IconButton("关闭", AllIcons.Actions.Close, AllIcons.Actions.CloseHovered)
 
-/** 平台在每次调整窗口大小时重新请求轮廓，标题和正文共用同一圆角。 */
+/** 静态显示及程序调整大小时，标题和正文共用同一圆角轮廓。 */
 internal val popupMask = MaskProvider { size ->
     val arc = JBUI.scale(12).toDouble()
     RoundRectangle2D.Double(0.0, 0.0, size.width.toDouble(), size.height.toDouble(), arc, arc)

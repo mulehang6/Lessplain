@@ -305,13 +305,6 @@ internal class TutorialEditorView(
             steps.prepare()
             val source = preview.refresh()
             marks.refresh()
-            service.takeAnnotationDestination(id)?.let { annotation ->
-                if (mode == TutorialDisplayMode.STEPS) {
-                    steps.revealPosition(annotation.start)
-                    preview.refresh()
-                }
-                floating.open(annotation)
-            }
             preview.followSource(source)
             if (mode == TutorialDisplayMode.SPLIT) scrollEditorTo(source)
         } finally { refreshing = false }

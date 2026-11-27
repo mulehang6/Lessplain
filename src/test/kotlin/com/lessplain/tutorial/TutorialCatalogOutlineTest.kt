@@ -50,7 +50,7 @@ class TutorialCatalogOutlineTest {
                     assertEquals(markdown, fixture.tutorials.document(record.id).text)
                     panel.openSelection()
                     assertEquals(1, opened)
-                    val detail = assertNotNull(host.explanation).view
+                    val detail = assertNotNull(host.tutorialPanel).view
                     assertEquals(TutorialDisplayMode.PREVIEW, detail.mode)
                     assertContains(detail.preview.text, "回答")
                     detail.refresh()

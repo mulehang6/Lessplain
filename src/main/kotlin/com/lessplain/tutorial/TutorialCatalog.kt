@@ -4,7 +4,7 @@ import com.google.gson.Gson
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.project.Project
 
-/** 目录只组织引用，不拥有正文；删除引用或解散目录不会删除教程。 */
+/** 目录保存文件夹和教程位置，正文由教程存储持有。 */
 internal data class CatalogItem(
     val id: String,
     val parentId: String?,
@@ -64,15 +64,34 @@ internal class TutorialCatalog(private val read: () -> String?, private val writ
         commit(next)
     }
 
-    fun removeReference(id: String) {
-        tutorialRequire(item(id).tutorialId != null, "INVALID_KIND", "id", "此操作仅移除教程引用")
-        commit(items.filterNot { it.id == id })
+    fun canPaste(source: CatalogItem, parentId: String?): Boolean =
+        generateSequence(items.firstOrNull { it.id == parentId }) { row ->
+            items.firstOrNull { it.id == row.parentId }
+        }.none { it.id == source.id }
+
+    fun duplicate(source: CatalogItem, parentId: String?, copyTutorial: (String, String) -> TutorialRecord?) {
+        tutorialRequire(canPaste(source, parentId), "DIRECTORY_CYCLE", "parentId", "不能粘贴到自身或子目录")
+        val children = items.groupBy { it.parentId }
+        val additions = mutableListOf<CatalogItem>()
+        val siblingTitles = children[parentId].orEmpty().map { it.title }.toSet()
+        val title = if (source.title !in siblingTitles && source.parentId != parentId) source.title
+        else generateSequence(1) { it + 1 }.map { index ->
+            if (index == 1) "${source.title} 副本" else "${source.title} 副本 $index"
+        }.first { it !in siblingTitles }
+
+        fun add(item: CatalogItem, destination: String?, name: String) {
+            val tutorialId = item.tutorialId?.let { copyTutorial(it, name)?.id ?: return }
+            val copy = CatalogItem(newId(if (tutorialId == null) "folder" else "entry"), destination, name, tutorialId)
+            additions += copy
+            children[item.id].orEmpty().forEach { add(it, copy.id, it.title) }
+        }
+        add(source, parentId, title)
+        commit(items + additions)
     }
 
-    fun dissolve(id: String) {
-        val folder = item(id)
-        tutorialRequire(folder.tutorialId == null, "INVALID_KIND", "id", "此操作仅解散目录")
-        commit(items.filterNot { it.id == id }.map { if (it.parentId == id) it.copy(parentId = folder.parentId) else it })
+    fun forgetTutorial(tutorialId: String) {
+        val next = items.filterNot { it.tutorialId == tutorialId }
+        if (next.size != items.size) commit(next)
     }
 
     private fun item(id: String) = items.firstOrNull { it.id == id }

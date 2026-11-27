@@ -14,6 +14,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.storage.removeTutorialReferences
 import com.lessplain.storage.sha256
 import java.awt.datatransfer.StringSelection
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,6 +24,7 @@ import javax.swing.SwingUtilities
 class TutorialService(internal val project: Project) : Disposable {
     internal val catalog = TutorialCatalog(project)
     internal val catalogSession = TutorialCatalogSession(project)
+    internal val catalogClipboard = TutorialCatalogClipboard(this)
     internal val navigation = TutorialNavigation(this)
     internal var sourceBubble: TutorialSourceBubble? = null
     internal var activeStepReader: TutorialStepReader? = null
@@ -42,17 +44,6 @@ class TutorialService(internal val project: Project) : Disposable {
         ApplicationManager.getApplication().invokeLater { if (!disposed && !project.isDisposed) action() }
     }
     private val deletion = com.lessplain.ide.MaterialDeletionConfirmation(project, ::deleteConfirmed)
-    private val annotationDestinations = mutableMapOf<String, String>()
-
-    fun revealAnnotation(id: String) {
-        val annotation = store.annotation(id)
-        annotationDestinations[annotation.materialId] = id
-        open(annotation.materialId)
-        changed(annotation.materialId)
-    }
-    internal fun takeAnnotationDestination(id: String) = annotationDestinations.remove(id)?.let { requested ->
-        store.annotations(id).firstOrNull { it.id == requested }
-    }
 
     fun onChanged(listener: (String) -> Unit): AutoCloseable {
         listeners += listener
@@ -135,7 +126,7 @@ class TutorialService(internal val project: Project) : Disposable {
     }
 
     fun copyContext(context: TutorialContext) {
-        CopyPasteManager.getInstance().setContents(StringSelection("${context.question}\n\n请调用 lessplain_context_read({\"contextId\":\"${context.id}\"}) 读取冻结来源，使用新的结构化 Lessplain 工具保存结果。"))
+        CopyPasteManager.getInstance().setContents(StringSelection("${context.question}\n\n请调用 lessplain_context({\"contextId\":\"${context.id}\"}) 读取冻结来源，使用新的结构化 Lessplain 工具保存结果。"))
     }
 
     fun open(id: String) = navigation.openInEditor(id)
@@ -192,18 +183,40 @@ class TutorialService(internal val project: Project) : Disposable {
     }
 
     internal fun deleteConfirmed(id: String) = edt {
-        store.beginDeletion(id)
+        beginDeletion(id, null)
+        confirmedWrites.dispatch({ deleteTutorialData(id) }) { result ->
+            result.onFailure { failure -> attempt { throw failure } }
+            changed(id)
+        }
+    }
+
+    internal fun deleteFromTool(id: String, revision: Int) {
+        edt { beginDeletion(id, revision) }
+        try { deleteTutorialData(id) }
+        finally { changed(id) }
+    }
+
+    private fun deleteTutorialData(id: String) {
+        try {
+            store.deleteTutorial(id)
+        } finally {
+            if (store.isDeleted(id)) {
+                com.lessplain.tutorial.edt { catalog.forgetTutorial(id) }
+                val graphs = project.getService(UnderstandingService::class.java)
+                if (!graphs.readOnly) com.lessplain.core.cancellationAwareResult { graphs.repository.removeTutorialReferences(id) }
+                    .onFailure(graphs::storageFailed)
+            }
+        }
+    }
+
+    private fun beginDeletion(id: String, revision: Int?) {
+        if (!store.beginDeletion(id, revision)) return
         documents[id]?.setReadOnly(true)
         views[id]?.toList()?.forEach(AutoCloseable::close)
         val manager = FileEditorManager.getInstance(project)
         manager.openFiles.filterIsInstance<TutorialVirtualFile>().filter { it.tutorialId == id }.forEach(manager::closeFile)
-        documents.remove(id); files.remove(id); annotationDestinations.remove(id)
-        navigation.forget(id)
+        documents.remove(id); files.remove(id)
         changed(id)
-        confirmedWrites.dispatch({ store.deleteTutorial(id) }) { result ->
-            result.onFailure { failure -> attempt { throw failure } }
-            changed(id)
-        }
     }
 
     fun attempt(action: () -> Unit) {

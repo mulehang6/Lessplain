@@ -11,16 +11,14 @@ class TutorialCatalogTest {
         val course = catalog.createFolder(null, "Agent 完整流程")
         val chapter = catalog.createFolder(course.id, "第一遍")
         val first = catalog.place("tut_one", "普通回复", chapter.id)
-        val second = catalog.place("tut_two", "工具调用", chapter.id)
+        catalog.place("tut_two", "工具调用", chapter.id)
         catalog.place("tut_one", "普通回复", course.id)
         assertEquals(2, catalog.snapshot().count { it.tutorialId == "tut_one" })
         catalog.move(first.id, course.id)
         catalog.rename(chapter.id, "入门")
         assertEquals(catalog.snapshot(), TutorialCatalog({ saved }) { error("读取不能写入") }.snapshot())
-        catalog.removeReference(first.id)
-        assertEquals(1, catalog.snapshot().count { it.tutorialId == "tut_one" })
-        catalog.dissolve(chapter.id)
-        assertEquals(course.id, catalog.snapshot().first { it.id == second.id }.parentId)
+        assertEquals(course.id, catalog.snapshot().first { it.id == first.id }.parentId)
+        assertEquals("入门", catalog.snapshot().first { it.id == chapter.id }.title)
     }
 
     @Test

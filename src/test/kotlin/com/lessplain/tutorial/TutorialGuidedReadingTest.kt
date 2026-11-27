@@ -74,7 +74,7 @@ class TutorialGuidedReadingTest {
     @Test fun `point view shares document and annotations while moving freely and reopening at saved point`() {
         TutorialMcpFixture("GuidedDocument").use { fixture ->
             val source = fixture.source()["sourceId"]!!.jsonPrimitive.content
-            val context = fixture.call("lessplain_context_capture", buildJsonObject { put("question", "逐点") })["contextId"]!!.jsonPrimitive.content
+            val context = fixture.call("lessplain_context", buildJsonObject { put("question", "逐点") })["contextId"]!!.jsonPrimitive.content
             val text = "# 主题\n\n<!-- lessplain:step one source=$source -->\n\n## 第一处\n\n原解释😀。\n\n<!-- lessplain:step two -->\n\n## 第二处\n\n概念背景。"
             val id = fixture.call("lessplain_tutorial_create", buildJsonObject { put("contextId", context); put("title", "逐点阅读"); put("markdown", text) })["tutorial"]!!.jsonObject["id"]!!.jsonPrimitive.content
             fixture.onEdt { uiRead {

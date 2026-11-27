@@ -20,7 +20,7 @@ internal data class NativeMenuItem(val label: String, val enabled: Boolean = tru
 internal fun showNativeMenu(
     component: Component?, items: List<NativeMenuItem>, point: Point? = null, title: String? = null, project: Project? = null,
 ) {
-    if (component != null && !component.isShowing) return
+    if (items.isEmpty() || (component != null && !component.isShowing)) return
     val context = if (component != null) DataManager.getInstance().getDataContext(component)
         else SimpleDataContext.getProjectContext(project ?: return)
     val group = DefaultActionGroup().apply {

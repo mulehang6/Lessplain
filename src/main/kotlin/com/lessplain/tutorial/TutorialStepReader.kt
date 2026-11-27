@@ -54,7 +54,6 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
         view.onStepSelected?.invoke(point.id)
     }
 
-    fun revealPosition(offset: Int) { points.firstOrNull { offset in it.range }?.let { currentId = it.id }; prepare() }
     fun active(value: Boolean) { active = value; if (value && pendingEntry) { pendingEntry = false; follow() } }
     fun enter() {
         if (closed || view.mode != TutorialDisplayMode.STEPS) return

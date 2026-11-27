@@ -90,13 +90,40 @@ class HistoryPanelTest {
         }
     }
 
-    @Test fun `history menu only has recent and history and unread uses a dot without counts`() {
-        var opened = ""
-        val menu = historyMenu(true, { opened = "recent" }, { opened = "history" })
-        assertEquals(listOf("最近", "历史"), menu.map { it.label })
-        assertNull(menu.first().icon); assertSame(UnreadDotIcon, menu.last().icon)
-        assertNull(historyMenu(false, {}, {}).last().icon)
-        menu.first().perform(); assertEquals("recent", opened)
-        menu.last().perform(); assertEquals("history", opened)
+    @Test fun `title action enters graph history without a popup`() {
+        TutorialMcpFixture("GraphTitleHistory").use { fixture ->
+            fixture.onEdt {
+                fixture.graphs.showTutorialPage()
+                val action = UnderstandingHistoryAction(fixture.graphs)
+                action.actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createFromAnAction(
+                    action, null, "test", com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT,
+                ))
+                assertEquals(com.lessplain.ide.PanelPage.HISTORY, fixture.graphs.panelPage)
+            }
+        }
     }
+    @Test fun `saved results stay unread while reading a tutorial and open only on request`() {
+        TutorialMcpFixture("GraphResultDoesNotChangePage").use { fixture ->
+            fixture.onEdt { fixture.graphs.showTutorialPage() }
+            val core = com.lessplain.core.UnderstandingCore(fixture.graphs.repository)
+            val graph = core.present(4, "notify-only", "通知测试",
+                com.lessplain.model.UnderstandingGraph(listOf(com.lessplain.model.GraphNode("n", "节点")), emptyList()), "root")
+            fixture.graphs.resultSaved(recordId = graph.id)
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (fixture.graphs.resultInbox.pending().none { it.notified } && System.nanoTime() < deadline) Thread.sleep(10)
+            val pending = fixture.graphs.resultInbox.pending().single()
+            assertTrue(pending.notified)
+            fixture.onEdt {
+                assertEquals(com.lessplain.ide.PanelPage.TUTORIALS, fixture.graphs.panelPage)
+                fixture.graphs.showResult(pending)
+            }
+            while (fixture.graphs.resultInbox.pending().isNotEmpty() && System.nanoTime() < deadline) Thread.sleep(10)
+            fixture.onEdt {
+                assertEquals(com.lessplain.ide.PanelPage.CANVAS, fixture.graphs.panelPage)
+                assertEquals(graph.id, fixture.graphs.panelRecordId)
+                assertTrue(fixture.graphs.resultInbox.pending().isEmpty())
+            }
+        }
+    }
+
 }

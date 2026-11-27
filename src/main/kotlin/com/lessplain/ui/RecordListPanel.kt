@@ -23,7 +23,7 @@ import javax.swing.ToolTipManager
 internal data class RecordListItem(val key: String, val title: String, val recordId: String?, val pending: PendingResult? = null)
 
 /** 历史和最近共用准确命中的原生列表；右键菜单是唯一删除入口。 */
-internal class RecordListPanel(private val service: UnderstandingService, private val choose: (RecordListItem) -> Unit) : JPanel(BorderLayout()), AutoCloseable {
+internal class RecordListPanel(private val service: UnderstandingService, allowDeletion: Boolean = true, private val choose: (RecordListItem) -> Unit) : JPanel(BorderLayout()), AutoCloseable {
     private val model = DefaultListModel<RecordListItem>()
     private var hovered = -1
     private var pointerActive = false
@@ -72,7 +72,7 @@ internal class RecordListPanel(private val service: UnderstandingService, privat
         list.actionMap.put("open", object : AbstractAction() {
             override fun actionPerformed(event: java.awt.event.ActionEvent) { list.selectedValue?.let(choose) }
         })
-        installListDeletionMenu(list, "删除", { !service.readOnly }) { it.recordId?.let(service::deleteRoot) }
+        if (allowDeletion) installListDeletionMenu(list, "删除", { !service.readOnly }) { it.recordId?.let(service::deleteRoot) }
         ToolTipManager.sharedInstance().registerComponent(list)
         add(JBScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply { border = JBUI.Borders.empty(); viewportBorder = JBUI.Borders.empty() })
     }

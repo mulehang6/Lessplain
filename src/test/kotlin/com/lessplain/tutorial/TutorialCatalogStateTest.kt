@@ -65,10 +65,6 @@ class TutorialCatalogStateTest {
                     assertTrue(reopened.scroll.viewport.viewPosition.y > 0, "恢复后位置=${reopened.scroll.viewport.viewPosition}，状态=${fixture.tutorials.catalogSession.state}，内容高度=${reopened.tree.preferredSize.height}")
                     val root = reopened.tree.model.root as DefaultMutableTreeNode
                     assertFalse(reopened.tree.isExpanded(TreePath((root.getChildAt(0) as DefaultMutableTreeNode).path)))
-                    val removed = fixture.tutorials.catalog.snapshot().first { it.title == "目录 39" }
-                    fixture.tutorials.catalog.dissolve(removed.id)
-                    reopened.refresh(emptyList())
-                    assertNull(fixture.tutorials.catalogSession.state.selected)
                 }
             } finally { fixture.onEdt { reopened.close() } }
         }

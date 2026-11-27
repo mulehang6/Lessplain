@@ -10,7 +10,7 @@ import javax.swing.SwingUtilities
 import kotlin.test.*
 
 class NativePopupTest {
-    @Test fun `window mask rounds the whole size and follows resizing`() = SwingUtilities.invokeAndWait {
+    @Test fun `custom mask rounds each requested size`() = SwingUtilities.invokeAndWait {
         listOf(Dimension(520, 400), Dimension(780, 520)).forEach { size ->
             val shape = popupMask.getMask(size)
             assertEquals(size.width.toDouble(), shape.bounds2D.width)

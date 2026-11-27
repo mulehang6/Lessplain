@@ -10,29 +10,40 @@ import kotlin.test.*
 class TutorialDeletionPlatformTest {
     @Test fun `MCP retries cannot recreate deleted tutorial or replay old edits resources and answers`() {
         TutorialMcpFixture("LessplainTutorialDeletionMcp").use { fixture ->
-            val context = fixture.call("lessplain_context_capture", buildJsonObject { put("question", "学习") })["contextId"]!!.jsonPrimitive.content
+            val context = fixture.call("lessplain_context", buildJsonObject { put("question", "学习") })["contextId"]!!.jsonPrimitive.content
             val create = buildJsonObject { put("contextId", context); put("title", "删除测试"); put("markdown", "删除测试正文") }
             val result = fixture.call("lessplain_tutorial_create", create)
             val id = result["tutorial"]!!.jsonObject["id"]!!.jsonPrimitive.content
             val edit = buildJsonObject { put("id", id); put("expectedRevision", 1); put("edits", buildJsonArray { add(buildJsonObject { put("find", "正文"); put("replace", "修改") }) }) }
-            fixture.call("lessplain_tutorial_edit", edit)
+            fixture.call("lessplain_tutorial_update", edit)
             val simulation = buildJsonObject {
-                put("tutorialId", id); put("id", "s"); put("expectedRevision", 0); put("language", "kotlin"); put("code", "println(1)")
-                put("scenarios", buildJsonArray { add(buildJsonObject { put("id", "a"); put("label", "场景"); put("steps", buildJsonArray { add(buildJsonObject { put("highlightLines", buildJsonArray { add(1) }); put("caption", "输出") }) }) }) })
+                put("id", id); put("expectedRevision", 0)
+                putJsonObject("simulation") {
+                    put("id", "s"); put("language", "kotlin"); put("code", "println(1)")
+                    putJsonArray("scenarios") { addJsonObject {
+                        put("id", "a"); put("label", "场景"); putJsonArray("steps") { addJsonObject {
+                            putJsonArray("highlightLines") { add(1) }; put("caption", "输出")
+                        } }
+                    } }
+                }
             }
-            fixture.call("lessplain_simulation_save", simulation)
+            fixture.call("lessplain_tutorial_update", simulation)
             val question = fixture.tutorials.annotationDraft(id, 0, 2, "question").copy(text = "为什么", status = "pending", contextId = context)
             fixture.tutorials.store.createAnnotation(question)
-            val answer = buildJsonObject { put("questionId", question.id); put("markdown", "删除前回答") }
-            fixture.call("lessplain_question_answer", answer)
-            fixture.tutorials.store.deleteTutorial(id)
-            for ((name, args) in listOf("lessplain_tutorial_create" to create, "lessplain_tutorial_edit" to edit, "lessplain_simulation_save" to simulation, "lessplain_question_answer" to answer)) {
+            val answer = buildJsonObject { putJsonObject("answer") { put("questionId", question.id); put("markdown", "删除前回答") } }
+            fixture.call("lessplain_tutorial_update", answer)
+            val stale = fixture.invoke("lessplain_tutorial_delete", buildJsonObject { put("id", id); put("expectedRevision", 1) })
+            assertEquals("REVISION_CONFLICT", stale.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+            assertEquals(2, fixture.tutorials.store.record(id).revision)
+            val delete = buildJsonObject { put("id", id); put("expectedRevision", 2) }
+            assertEquals(fixture.call("lessplain_tutorial_delete", delete), fixture.call("lessplain_tutorial_delete", delete))
+            for ((name, args) in listOf("lessplain_tutorial_create" to create, "lessplain_tutorial_update" to edit, "lessplain_tutorial_update" to simulation, "lessplain_tutorial_update" to answer)) {
                 val retry = fixture.invoke(name, args)
                 assertTrue(retry.isError, name)
                 assertEquals("DELETED", retry.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content, name)
             }
             assertTrue(fixture.tutorials.store.list().isEmpty())
-            val reveal = fixture.invoke("lessplain_reveal", buildJsonObject { put("id", id) })
+            val reveal = fixture.invoke("lessplain_tutorial_read", buildJsonObject { put("id", id) })
             assertTrue(reveal.isError)
             assertFalse(Files.exists(fixture.storeRoot.resolve(id)))
         }

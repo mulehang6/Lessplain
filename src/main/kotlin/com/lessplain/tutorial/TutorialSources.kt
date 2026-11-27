@@ -1,19 +1,26 @@
 package com.lessplain.tutorial
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.RangeMarker
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.lessplain.ide.sourceExcerptChanged
 import com.lessplain.model.SourceAnchor
 import com.lessplain.storage.sha256
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+
+internal const val TUTORIAL_STALE_SOURCE_MESSAGE = "原关注范围已变化或不唯一；材料和批注仍保留"
 
 /** 只负责精确定位和编辑跟踪，不安装 highlighter、hover 或 gutter。 */
 internal class TutorialSources(private val project: Project, private val store: TutorialStore) : AutoCloseable {
-    private val markers = mutableMapOf<String, RangeMarker>()
+    private val markers = ConcurrentHashMap<String, RangeMarker>()
 
     fun resolve(path: String, context: String, focus: String): TutorialSource {
         val focuses = occurrences(context, focus)
@@ -30,7 +37,7 @@ internal class TutorialSources(private val project: Project, private val store: 
             "定位上下文需唯一匹配，候选行：${matches.map { document.getLineNumber(it) + 1 }}")
         tutorialRequire(start >= 0 && end > start && end <= context.length, "INVALID_RANGE", "focus", "选区超出定位上下文")
         val source = store.saveSource(TutorialSource(newId("src"), path.replace('\\', '/'), context, context.substring(start, end), start, end, sha256(document.text)))
-        track(source)
+        range(source, document, track = true)
         source
     }
 
@@ -45,15 +52,33 @@ internal class TutorialSources(private val project: Project, private val store: 
             anchor.focusStart ?: 0, anchor.focusEnd ?: anchor.text.length, anchor.version),
     )
 
-    fun track(source: TutorialSource): RangeMarker? {
-        markers[source.id]?.let { return it.takeIf(RangeMarker::isValid) }
-        val file = file(source.path) ?: return null
-        val document = FileDocumentManager.getInstance().getDocument(file) ?: return null
+    /** 调用者在后台检查当前文档，沿用阅读位置，但不新建跟随标记。 */
+    internal fun staleSourceIds(sources: Collection<TutorialSource>): Set<String> {
+        if (sources.isEmpty()) return emptySet()
+        return ApplicationManager.getApplication().runReadAction<Set<String>> {
+            val documents = mutableMapOf<String, Document?>()
+            sources.filter { source ->
+                ProgressManager.checkCanceled()
+                if (source.path !in documents) {
+                    documents[source.path] = file(source.path)?.let(FileDocumentManager.getInstance()::getDocument)
+                }
+                documents[source.path]?.let { range(source, it, track = false) } == null
+            }.mapTo(mutableSetOf()) { it.id }
+        }
+    }
+
+    private fun range(source: TutorialSource, document: Document, track: Boolean): TextRange? {
+        markers[source.id]?.let { marker ->
+            if (!marker.isValid || sourceExcerptChanged(document.charsSequence, marker.startOffset, marker.endOffset, source.focus)) return null
+            return TextRange(marker.startOffset, marker.endOffset)
+        }
         val matches = occurrences(document.text, source.context)
         if (matches.size != 1) return null
         val offset = matches.single()
         if (source.start < 0 || source.end > source.context.length || source.context.substring(source.start, source.end) != source.focus) return null
-        return document.createRangeMarker(offset + source.start, offset + source.end).also { markers[source.id] = it }
+        val range = TextRange(offset + source.start, offset + source.end)
+        if (track) markers[source.id] = document.createRangeMarker(range.startOffset, range.endOffset)
+        return range
     }
 
     fun reveal(id: String) {
@@ -84,10 +109,9 @@ internal class TutorialSources(private val project: Project, private val store: 
         return ApplicationManager.getApplication().runReadAction<Pair<com.intellij.openapi.vfs.VirtualFile, IntRange>?> {
             val file = file(source.path) ?: return@runReadAction null
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return@runReadAction null
-            val marker = track(source) ?: return@runReadAction null
-            if (!marker.isValid || marker.endOffset > document.textLength || document.getText(com.intellij.openapi.util.TextRange(marker.startOffset, marker.endOffset)) != source.focus) return@runReadAction null
-            file to (marker.startOffset until marker.endOffset)
-        } ?: throw TutorialProblem("SOURCE_STALE", "id", "原关注范围已变化或不唯一；材料和批注仍保留")
+            val range = range(source, document, track = true) ?: return@runReadAction null
+            file to (range.startOffset until range.endOffset)
+        } ?: throw TutorialProblem("SOURCE_STALE", "id", TUTORIAL_STALE_SOURCE_MESSAGE)
     }
 
     private fun file(path: String): com.intellij.openapi.vfs.VirtualFile? {

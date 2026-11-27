@@ -184,6 +184,22 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
         return record
     }
 
+    @Synchronized fun duplicate(id: String, title: String): TutorialRecord {
+        writable()
+        editable(id)
+        val original = record(id)
+        val sourceContext = saveContext(context(original.contextId).copy(id = newId("ctx")))
+        val originalResources = resource(id)
+        val copy = original.copy(id = newId("tut"), revision = 1, title = title, contextId = sourceContext.id, createdAt = System.currentTimeMillis())
+        records[copy.id] = copy
+        resources[copy.id] = originalResources.copy(
+            diagrams = originalResources.diagrams.map { it.copy(revision = 1) },
+            simulations = originalResources.simulations.map { it.copy(revision = 1) },
+        )
+        persistContent(copy.id)
+        return copy
+    }
+
     @Synchronized fun change(id: String, expected: Int, markdown: String, offset: Int, removed: Int, inserted: Int): TutorialRecord {
         writable()
         editable(id)
@@ -404,7 +420,17 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
     }
 
     /** 删除登记先落盘，目录清理排在全部旧保存之后；登记成功后任何迟到写入均拒绝。 */
-    @Synchronized fun beginDeletion(id: String) { writable(); editable(id); deleting += id }
+    @Synchronized fun beginDeletion(id: String, expectedRevision: Int? = null): Boolean {
+        writable()
+        if (expectedRevision != null && lifetimes.deleted(id)) return false
+        editable(id)
+        val current = record(id).revision
+        if (expectedRevision != null && current != expectedRevision) {
+            throw TutorialProblem("REVISION_CONFLICT", "expectedRevision", "正文已更新", current)
+        }
+        deleting += id
+        return true
+    }
 
     fun deleteTutorial(id: String) {
         val committed = synchronized(this) {

@@ -2,17 +2,13 @@ package com.lessplain.tutorial
 
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.wm.ToolWindowManager
-import com.lessplain.ide.PanelLocation
 import com.lessplain.ide.UnderstandingService
-
-/** 返回目标属于本次阅读会话；从目录激活已有 Tab 不会改写它的来源。 */
-internal data class TutorialOrigin(val graph: PanelLocation? = null) {
-    val backLabel get() = if (graph == null) "返回目录" else "返回理解图"
-}
+import com.lessplain.storage.TutorialReferenceTarget
 
 internal interface TutorialPanelHost {
-    fun showTutorial(id: String, origin: TutorialOrigin, reading: TutorialReadingState?): TutorialEditorView
+    fun showTutorial(id: String, reading: TutorialReadingState?): TutorialEditorView
     fun currentTutorial(id: String): TutorialEditorView?
+    fun revealReference(target: TutorialReferenceTarget)
     fun releaseTutorial(id: String)
 }
 
@@ -20,7 +16,6 @@ internal interface TutorialPanelHost {
 internal class TutorialNavigation(private val service: TutorialService) {
     private val graphs get() = service.project.getService(UnderstandingService::class.java)
     private val manager get() = FileEditorManager.getInstance(service.project)
-    private val origins = mutableMapOf<String, TutorialOrigin>()
     private var host: TutorialPanelHost? = null
 
     fun attach(panel: TutorialPanelHost): AutoCloseable {
@@ -29,9 +24,13 @@ internal class TutorialNavigation(private val service: TutorialService) {
         return AutoCloseable { if (host === panel) host = null }
     }
 
-    fun origin(id: String) = origins[id] ?: TutorialOrigin()
 
     fun showCatalog() = edt { graphs.showTutorialPage() }
+
+    fun revealReference(target: TutorialReferenceTarget) = edt {
+        panel().revealReference(target)
+        ToolWindowManager.getInstance(service.project).getToolWindow("Understanding")?.activate(null)
+    }
 
     /** 从目录进入正文细读，始终使用既有编辑、分栏和预览布局。 */
     fun openDetail(id: String, point: TutorialStep?) = edt {
@@ -41,13 +40,12 @@ internal class TutorialNavigation(private val service: TutorialService) {
         view?.showDetail(point)
     }
 
-    fun openInPanel(id: String, origin: TutorialOrigin = TutorialOrigin()): Unit = edt {
+    fun openInPanel(id: String): Unit = edt {
         available(id)
         if (editorFile(id) != null) {
             openInEditor(id)
         } else {
-            val view = panel().showTutorial(id, origin, null)
-            origins[id] = origin
+            val view = panel().showTutorial(id, null)
             view.enterStep()
         }
     }
@@ -80,12 +78,11 @@ internal class TutorialNavigation(private val service: TutorialService) {
         val file = editorFile(id) ?: return@edt
         val source = manager.getAllEditors(file).filterIsInstance<TutorialFileEditor>().firstOrNull()
             ?: throw TutorialProblem("OPEN_FAILED", "id", "教程编辑器不可用")
-        panel().showTutorial(id, origin(id), source.view.captureReading())
+        panel().showTutorial(id, source.view.captureReading())
         manager.closeFile(file)
         ToolWindowManager.getInstance(service.project).getToolWindow("Understanding")?.activate(null)
     }
 
-    fun forget(id: String) { origins.remove(id) }
 
     private fun editorFile(id: String) = manager.openFiles.filterIsInstance<TutorialVirtualFile>().firstOrNull { it.tutorialId == id }
 
