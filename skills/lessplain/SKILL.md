@@ -11,14 +11,14 @@ description: 当用户明确要求使用 Lessplain 或要求可视化代码理�
 
 ## 组织首次阅读
 
-用户说“带我看看”或“这块看不懂”即可开始，在给定范围内组织阅读。面对完整流程或陌生主题，按[教程工作流](references/lessons.md#分遍阅读与节点细讲)提前准备几遍可独立停下的阅读：先走通一个具体例子，再加入工具、分支或失败路径。每遍交代范围和停点，保留尚未展开的轮廓，按理解需要决定遍数。先组织必要铺垫，不等用户逐个发现该问什么。
+用户说“带我看看”或“这块看不懂”即可开始，在给定范围内组织阅读。面对完整流程或陌生主题，按[教程工作流](references/lessons.md#分遍阅读)提前准备几遍可独立停下的阅读：先走通一个具体例子，再加入工具、分支或失败路径。每遍交代范围和停点，保留尚未展开的轮廓，按理解需要决定遍数。先组织必要铺垫，不等用户逐个发现该问什么。
 
 ## 开始
 
-- 用户复制的载荷含 contextId：调用 lessplain_context_read。
-- 从当前源码或图节点开始：调用 lessplain_context_capture，传用户问题。
+- 用户复制的载荷含 contextId：调用 lessplain_context。
+- 从当前源码或图节点开始：调用 lessplain_context，传用户问题。
 - 需要其他源码：调用 lessplain_source_resolve，传项目相对路径、唯一上下文及关注文本，保留返回的 sourceId。
-- 需要已有材料：lessplain_materials_list 搜索摘要，再 lessplain_item_read 读取正文或资源。
+- 需要已有材料：按类型用 lessplain_graph_read 或 lessplain_tutorial_read 搜索。传 ID 读取详情。
 - 工具不可见时说明缺少哪个工具。项目路径使用用户正在理解的业务工程。
 
 ID 与 revision 均从工具返回值取得。插件负责偏移、文件版本、幂等和布局。Agent 不提供坐标、请求 UUID 或文件哈希。
@@ -27,40 +27,44 @@ ID 与 revision 均从工具返回值取得。插件负责偏移、文件版本�
 
 关系问题画图，单个值或名称可直接回答。每图通常不超过 8 个节点，范围大时将子流程收为入口节点。节点标签说明做什么或得到什么，不复述代码。
 
-每个源码节点用 sourceId 引用它自己负责的代码范围。source_resolve 的 context 用于唯一定位，focus 对应实际解释的字段、表达式或代码块；简短标签与范围精确对应，整份函数只在解释整个函数时使用。控制流分支写 condition，其他关系可为 call、data_flow、dependency、structure。边的 label 是简短关系说明，coverage 放完整依据。推断关系标 inferred=true 并提供 coverage。节点 flowRoles 可为 start/end，结束结果可用 endOutcome=success/failure。图不能证明真实运行发生。
+每个源码节点用 sourceId 对应完整代码。讲函数就引用整个声明和函数体，讲调用就引用含参数的完整调用，讲分支或一段逻辑就引用完整代码块。用 source_resolve 的 context 唯一定位，focus 填实际对应的完整范围。图只概览流程，详细解释放在用户需要的独立教程里。控制流分支写 condition，边可用 label 简述关系，coverage 保存依据。推断关系标 inferred=true 并提供 coverage。节点 flowRoles 可为 start/end，结束结果可用 endOutcome=success/failure。
 
-图给出主线后，为理解门槛高的节点预先准备教程式细讲，按[节点细讲规则](references/lessons.md#分遍阅读与节点细讲)组织。必要性取决于陌生对象、语法和隐藏前提，按已知读者背景判断，不能用代码行数代替。先保存教程，将返回 ID 放进节点的 tutorialId，再创建或修订图；已有 tutorialId 时直接读改该教程。细讲不能强迫读者逐步走完才能继续看主节点。
-
-调用 lessplain_graph_create，parentId 省略为根图，追问图使用来源图 ID 作为 parentId。lessplain_graph_revise 保留节点及边 ID、顺序、端点、关系类型；需要改结构时新建图。根图可有完整、互斥、单层 clusters，每组用 id、label、nodeIds。
+调用 lessplain_graph_create，parentId 省略为根图，追问图使用来源图 ID 作为 parentId。lessplain_graph_update 保留节点及边 ID、顺序、端点、关系类型；需要改结构时新建图。根图默认提交一个 cluster，nodeIds 包含所有节点。组名概括这张图的主流程。只有用户明确要求分组时才使用多个 cluster，且节点必须各归一组。追问子图省略 clusters。
 
 ## 教程
 
 教程目录直接展开文件内的步骤与子问题，不另建结构页；气泡负责当前项解释及上一步、下一步，细读保留编辑、分栏和预览。追问层级通过 parentId 表达，不拆成新教程或文件夹，也不在气泡中嵌套列表。解释直接说明眼前代码的作用，避免机械复述已高亮字段；focus 不带无意义的相邻标点。
 
-源码节点细讲按[源码联动的逐点讲解](references/lessons.md#源码联动的逐点讲解)准备稳定讲解点及主锚点。代码解释在高亮范围下方的内嵌气泡显示，无主锚点的背景也在相关代码旁用气泡阅读，不伪造代码高亮。气泡可原位编辑 Markdown，选中文字后用评论图标展开单个问题输入框。每点解释必须与当前焦点对应，不能让读者自行寻找其他字段。普通定义链接用于主动查阅，文字、插图和模拟仍属于同一份可编辑正文。
+教程按[源码联动的逐点讲解](references/lessons.md#源码联动的逐点讲解)准备稳定讲解点及主锚点。代码解释在高亮范围下方的内嵌气泡显示，无主锚点的背景也在相关代码旁用气泡阅读，不伪造代码高亮。气泡可原位编辑 Markdown，选中文字后用评论图标展开单个问题输入框。每点解释必须与当前焦点对应，不能让读者自行寻找其他字段。普通定义链接用于主动查阅，文字、插图和模拟仍属于同一份可编辑正文。
 
 用户要学习概念、比较情境、修改学习文档时，走[教程工作流](references/lessons.md)。正常组织文字、代码、表格和必要的图，不用图节点代替完整解释。
 
-lessplain_tutorial_create 一次提交 Markdown、插图和模拟。教材可以由用户和 Agent 修改。修改前 lessplain_item_read 获取当前 revision，lessplain_tutorial_edit 使用唯一文本替换。资源单独用 lessplain_diagram_save 或 lessplain_simulation_save 保存，新增 expectedRevision=0。
+lessplain_tutorial_create 一次提交 Markdown、插图和模拟。教材可以由用户和 Agent 修改。修改前用 lessplain_tutorial_read 获取当前 revision，再用 lessplain_tutorial_update 进行唯一文本替换。更新插图或模拟时一次提交一项和该资源的版本，新增用 expectedRevision=0。
 
 模拟是预设教学情境，不是真实执行。只有有助于理解时才加入；不提供运行脚本、任意参数计算或图与步骤联动。
 
+## 图和教程的引用
+
+默认沿用提问所在的材料。图里的节点追问继续在图里回答，需要新材料时做图。教程里的追问继续讲教程，气泡追问归入原步骤。
+
+只有用户明确要求跨类型产物或关联已有材料时才使用 lessplain_link。用户要求把图节点做成教程时，先保存教程，再关联来源节点。用户要求从教程生成独立图时，先提醒这种用法尚未针对教程场景优化，再保存图并将来源教程或步骤关联整张图。用户指定节点时按指定节点关联。整图引用适合放在导读或实际用整图作例子的步骤。讲到具体行为时，优先把对应节点连到直接解释它的教程步骤。
+
 ## 回答已有问题
 
-1. lessplain_annotations_list(kind=question,status=pending) 批量读取已提交问题及冻结来源。
-2. 每项分别核实源码。气泡追问含 stepId，直接回答所问片段，插件将答复保存为原点后的独立步骤；保留原解释，不把这类答复并入原文。其他既有细讲补问先读原教程并整合相关段落；真正独立的新问题才按需创建材料。
-3. lessplain_question_answer 按 questionId 明确完成，markdown 为回答，可附 materialId。
-4. 复查待答列表。创建产物本身不会完成问题。
+1. 用 lessplain_graph_read 的 view=questions，或 lessplain_tutorial_read 的 view=annotations，按 status=pending 读取待答问题和冻结来源。
+2. 分别核实源码。气泡追问含 stepId，直接回答所问片段，插件将答复保存为原点下的独立步骤。普通教程补问需要修改正文时，按教程工作流整合相关段落。
+3. 在对应的 update 工具传 answer:{questionId,markdown,materialId?}，明确完成问题。
+4. 复查待答列表。创建图或教程与完成问题分别提交。
 
 笔记和未提交草稿不进入待答队列。答复不依赖当前标签，不能改写用户笔记。问题归属和当时的代码以返回的冻结上下文为准；来源缺失时明确说明，不能用当前选区补造历史。用户可从回答分组标题旁的问号气泡回看该回答对应的问题和冻结代码，无需 Agent 操作浮窗。
 
-用户可在界面确认删除整条问答及后续追问；独立教程和图保留。lessplain_question_answer 返回 NOT_FOUND 时重新读取待答列表，不重建已删除问题。
+用户可在界面确认删除整条问答及后续追问；独立教程和图保留。答复返回 NOT_FOUND 时重新读取待答列表，不重建已删除问题。
 
-用户明确把某些图节点注释指定为缺陷反馈时，先读取，再用 lessplain_feedback_consume(ids) 消费这些 ID。图注释不按文字自动分类；kind=feedback 返回可供确认的节点反馈候选。普通读取不会删除内容。
+用户明确把某些图节点注释指定为缺陷反馈时，先读取，再用 lessplain_graph_update 的 feedbackIds 消费这些 ID。图注释不按文字自动分类；view=feedback 返回可供确认的节点反馈候选。普通读取不会删除内容。
 
 ## 展示与错误
 
-需要展示时才调用 lessplain_reveal。它可打开产物、批注，或完整选中精确源码范围。保存和展示是两步。
+图保存后出现在图历史，用户可点通知主动打开。教程从独立目录打开。图和教程的引用可在 IDE 管理；按用户明确请求也可以调用 lessplain_link。只有用户明确要求时才调用对应的 delete 工具，先读回目标 ID 和版本。
 
 返回 ok=false 时按 error.code、field 修正。版本冲突重新读取；原文重复就扩大 find 的上下文；源码歧义就收窄或扩大定位上下文。相同写入参数可安全重试。不要去掉来源或版本来绕过错误。
 
