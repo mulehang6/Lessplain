@@ -182,7 +182,7 @@ class UnderstandingPanelTest {
         }
     }
 
-    @Test fun `split shows matching references in both directions without opening the other material`() {
+    @Test fun `split links graph selection and bubble steps in both directions`() {
         TutorialMcpFixture("LessplainSplitReferences").use { fixture ->
             val original = sourceGraph(fixture)
             val graph = original.copy(nodes = original.nodes + original.nodes.single().copy(id = "other", label = "另一节点"))
@@ -226,8 +226,16 @@ class UnderstandingPanelTest {
                     diagram.selectUnderstandingNode("other", notify = true)
                 } }
                 await(fixture) { marked(path("第二步")) && !marked(path("第一步")) }
+                fixture.onEdt { uiRead {
+                    val previous = assertNotNull(fixture.tutorials.sourceBubble).previous.action
+                    previous.actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createEvent(
+                        previous, com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT, null,
+                        "LessplainTest", com.intellij.openapi.actionSystem.ActionUiKind.NONE, null,
+                    ))
+                } }
+                await(fixture) { panel.canvas?.diagram?.currentNodeId == "n" && marked(path("第一步")) }
                 fixture.onEdt {
-                    assertEquals(path("第二步"), tree.selectionPath)
+                    assertEquals(path("第一步"), tree.selectionPath)
                     assertNull(panel.tutorialPanel)
                     fixture.graphs.panelDisplay.focus(tutorial = false)
                     fixture.graphs.togglePanelSplit()

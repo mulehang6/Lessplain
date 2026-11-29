@@ -9,6 +9,9 @@ import com.lessplain.storage.readQuestion
 import com.lessplain.storage.sha256
 import com.lessplain.tutorial.*
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 @Serializable
 data class LessplainAnswerInput(val questionId: String, val markdown: String, val materialId: String? = null)
@@ -56,7 +59,11 @@ abstract class LessplainAnnotationSupport : LessplainToolsSupport() {
     protected suspend fun answerTutorial(value: LessplainAnswerInput): McpToolCallResult {
         val (questionId, markdown, materialId) = value
         if (!questionId.startsWith("q_")) return invalid("questionId", "需要教程追问的 ID")
-        return writeResult("question_answer", listOf(questionId, markdown, materialId), targetId = questionId) { key ->
+        return writeResult("question_answer", listOf(questionId, markdown, materialId), targetId = questionId, afterCommit = { key, reply ->
+            val item = reply.getValue("data").jsonObject
+            tutorialResultSaved(key, item.getValue("materialId").jsonPrimitive.content, true, questionId,
+                item["stepId"]?.jsonPrimitive?.contentOrNull)
+        }) { key ->
             validateAnswer(value)
             tutorial().answer(questionId, markdown, materialId, key)
         }
@@ -66,7 +73,11 @@ abstract class LessplainAnnotationSupport : LessplainToolsSupport() {
         val (questionId, markdown, materialId) = value
         validateAnswer(value)
         val graphs = graph()
-        graphs.repository.answerMaterialQuestion(questionId, markdown, materialId).also { graphs.notifyChanged() }
+        val question = graphs.repository.getQuestion(questionId)
+        val owner = question.ownerRecordId ?: graphs.repository.getContext(question.contextToken).recordId
+        graphs.repository.answerMaterialQuestion(questionId, markdown, materialId).also {
+            graphs.resultSaved(recordId = owner, questionId = questionId, answerId = it.id)
+        }
     }
 
     private suspend fun validateAnswer(value: LessplainAnswerInput) {

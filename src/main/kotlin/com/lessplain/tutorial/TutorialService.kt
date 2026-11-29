@@ -139,7 +139,7 @@ class TutorialService(internal val project: Project) : Disposable {
         return TutorialAnnotation(newId(if (kind == "note") "note" else "q"), id, kind, start, end, record.markdown.substring(start, end), parentId = parentId)
     }
 
-    fun submitQuestion(id: String): TutorialAnnotation = synchronized(store) {
+    fun submitQuestion(id: String, copyToClipboard: Boolean = true): TutorialAnnotation = synchronized(store) {
         val annotation = store.annotation(id)
         tutorialRequire(annotation.kind == "question", "INVALID_KIND", "id", "只有追问可以提交")
         tutorialRequire(annotation.text.isNotBlank(), "EMPTY_QUESTION", "text", "请输入问题")
@@ -147,14 +147,23 @@ class TutorialService(internal val project: Project) : Disposable {
         val record = store.record(annotation.materialId)
         val context = store.saveContext(TutorialContext(newId("ctx"), annotation.text, record.sourceIds, materialId = record.id, selectedText = annotation.quote))
         val saved = store.updateAnnotation(id) { it.copy(status = "pending", contextId = context.id) }
-        copyContext(context)
+        if (copyToClipboard) copyContext(context)
         changed(record.id)
         saved
     }
 
+    internal fun cancelPendingQuestion(id: String) {
+        val saved = store.updateAnnotation(id) {
+            tutorialRequire(it.status == "pending", "QUESTION_NOT_PENDING", "questionId", "问题已不在待发清单中")
+            it.copy(status = "cancelled")
+        }
+        store.flush()
+        changed(saved.materialId)
+    }
+
     fun answer(id: String, markdown: String, materialId: String?, receiptKey: String? = null): TutorialAnnotation {
         return store.updateAnnotation(id, receiptKey) { current ->
-            tutorialRequire(current.kind == "question" && current.status != "draft", "QUESTION_NOT_SUBMITTED", "questionId", "问题尚未提交")
+            tutorialRequire(current.kind == "question" && current.status in setOf("pending", "answered"), "QUESTION_NOT_SUBMITTED", "questionId", "问题尚未提交")
             current.copy(answer = markdown, answerMaterialId = materialId, status = "answered")
         }.also { changed(it.materialId) }
     }
@@ -164,7 +173,12 @@ class TutorialService(internal val project: Project) : Disposable {
         if (!deletingAnnotations.add(id)) return
         confirmedWrites.dispatch({ store.deleteAnnotation(id) }) { result ->
             deletingAnnotations.remove(id)
-            result.onSuccess { changed(it.first().materialId) }.onFailure { attempt { throw it } }
+            result.onSuccess { deleted ->
+                val materialId = deleted.first().materialId
+                val graphs = project.getService(UnderstandingService::class.java)
+                if (graphs.resultInbox.removeTutorialResults(materialId, deleted.mapTo(hashSetOf()) { it.id })) graphs.notifyChanged()
+                changed(materialId)
+            }.onFailure { attempt { throw it } }
         }
     }
 
@@ -203,6 +217,7 @@ class TutorialService(internal val project: Project) : Disposable {
             if (store.isDeleted(id)) {
                 com.lessplain.tutorial.edt { catalog.forgetTutorial(id) }
                 val graphs = project.getService(UnderstandingService::class.java)
+                if (graphs.resultInbox.removeTutorialResults(id)) graphs.notifyChanged()
                 if (!graphs.readOnly) com.lessplain.core.cancellationAwareResult { graphs.repository.removeTutorialReferences(id) }
                     .onFailure(graphs::storageFailed)
             }

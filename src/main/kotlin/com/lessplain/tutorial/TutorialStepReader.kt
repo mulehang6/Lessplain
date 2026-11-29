@@ -1,9 +1,15 @@
 package com.lessplain.tutorial
 
+import com.lessplain.ide.copyStaleSource
+
 /** 目录选择与气泡导航共用的讲解状态，不再持有逐点展示页面、工具栏或滚轮策略。 */
-internal class TutorialStepReader(private val view: TutorialEditorView, reading: TutorialReadingState) : AutoCloseable {
+internal class TutorialStepReader(private val view: TutorialStepHost, reading: TutorialReadingState, private val noticeChanged: () -> Unit = {}) : AutoCloseable {
     private val service = view.service
-    private val follower = TutorialSourceFollower(service.sources) { stopFollowing(); notice = "源码已变化，请重新绑定当前讲解点" }
+    private val follower = TutorialSourceFollower(service.sources) {
+        staleSourceId = followedSourceId
+        notice = "源码已变化，请重新绑定当前讲解点"
+        bubble?.showStaleSource()
+    }
     private var bubble: TutorialSourceBubble? = null
     private var presentedId: String? = null
     private var currentId = reading.stepId
@@ -12,12 +18,25 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
     private var pendingEntry = false
     private var closed = false
     private var currentSource: String? = null
-    var notice = ""
+    private var followedSourceId: String? = null
+    var staleSourceId: String? = null
         private set
+
+    fun copyStaleSource() {
+        val point = current ?: return
+        val source = staleSourceId ?: return
+        service.attempt { service.copyStaleSource(view.id, point.id, source) }
+    }
+    var notice = ""
+        private set(value) {
+            field = value
+            noticeChanged()
+        }
     var followSource = reading.followSource
         private set
     val current get() = points.firstOrNull { it.id == currentId } ?: points.firstOrNull()
     val stepId get() = current?.id
+    fun find(id: String) = points.firstOrNull { it.id == id }
     val answer get() = current?.answerId?.let(service.store::annotation)
     fun canMove(delta: Int) = points.indexOf(current) + delta in points.indices
 
@@ -26,18 +45,15 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
     fun prepare() {
         if (closed) return
         val oldIndex = points.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        points = tutorialReadingSteps(view.editor.document.text, service.store.annotations(view.id))
+        points = tutorialReadingSteps(view.document.text, service.store.annotations(view.id))
         if (points.none { it.id == currentId }) currentId = points.getOrNull(oldIndex.coerceAtMost((points.size - 1).coerceAtLeast(0)))?.id
         if (currentSource != current?.sourceId || presentedId != null && presentedId != current?.id) stopFollowing()
         currentSource = current?.sourceId
-        view.preview.sourceRange = if (view.mode == TutorialDisplayMode.STEPS && answer == null) current?.range else null
-        view.preview.supplementalMarkdown = if (view.mode == TutorialDisplayMode.STEPS) answer?.answer
-            else view.detailAnswerId?.let { id -> service.store.annotations(view.id).firstOrNull { it.id == id }?.answer }
-        if (view.mode != TutorialDisplayMode.STEPS) stopFollowing() else current?.let { bubble?.refresh(it) }
+        if (!view.stepMode) stopFollowing() else current?.let { bubble?.refresh(it) }
     }
 
     fun move(delta: Int) {
-        if (closed || view.mode != TutorialDisplayMode.STEPS) return
+        if (closed || !view.stepMode) return
         points.getOrNull(points.indexOf(current) + delta)?.let { select(it.id) }
     }
 
@@ -47,16 +63,16 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
             return
         }
         currentId = point.id
-        view.actions.dismiss()
-        view.preview.select(0, 0)
-        view.refresh()
+        view.refreshSteps()
         if (followSource) follow(force = true)
         view.onStepSelected?.invoke(point.id)
+        service.navigation.markViewed(view.id)
+        point.answerId?.let { service.navigation.markViewed(view.id, it) }
     }
 
     fun active(value: Boolean) { active = value; if (value && pendingEntry) { pendingEntry = false; follow() } }
     fun enter() {
-        if (closed || view.mode != TutorialDisplayMode.STEPS) return
+        if (closed || !view.stepMode) return
         pendingEntry = !active
         if (active) follow()
     }
@@ -65,7 +81,8 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
 
     /** 只有显式选点或定位才联动；普通 Tab 激活不会重复拉回源码。 */
     private fun follow(force: Boolean = false) {
-        if ((!active && !force) || view.mode != TutorialDisplayMode.STEPS || !force && !followSource) return
+        if ((!active && !force) || !view.stepMode || !force && !followSource) return
+        staleSourceId = null
         notice = ""
         try {
             val point = current ?: return
@@ -74,7 +91,8 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
             val index = points.indexOf(point)
             val previous = points.take(index).lastOrNull { it.sourceId != null }
             val context = previous ?: points.drop(index + 1).firstOrNull { it.sourceId != null }
-            val target = follower.show(point.sourceId ?: context?.sourceId, highlightCode = point.sourceId != null)
+            followedSourceId = point.sourceId ?: context?.sourceId
+            val target = follower.show(followedSourceId, highlightCode = point.sourceId != null)
                 ?: com.intellij.openapi.fileEditor.FileEditorManager.getInstance(service.project).selectedTextEditor
                     ?.let { it to (it.caretModel.offset..it.caretModel.offset) }
                 ?: run { notice = "请先打开一个源码文件，再定位当前讲解"; return }
@@ -83,7 +101,11 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
             bubble = TutorialSourceBubble(view, editor, point, target.second, ::question, above = point.sourceId == null && previous == null)
             presentedId = point.id
             service.activeStepReader = this
-        } catch (failure: TutorialProblem) { stopFollowing(); notice = "源码未联动：${failure.message}" }
+        } catch (failure: TutorialProblem) {
+            stopFollowing()
+            staleSourceId = followedSourceId
+            notice = "源码未联动：${failure.message}"
+        }
     }
 
     fun stopFollowing() {
@@ -99,9 +121,6 @@ internal class TutorialStepReader(private val view: TutorialEditorView, reading:
         val draft = service.annotationDraft(view.id, sourceRange.first, sourceRange.last + 1, "question", parent?.id)
         return draft.copy(quote = selected?.takeIf { it.isNotBlank() } ?: parent?.answer ?: draft.quote,
             stepId = parent?.stepId ?: point.id, stepSourceId = point.sourceId)
-    }
-    fun askFromTutorial() = service.attempt {
-        view.openStepQuestion(question(view.preview.selectedText, view.preview.selectedSource().takeIf { answer == null }))
     }
     override fun close() { closed = true; stopFollowing(); follower.close() }
 }

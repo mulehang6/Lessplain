@@ -21,7 +21,7 @@ import javax.swing.JPanel
 
 /** 原生块内嵌组件占据独立行高；锚点始终位于整个高亮范围之后，滚出视口时不吸附。 */
 internal class TutorialSourceBubble(
-    private val view: TutorialEditorView,
+    private val view: TutorialStepHost,
     private val target: EditorEx,
     point: TutorialStep,
     range: IntRange,
@@ -32,10 +32,12 @@ internal class TutorialSourceBubble(
     private var point = point
     private var closed = false
     private val sourceRange = range
+    fun covers(document: com.intellij.openapi.editor.Document?, start: Int, end: Int): Boolean =
+        !closed && document === target.document && start <= sourceRange.last && end > sourceRange.first
     private var measured = Dimension(1, 1)
     private var measuredViewportWidth = -1
     private val lifetime = Disposer.newDisposable("Lessplain source bubble")
-    internal val preview = TutorialPreviewPane(view.editor, service, view.id, target).apply {
+    internal val preview = TutorialPreviewPane(view.document, service, view.id, target).apply {
         hideHeadings = true
         margin = JBUI.insets(10, 12)
         caret = object : javax.swing.text.DefaultCaret() {
@@ -68,7 +70,22 @@ internal class TutorialSourceBubble(
         add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0)).apply { isOpaque = false; add(edit) }, BorderLayout.CENTER)
     }
     internal val form = TutorialBubbleForm(view) { updateContent() }
-    private val footer = JPanel(BorderLayout()).apply { isOpaque = false; add(navigation, BorderLayout.SOUTH) }
+    private val stale = javax.swing.JButton("源码已变化，复制更新上下文").apply {
+        isVisible = false
+        addActionListener { view.steps.copyStaleSource() }
+    }
+    private val footer = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        add(navigation, BorderLayout.SOUTH)
+        add(stale, BorderLayout.NORTH)
+    }
+
+    fun showStaleSource() {
+        stale.isVisible = true
+        measure()
+        inlay?.update()
+        card.revalidate()
+    }
     private val selection = TutorialAnswerSelection(preview, enabled = { !service.store.readOnly && !form.panel.isVisible }, installMenu = false) { selected -> ask(selected) }
     internal val hover = TutorialBubbleHover(target, card)
     private val resize = object : ComponentAdapter() {
@@ -123,6 +140,7 @@ internal class TutorialSourceBubble(
             target.scrollPane.viewport.addComponentListener(resize)
             service.sourceBubble?.close()
             service.sourceBubble = this
+            refreshGraphMarker()
             position()
         } catch (failure: Throwable) { release(); throw failure }
     }
@@ -199,6 +217,10 @@ internal class TutorialSourceBubble(
         service.attempt { form.ask(question(selected, preview.selectedSource().takeIf { point.answerId == null })) }
     }
 
+    private fun refreshGraphMarker() {
+        if (!service.project.isDisposed) service.project.getServiceIfCreated(com.lessplain.ide.UnderstandingService::class.java)?.refreshSourceMarkers()
+    }
+
     private fun release() {
         if (closed) return
         closed = true
@@ -208,7 +230,10 @@ internal class TutorialSourceBubble(
         target.contentComponent.remove(card)
         target.contentComponent.repaint()
         hover.close(); form.close(); selection.close(); preview.close()
-        if (service.sourceBubble === this) service.sourceBubble = null
+        if (service.sourceBubble === this) {
+            service.sourceBubble = null
+            refreshGraphMarker()
+        }
     }
 
     override fun close() {

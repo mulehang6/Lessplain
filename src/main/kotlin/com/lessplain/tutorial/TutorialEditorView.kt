@@ -30,15 +30,16 @@ import javax.swing.Timer
 /** 编辑与只读预览明确分离，模式切换不替换规范 Document 或输入状态。 */
 internal class TutorialEditorView(
     private val project: Project,
-    val id: String,
+    override val id: String,
     private val panel: Boolean = false,
     reading: TutorialReadingState? = null,
     back: TutorialBack? = null,
     guided: Boolean = false,
-) : JPanel(BorderLayout()), AutoCloseable, com.intellij.openapi.editor.colors.EditorColorsListener {
-    val service = project.getService(TutorialService::class.java)
+) : JPanel(BorderLayout()), AutoCloseable, TutorialStepHost, com.intellij.openapi.editor.colors.EditorColorsListener {
+    override val service = project.getService(TutorialService::class.java)
     val editor = EditorFactory.getInstance().createEditor(service.document(id), project)
-    val preview = TutorialPreviewPane(editor, service, id)
+    override val document get() = editor.document
+    val preview = TutorialPreviewPane(document, service, id, editor)
     val previewScroll = TutorialPreviewScrollPane(preview, editor)
     private val lifetime = Disposer.newDisposable("Lessplain tutorial editor")
     private val floating = TutorialAnnotationWindows(project, id, service, this)
@@ -52,12 +53,13 @@ internal class TutorialEditorView(
     private var divider = initialReading.divider
     var mode = if (guided) TutorialDisplayMode.STEPS else initialReading.mode.takeUnless { it == TutorialDisplayMode.STEPS } ?: TutorialDisplayMode.PREVIEW
         private set
-    internal val steps = TutorialStepReader(this, initialReading)
-    internal var onStepSelected: ((String) -> Unit)? = null
+    override val stepMode get() = mode == TutorialDisplayMode.STEPS
+    override val steps = TutorialStepReader(this, initialReading)
+    override var onStepSelected: ((String) -> Unit)? = null
     internal var detailAnswerId: String? = null
         private set
     private val displayingAnswer get() = detailAnswerId != null || mode == TutorialDisplayMode.STEPS && steps.answer != null
-    private val answerSelection = TutorialAnswerSelection(preview, { displayingAnswer }) { steps.askFromTutorial() }
+    private val answerSelection = TutorialAnswerSelection(preview, { displayingAnswer }) { askFromTutorial() }
     val focusTarget get() = if (mode == TutorialDisplayMode.EDIT) editor.contentComponent else preview
     private var registration: AutoCloseable? = null
     private var closed = false
@@ -147,7 +149,7 @@ internal class TutorialEditorView(
             actions.suspendForMenu()
             if (displayingAnswer) return@installNativeMenu listOf(
                 NativeMenuItem("复制", preview.selectedText != null) { preview.copy() },
-                NativeMenuItem("追问此处", !service.store.readOnly) { steps.askFromTutorial() },
+                NativeMenuItem("追问此处", !service.store.readOnly) { askFromTutorial() },
             )
             listOf(NativeMenuItem("复制", preview.selectedText != null) { preview.copy() },
                 NativeMenuItem("全选") { preview.selectAll() },
@@ -204,7 +206,24 @@ internal class TutorialEditorView(
         },
     )
 
-    internal fun openStepQuestion(draft: TutorialAnnotation) = floating.open(draft)
+    override fun openStepQuestion(draft: TutorialAnnotation) = floating.open(draft)
+
+    override fun refreshSteps() {
+        actions.dismiss()
+        preview.select(0, 0)
+        refresh()
+    }
+
+    private fun prepareSteps() {
+        steps.prepare()
+        preview.sourceRange = steps.current?.range.takeIf { stepMode && steps.answer == null }
+        preview.supplementalMarkdown = if (stepMode) steps.answer?.answer
+            else detailAnswerId?.let { answerId -> service.store.annotations(id).firstOrNull { it.id == answerId }?.answer }
+    }
+
+    private fun askFromTutorial() = service.attempt {
+        openStepQuestion(steps.question(preview.selectedText, preview.selectedSource().takeIf { steps.answer == null }))
+    }
 
     /** 目录指定的位置优先于旧阅读进度，等视图完成布局后再恢复滚动。 */
     internal fun showDetail(point: TutorialStep?) {
@@ -282,7 +301,7 @@ internal class TutorialEditorView(
                 }
                 TutorialDisplayMode.STEPS -> body.add(previewScroll, BorderLayout.CENTER)
             }
-            steps.prepare()
+            prepareSteps()
             preview.refresh()
             steps.active(next == TutorialDisplayMode.STEPS && isShowing)
             if (persistCurrent && next == TutorialDisplayMode.STEPS) steps.enter()
@@ -302,7 +321,7 @@ internal class TutorialEditorView(
         if (closed) return
         refreshing = true
         try {
-            steps.prepare()
+            prepareSteps()
             val source = preview.refresh()
             marks.refresh()
             preview.followSource(source)

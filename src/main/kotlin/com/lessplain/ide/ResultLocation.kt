@@ -12,9 +12,14 @@ internal data class ResultLocation(
     val rootRecordId: String? = null,
     val layers: List<FollowUpLayer> = emptyList(),
     val questionId: String? = null,
+    val nodeId: String? = null,
+    val answer: GraphAnswerResult? = null,
 )
 
-internal fun loadResultLocation(repository: UnderstandingRepository, result: PendingResult): ResultLocation? {
+internal data class GraphAnswerResult(val question: String, val answer: String)
+
+internal fun loadResultLocation(repository: UnderstandingRepository, result: PendingResult, openAnswer: Boolean = false): ResultLocation? {
+    if (result.targetKind == ResultTargetKind.TUTORIAL) return null
     val question = result.questionId?.let { cancellationAwareResult { repository.getQuestion(it) }.getOrNull() }
     val context = question?.let { cancellationAwareResult { repository.getContext(it.contextToken) }.getOrNull() }
     val ownerId = question?.ownerRecordId ?: context?.recordId
@@ -24,6 +29,18 @@ internal fun loadResultLocation(repository: UnderstandingRepository, result: Pen
         var root = owner
         val visited = mutableSetOf<String>()
         while (root.parentId != null && visited.add(root.id)) root = repository.getRecord(requireNotNull(root.parentId))
+        if (result.key.startsWith("answer:")) {
+            val parent = owner.parentId?.let { parentId ->
+                val parentQuestion = owner.questionId?.let(repository::getQuestion)
+                parentQuestion?.let { repository.getContext(it.contextToken).nodeId }?.let { FollowUpLayer(parentId, it) }
+            }
+            val path = parent?.let { layer -> graphHierarchyEntries(repository, root.id).firstOrNull { it.layers.lastOrNull() == layer }?.layers }
+                .orEmpty()
+            val answer = if (openAnswer) repository.answersForQuestion(question.id)
+                .let { answers -> answers.firstOrNull { "answer:${it.id}" == result.key } ?: answers.lastOrNull() }
+                ?.let { GraphAnswerResult(question.text, it.answer) } else null
+            return ResultLocation(owner, root.id, path, nodeId = nodeId, answer = answer)
+        }
         val layer = FollowUpLayer(owner.id, nodeId)
         val entry = graphHierarchyEntries(repository, root.id).firstOrNull { it.layers.lastOrNull() == layer }
         return ResultLocation(owner, root.id, entry?.layers ?: listOf(layer), question.id)

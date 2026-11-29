@@ -25,7 +25,7 @@ internal class PendingQuestionControl {
         action = copy
         button.icon = PendingQuestionCountIcon(count)
         button.isEnabled = count > 0 && copy != null
-        val label = "复制提问（$count）"
+        val label = "待发清单（$count）"
         button.setToolTipText(HtmlChunk.text(if (error == null) label else "$label：$error"))
         button.accessibleContext.accessibleName = label
     }

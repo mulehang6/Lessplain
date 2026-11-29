@@ -8,12 +8,13 @@ import javax.swing.JPanel
 import javax.swing.JTextArea
 
 /** 气泡内只有一个输入会话：编辑当前 Markdown，或填写一条追问，均不另开窗口。 */
-internal class TutorialBubbleForm(private val view: TutorialEditorView, private val changed: () -> Unit) : AutoCloseable {
+internal class TutorialBubbleForm(private val view: TutorialStepHost, private val changed: () -> Unit) : AutoCloseable {
     val input = JTextArea().apply { lineWrap = true; wrapStyleWord = true; margin = JBUI.insets(8) }
     val panel = JPanel(BorderLayout(0, JBUI.scale(6))).apply { isOpaque = false; isVisible = false }
     private val composition = com.lessplain.ui.EditorComposition()
     private val status = javax.swing.JLabel()
-    val submit = com.lessplain.ui.commentIconButton(com.lessplain.diagram.GraphControlIcon(com.lessplain.diagram.GraphControlIconKind.COPIED), "保存") { requestCommit() }
+    val submit = com.lessplain.ui.commentIconButton(com.lessplain.diagram.GraphControlIcon(com.lessplain.diagram.GraphControlIconKind.COPIED), "保存") { requestCommit(true) }
+    private val queue = javax.swing.JButton("加入待发清单").apply { addActionListener { requestCommit(false) } }
     internal val cancel = com.lessplain.ui.commentIconButton(com.lessplain.diagram.GraphControlIcon(com.lessplain.diagram.GraphControlIconKind.CANCEL_ROUTE), "取消") { dismiss() }
     private var edit: TutorialStep? = null
     private var marker: com.intellij.openapi.editor.RangeMarker? = null
@@ -27,7 +28,7 @@ internal class TutorialBubbleForm(private val view: TutorialEditorView, private 
         panel.add(com.lessplain.ui.CommentInputPane(input).apply { preferredSize = JBUI.size(100, 120) }, BorderLayout.CENTER)
         panel.add(JPanel(BorderLayout()).apply {
             isOpaque = false; add(status, BorderLayout.CENTER)
-            add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0)).apply { isOpaque = false; add(cancel); add(submit) }, BorderLayout.EAST)
+            add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 0, 0)).apply { isOpaque = false; add(cancel); add(queue); add(submit) }, BorderLayout.EAST)
         }, BorderLayout.SOUTH)
         panel.preferredSize = JBUI.size(100, 158)
         input.addInputMethodListener(object : java.awt.event.InputMethodListener {
@@ -46,7 +47,7 @@ internal class TutorialBubbleForm(private val view: TutorialEditorView, private 
     fun edit(point: TutorialStep) {
         if (panel.isVisible) { input.requestFocusInWindow(); return }
         edit = point
-        val doc = view.editor.document
+        val doc = view.document
         marker = doc.createRangeMarker(point.start, point.end)
         original = point.answerId?.let { view.service.store.annotation(it).answer } ?: doc.getText(TextRange(point.start, point.end))
         begin(original, "保存讲解")
@@ -64,6 +65,7 @@ internal class TutorialBubbleForm(private val view: TutorialEditorView, private 
         updating = true
         try { input.text = text } finally { updating = false }
         input.isEditable = true; status.text = ""; submit.toolTipText = action; submit.isEnabled = true
+        queue.isVisible = question != null; queue.isEnabled = true
         panel.isVisible = true; changed(); input.requestFocusInWindow()
     }
 
@@ -74,15 +76,15 @@ internal class TutorialBubbleForm(private val view: TutorialEditorView, private 
         } }
     }
 
-    private fun requestCommit() {
+    private fun requestCommit(copy: Boolean) {
         input.inputContext?.endComposition()
-        javax.swing.SwingUtilities.invokeLater { if (!closed && !composition.active) view.service.attempt { commit() } }
+        javax.swing.SwingUtilities.invokeLater { if (!closed && !composition.active) view.service.attempt { commit(copy) } }
     }
 
-    internal fun commit() {
+    internal fun commit(copy: Boolean = true) {
         val point = edit
         if (point != null) {
-            val doc = view.editor.document
+            val doc = view.document
             if (point.answerId != null) {
                 val answer = view.service.store.annotation(point.answerId)
                 tutorialRequire(answer.answer == original, "CONFLICT", "answer", "回答已变化，请重新编辑")
@@ -95,12 +97,13 @@ internal class TutorialBubbleForm(private val view: TutorialEditorView, private 
                     doc.replaceString(range.startOffset, range.endOffset, "\n\n${input.text.trim()}\n\n")
                 })
             }
-            dismiss(); view.refresh()
+            dismiss(); view.refreshSteps()
         } else question?.let { draft ->
             tutorialRequire(input.text.isNotBlank(), "EMPTY_QUESTION", "text", "请输入问题")
             saveDraft()
-            question = view.service.submitQuestion(draft.id)
-            input.isEditable = false; submit.isEnabled = false; status.text = "已提交并复制，等待回答"
+            question = view.service.submitQuestion(draft.id, copyToClipboard = copy)
+            input.isEditable = false; submit.isEnabled = false; queue.isEnabled = false
+            status.text = if (copy) "已提交并复制，等待回答" else "已加入待发清单"
         }
     }
 

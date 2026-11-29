@@ -331,6 +331,7 @@ internal class UnderstandingDiagram(
         setLayout(null)
         add(header)
         add(sourceStatus)
+        add(controls.sourceRepair)
         add(controls)
         add(controls.sideControls)
         add(controls.previousButton)

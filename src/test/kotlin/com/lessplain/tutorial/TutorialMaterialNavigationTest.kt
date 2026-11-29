@@ -1,7 +1,5 @@
 package com.lessplain.tutorial
 
-import com.intellij.openapi.fileEditor.FileEditorManager
-import com.lessplain.diagram.UnderstandingVirtualFile
 import com.lessplain.ide.uiRead
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
@@ -99,7 +97,7 @@ class TutorialMaterialNavigationTest {
                 var opened = false
                 val deadline = System.nanoTime() + 5_000_000_000L
                 while (!opened && System.nanoTime() < deadline) {
-                    fixture.onEdt { opened = FileEditorManager.getInstance(fixture.project).openFiles.filterIsInstance<UnderstandingVirtualFile>().any { it.recordId == graph.id } }
+                    fixture.onEdt { opened = fixture.graphs.panelRecordId == graph.id && fixture.graphs.panelDisplay.split }
                     if (!opened) Thread.sleep(10)
                 }
                 assertTrue(opened, "关联图必须在读取完成后打开，而不是因 EDT 数据库访问而静默失败")

@@ -4,6 +4,8 @@ import com.intellij.icons.AllIcons
 import com.intellij.ide.setToolTipText
 import com.intellij.openapi.util.text.HtmlChunk
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.ide.copyStaleSource
+import com.lessplain.ide.sourceAnchor
 import com.lessplain.ui.SourceNode
 import javax.swing.JLabel
 import javax.swing.SwingConstants
@@ -42,6 +44,8 @@ internal fun UnderstandingDiagram.bindSourceLocationFeedback(
         val source = currentNodeId?.let(sourceAt)
         sourceStatus.showForSelection(service.sourceLocationMessage,
             source?.let { it.record.id to it.nodeId }, service.activeRecordId to service.activeNodeId)
+        controls.showSourceRepair(source?.takeIf { sourceStatus.isVisible && it.sourceAnchor() != null }
+            ?.let { { service.copyStaleSource(it) } })
     }
     val changed = service.onChanged(::refresh)
     val selected = service.onSelectionChanged { _, _ -> refresh() }
@@ -51,5 +55,6 @@ internal fun UnderstandingDiagram.bindSourceLocationFeedback(
         changed.close()
         selected.close()
         sourceStatus.showMessage(null)
+        controls.showSourceRepair(null)
     }
 }

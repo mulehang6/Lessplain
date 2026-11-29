@@ -31,7 +31,7 @@ internal fun UnderstandingDiagram.bindContentActions(
     val subscriptions = listOf(
         AutoCloseable { referenceCallbacks.remove(reference) },
         bindQuestionOrigins(service, titleRecord, clusterSource, draftHost.editor),
-        bindPendingQuestionHandoff(service, recordId, actions::notifyQuestionCopy),
+        bindPendingQuestionHandoff(service),
         bindNodeQuestionCounts(service, source, onStaleSource),
         header.bindReference(titleRecord?.let { record ->
             { showMaterialReferences(service.project, this, header.popupAnchor, GraphReferenceTarget(record.id)) }

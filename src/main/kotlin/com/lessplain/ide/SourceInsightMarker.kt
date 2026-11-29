@@ -83,6 +83,10 @@ internal class SourceInsightMarker(private val project: Project, parent: Disposa
         markers.clear()
     }
 
+    fun coveredByTutorial(document: Document?, start: Int, end: Int): Boolean =
+        project.getServiceIfCreated(com.lessplain.tutorial.TutorialService::class.java)?.sourceBubble
+            ?.covers(document, start, end) == true
+
     private fun attach(editor: Editor, value: Target) {
         if (target !== value || editor.project != project || editor.document !== value.document) return
         val range = value.range
@@ -91,14 +95,17 @@ internal class SourceInsightMarker(private val project: Project, parent: Disposa
             value.navigation.evidenceChanged()
             return
         }
-        if (editor in markers) return
+        val concealed = coveredByTutorial(value.document, range.startOffset, range.endOffset)
+        val previous = markers[editor]
+        if (previous?.concealed == concealed) return
+        if (previous != null) markers.remove(editor)?.dispose()
         EditorSourceInsightMarker(
             editor,
             range.startOffset,
             range.endOffset,
             value.label,
             value.navigation,
-            value.binding
+            value.binding, concealed,
         ).takeIf { it.isInstalled }?.let {
             markers[editor] = it
         }

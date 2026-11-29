@@ -4,6 +4,8 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
 import com.lessplain.tutorial.*
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class LessplainTutorialTools : LessplainAnnotationSupport() {
     @McpTool(name = "lessplain_tutorial_create")
@@ -16,7 +18,11 @@ class LessplainTutorialTools : LessplainAnnotationSupport() {
         @McpDescription("正文引用的预设教学模拟。") simulations: List<TutorialSimulation> = emptyList(),
         @McpDescription("首次放置的目录名称，从外到内，留空使用默认目录。") folderPath: List<String> = emptyList(),
     ): McpToolCallResult = writeResult("tutorial_create",
-        listOf(contextId, title, markdown, diagrams, simulations).let { if (folderPath.isEmpty()) it else it + listOf(folderPath) }) { requestKey ->
+        listOf(contextId, title, markdown, diagrams, simulations).let { if (folderPath.isEmpty()) it else it + listOf(folderPath) },
+        afterCommit = { key, reply ->
+            val id = reply.getValue("data").jsonObject.getValue("tutorial").jsonObject.getValue("id").jsonPrimitive.content
+            tutorialResultSaved(key, id, false)
+        }) { requestKey ->
         tutorialRequire(folderPath.all { it.isNotBlank() }, "EMPTY_TITLE", "folderPath", "目录名称不能为空")
         val service = tutorial()
         val record = service.create(contextId, title, markdown, TutorialResourceState(diagrams, simulations), requestKey)
@@ -99,18 +105,19 @@ class LessplainTutorialTools : LessplainAnnotationSupport() {
             return answerTutorial(answer)
         }
         if (id.isNullOrBlank() || expectedRevision == null) return invalid("id", "更新教程或资源需要 id 和 expectedRevision")
+        val notify: suspend (String, kotlinx.serialization.json.JsonObject) -> Unit = { key, _ -> tutorialResultSaved(key, id, true) }
         return when {
-            edits != null -> writeResult("tutorial_edit", listOf(id, expectedRevision, edits), targetId = id) {
+            edits != null -> writeResult("tutorial_edit", listOf(id, expectedRevision, edits), targetId = id, afterCommit = notify) {
                 tutorial().edit(id, expectedRevision, edits)
             }
-            diagram != null -> writeResult("diagram_save", listOf(id, diagram.id, expectedRevision, diagram.graph), targetId = id) { key ->
+            diagram != null -> writeResult("diagram_save", listOf(id, diagram.id, expectedRevision, diagram.graph), targetId = id, afterCommit = notify) { key ->
                 val service = tutorial()
                 diagram.graph.sourceIds().forEach(service.store::source)
                 service.store.saveDiagram(id, diagram, expectedRevision, key).also { service.changed(id) }
             }
             else -> {
                 val value = requireNotNull(simulation)
-                writeResult("simulation_save", listOf(id, value.id, expectedRevision, value.language, value.code, value.scenarios), targetId = id) { key ->
+                writeResult("simulation_save", listOf(id, value.id, expectedRevision, value.language, value.code, value.scenarios), targetId = id, afterCommit = notify) { key ->
                     val service = tutorial()
                     service.store.saveSimulation(id, value, expectedRevision, key).also { service.changed(id) }
                 }

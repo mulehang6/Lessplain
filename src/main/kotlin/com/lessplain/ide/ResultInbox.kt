@@ -5,6 +5,8 @@ import com.google.gson.reflect.TypeToken
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.project.Project
 
+internal enum class ResultTargetKind { GRAPH, TUTORIAL }
+
 /** 项目内的结果目标跨 IDE 重启保留，不依赖插件显示名。 */
 internal data class PendingResult(
     val key: String,
@@ -13,9 +15,17 @@ internal data class PendingResult(
     val createdAt: Long,
     val notified: Boolean = false,
     val isUpdate: Boolean = false,
+    val targetKind: ResultTargetKind? = ResultTargetKind.GRAPH,
+    val tutorialId: String? = null,
+    val annotationId: String? = null,
+    val stepId: String? = null,
 )
 
 internal fun resultNotificationTitle(results: List<PendingResult>): String = when {
+    results.all { it.key.startsWith("answer:") || it.annotationId != null } -> "问题已答复"
+    results.all { it.targetKind == ResultTargetKind.TUTORIAL && !it.isUpdate } -> "教程已创建"
+    results.all { it.targetKind == ResultTargetKind.TUTORIAL && it.isUpdate } -> "教程已更新"
+    results.any { it.targetKind == ResultTargetKind.TUTORIAL } -> "Lessplain 有新结果"
     results.all { it.isUpdate } -> "理解图已更新"
     results.none { it.isUpdate } -> "新增理解图"
     else -> "理解图有新增和更新"
@@ -39,7 +49,9 @@ internal class ResultInbox(
     private val stateType = object : TypeToken<InboxState>() {}.type
 
     private fun state(): InboxState = runCatching {
-        gson.fromJson<InboxState>(read(), stateType) ?: InboxState()
+        gson.fromJson<InboxState>(read(), stateType)?.let { stored ->
+            stored.copy(pending = stored.pending.map { if (it.targetKind == null) it.copy(targetKind = ResultTargetKind.GRAPH) else it })
+        } ?: InboxState()
     }.getOrDefault(InboxState())
 
     @Synchronized
@@ -71,10 +83,24 @@ internal class ResultInbox(
     }
 
     @Synchronized
+    fun markTutorialViewed(tutorialId: String, annotationId: String? = null): Boolean =
+        removeMatching { it.tutorialId == tutorialId && it.annotationId == annotationId }
+
+    @Synchronized
+    fun removeTutorialResults(tutorialId: String, annotationIds: Set<String>? = null): Boolean =
+        removeMatching { it.tutorialId == tutorialId && (annotationIds == null || it.annotationId in annotationIds) }
+
+    @Synchronized
     fun removeDeleted(recordIds: Set<String>, questionIds: Set<String>) {
+        removeMatching { it.recordId in recordIds || it.questionId in questionIds }
+    }
+
+    private fun removeMatching(matches: (PendingResult) -> Boolean): Boolean {
         val current = state()
-        val remaining = current.pending.filterNot { it.recordId in recordIds || it.questionId in questionIds }
-        if (remaining.size != current.pending.size) write(gson.toJson(current.copy(pending = remaining)))
+        val remaining = current.pending.filterNot(matches)
+        if (remaining.size == current.pending.size) return false
+        write(gson.toJson(current.copy(pending = remaining)))
+        return true
     }
 
     private companion object {

@@ -19,7 +19,7 @@ import javax.swing.text.View
 import javax.swing.text.ViewFactory
 
 /** 单一只读文本流提供跨段落选择，资源使用真实组件，不拦截文本命中。 */
-internal class TutorialPreviewPane(private val editor: Editor, private val service: TutorialService, private val tutorialId: String, private val appearance: Editor = editor) : JTextPane(), AutoCloseable {
+internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.Document, private val service: TutorialService, private val tutorialId: String, private val appearance: Editor) : JTextPane(), AutoCloseable {
     var model = TutorialPreviewModel("")
         private set
     private var markdown: String? = null
@@ -33,7 +33,7 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
     var rebuilding = false
         private set
     private var fontKey = ""
-    private val tracking = TutorialPreviewTracking(editor.document) {
+    private val tracking = TutorialPreviewTracking(sourceDocument) {
         PreviewPosition(model.sourceAt(caretPosition), model.selection(selectionStart, selectionEnd), topSource())
     }
 
@@ -151,7 +151,7 @@ internal class TutorialPreviewPane(private val editor: Editor, private val servi
         val state = service.store.resource(tutorialId)
         return when (block.kind) {
             "diagram" -> state.diagrams.find { it.id == block.resourceId }?.let { value -> diagrams.getOrPut(occurrence) { TutorialDiagramView(service, tutorialId, value) } }
-            "simulation" -> state.simulations.find { it.id == block.resourceId }?.let { value -> simulations.getOrPut(occurrence) { TutorialSimulationView(editor, SimulationPlayback(value)) } }
+            "simulation" -> state.simulations.find { it.id == block.resourceId }?.let { value -> simulations.getOrPut(occurrence) { TutorialSimulationView(appearance, SimulationPlayback(value)) } }
             else -> null
         }
     }

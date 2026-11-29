@@ -7,6 +7,23 @@ import kotlin.test.assertTrue
 
 class ResultInboxTest {
     @Test
+    fun `legacy graph and tutorial targets retain independent unread state`() {
+        var saved = """{"pending":[{"key":"record:old","recordId":"old","createdAt":1,"notified":true}],"seenKeys":["record:old"]}"""
+        val inbox = ResultInbox({ saved }, { saved = it })
+        assertEquals(ResultTargetKind.GRAPH, inbox.pending().single().targetKind)
+        val created = PendingResult("tutorial:create", null, null, 2, targetKind = ResultTargetKind.TUTORIAL, tutorialId = "tut_1")
+        val answered = created.copy(key = "tutorial:answer", createdAt = 3, isUpdate = true, annotationId = "q_a", stepId = "one")
+        assertTrue(inbox.register(created))
+        assertTrue(inbox.register(answered))
+        assertEquals("教程已创建", resultNotificationTitle(listOf(created)))
+        assertEquals("问题已答复", resultNotificationTitle(listOf(answered)))
+        inbox.markTutorialViewed("tut_1")
+        assertEquals(listOf("record:old", answered.key), inbox.pending().map { it.key })
+        inbox.markTutorialViewed("tut_1", "q_a")
+        assertEquals(listOf("record:old"), inbox.pending().map { it.key })
+    }
+
+    @Test
     fun `pending results survive recreation and viewed results cannot be re-enqueued by a retry`() {
         var saved: String? = null
         fun inbox() = ResultInbox({ saved }, { saved = it })

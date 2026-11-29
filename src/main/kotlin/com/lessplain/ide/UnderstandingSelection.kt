@@ -199,7 +199,8 @@ internal class UnderstandingSelection(
                             anchor, resolution, node.label, navigation,
                             SourceNodeBinding(record.id, record.revision, validNode, node.label, selectedPath.toList())
                         )
-                        if (navigateSource && nodeId != null && located?.offset != null) {
+                        if (navigateSource && nodeId != null && located?.offset != null &&
+                            !sourceHints.coveredByTutorial(resolution.document, located.offset, located.offset + anchor.focusedText.length)) {
                             navigateToSource(project, anchor, sourceScrollAnimation, located, resolution.file)
                             sourceHints.refreshOpenEditors()
                         }
@@ -222,6 +223,8 @@ internal class UnderstandingSelection(
             }
         }
     }
+
+    fun refreshSourceMarkers() = sourceHints.refreshOpenEditors()
 
     fun clear() {
         sourceSelection.cancel(); sourceScrollAnimation.cancel(); sourceHints.clear()

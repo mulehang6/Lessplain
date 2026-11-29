@@ -32,12 +32,34 @@ internal class TutorialNavigation(private val service: TutorialService) {
         ToolWindowManager.getInstance(service.project).getToolWindow("Understanding")?.activate(null)
     }
 
+    fun openResult(result: com.lessplain.ide.PendingResult) = edt {
+        val id = requireNotNull(result.tutorialId)
+        available(id)
+        val annotation = result.annotationId?.let(service.store::annotation)
+        val points = tutorialReadingSteps(service.document(id).text, service.store.annotations(id))
+        val point = points.firstOrNull { it.answerId != null && it.answerId == result.annotationId }
+            ?: result.stepId?.let { step -> points.firstOrNull { it.id == step } }
+        openDetail(id, point)
+        if (annotation != null && point?.answerId != annotation.id) currentView(id)?.openStepQuestion(annotation)
+        graphs.resultInbox.markViewed(result.key)
+        graphs.notifyChanged()
+    }
+
+    private fun currentView(id: String): TutorialEditorView? {
+        val file = editorFile(id)
+        return if (file != null) manager.getAllEditors(file).filterIsInstance<TutorialFileEditor>().firstOrNull()?.view
+        else host?.currentTutorial(id)
+    }
+
     /** 从目录进入正文细读，始终使用既有编辑、分栏和预览布局。 */
     fun openDetail(id: String, point: TutorialStep?) = edt {
         openInPanel(id)
-        val file = editorFile(id)
-        val view = if (file != null) manager.getAllEditors(file).filterIsInstance<TutorialFileEditor>().firstOrNull()?.view else host?.currentTutorial(id)
-        view?.showDetail(point)
+        currentView(id)?.showDetail(point)
+        point?.answerId?.let { markViewed(id, it) }
+    }
+
+    internal fun markViewed(id: String, answerId: String? = null) {
+        if (graphs.resultInbox.markTutorialViewed(id, answerId)) graphs.notifyChanged()
     }
 
     fun openInPanel(id: String): Unit = edt {
@@ -47,6 +69,7 @@ internal class TutorialNavigation(private val service: TutorialService) {
         } else {
             val view = panel().showTutorial(id, null)
             view.enterStep()
+            markViewed(id)
         }
     }
 
@@ -54,7 +77,7 @@ internal class TutorialNavigation(private val service: TutorialService) {
         available(id)
         val existing = editorFile(id)
         if (existing != null) {
-            return@edt manager.openFile(existing, true)
+            return@edt manager.openFile(existing, true).also { markViewed(id) }
         }
         val source = host?.currentTutorial(id)
         val file = service.editorFile(id).apply { reading = source?.captureReading() }
@@ -66,6 +89,7 @@ internal class TutorialNavigation(private val service: TutorialService) {
                 host?.releaseTutorial(id)
                 graphs.showTutorialPage()
             } else opened.view.enterStep()
+            markViewed(id)
             editors
         } catch (failure: Exception) {
             if (manager.isFileOpen(file)) manager.closeFile(file)

@@ -75,6 +75,31 @@ internal class PanelCanvasView(
         add(diagram.jComponent, JLayeredPane.DEFAULT_LAYER)
         add(controls, JLayeredPane.PALETTE_LAYER)
     }
+    private var answerPanel: JPanel? = null
+    private var displayedAnswer: com.lessplain.ide.GraphAnswerResult? = null
+
+    fun showAnswer(answer: com.lessplain.ide.GraphAnswerResult?) {
+        if (displayedAnswer == answer) return
+        displayedAnswer = answer
+        answerPanel?.let(::remove)
+        answerPanel = answer?.let { result ->
+            JPanel(BorderLayout(JBUI.scale(6), JBUI.scale(6))).apply {
+                val label = JLabel(result.question.lineSequence().first().take(100)).apply { putClientProperty("html.disable", true) }
+                val close = compactIconButton(com.intellij.icons.AllIcons.Actions.Close, "关闭答复") {
+                    service.panelAnswer = null
+                    showAnswer(null)
+                }
+                add(JPanel(BorderLayout()).apply { add(label, BorderLayout.CENTER); add(close, BorderLayout.EAST) }, BorderLayout.NORTH)
+                val text = javax.swing.JTextArea(result.answer, 4, 1).apply {
+                    isEditable = false; lineWrap = true; wrapStyleWord = true; caretPosition = 0
+                }
+                add(com.intellij.ui.components.JBScrollPane(text), BorderLayout.CENTER)
+            }.also { add(it, BorderLayout.SOUTH) }
+        }
+        revalidate()
+        repaint()
+    }
+
     private val readOnly = JLabel("此项目已在另一 IDE 实例中打开，当前只读")
     private val fonts = CanvasUiFonts(listOf(back, previous, readOnly)) { revalidate() }
     private var focusedQuestion: String? = null

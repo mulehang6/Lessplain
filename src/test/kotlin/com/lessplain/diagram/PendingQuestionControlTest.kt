@@ -25,8 +25,8 @@ class PendingQuestionControlTest {
                 var copies = 0
                 control.update(123, { copies++ })
                 assertTrue(button.isEnabled)
-                assertEquals("复制提问（123）", button.accessibleContext.accessibleName)
-                assertTrue(button.toolTipText.contains("复制提问（123）"))
+                assertEquals("待发清单（123）", button.accessibleContext.accessibleName)
+                assertTrue(button.toolTipText.contains("待发清单（123）"))
                 diagram.controls.arrangeSide(420, 300)
                 assertEquals(32, button.width)
                 assertEquals(32, button.height)

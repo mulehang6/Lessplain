@@ -36,10 +36,13 @@ internal fun <T> commitSourceDocuments(project: Project, read: () -> T): T {
 }
 
 /** 只找同文件的函数声明；签名无法可靠消歧时保留全部候选，不猜重载。 */
-internal fun functionOffsetsForSymbol(file: PsiFile?, expected: String): List<Int> {
+internal fun functionOffsetsForSymbol(file: PsiFile?, expected: String): List<Int> =
+    functionRangesForSymbol(file, expected).map { it.startOffset }.distinct()
+
+internal fun functionRangesForSymbol(file: PsiFile?, expected: String): List<com.intellij.openapi.util.TextRange> {
     if (file == null) return emptyList()
     val path = expected.substringBefore('(')
-    val offsets = mutableListOf<Int>()
+    val ranges = mutableListOf<com.intellij.openapi.util.TextRange>()
     file.accept(object : PsiRecursiveElementWalkingVisitor() {
         override fun visitElement(element: PsiElement) {
             ProgressManager.checkCanceled()
@@ -53,14 +56,14 @@ internal fun functionOffsetsForSymbol(file: PsiFile?, expected: String): List<In
                     val suffix = element.text.drop(end).trimStart()
                     // 公开名称接口也包含变量和枚举常量，必须进一步确认声明头。
                     if (isFunctionDeclarationHeader(prefix, suffix, element.language.id)) {
-                        offsets += element.textRange.startOffset
+                        ranges += element.textRange
                     }
                 }
             }
             super.visitElement(element)
         }
     })
-    return offsets.distinct()
+    return ranges.distinct()
 }
 
 /** 只接受明确的函数声明头；没有返回类型的 Java 构造器不参与函数回退。 */

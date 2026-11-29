@@ -26,7 +26,9 @@ abstract class LessplainToolsSupport : McpToolset {
     protected suspend fun project() = requireNotNull(currentCoroutineContext().projectOrNull) { "没有活动项目" }
     protected suspend fun tutorial() = project().getService(TutorialService::class.java)
     protected suspend fun graph() = project().getService(UnderstandingService::class.java)
-    protected suspend fun writeResult(operation: String, arguments: Any, useTutorialReceipt: Boolean = true, targetId: String? = null, action: suspend (String) -> Any?): McpToolCallResult {
+    protected suspend fun writeResult(operation: String, arguments: Any, useTutorialReceipt: Boolean = true, targetId: String? = null,
+        afterCommit: suspend (String, JsonObject) -> Unit = { _, _ -> },
+        action: suspend (String) -> Any?): McpToolCallResult {
         // 图库拥有事务内回执和删除墓碑，不能由教程缓存绕过它们。
         if (!useTutorialReceipt) return durableResult { action("") }
         return response(resultEnvelope {
@@ -36,7 +38,9 @@ abstract class LessplainToolsSupport : McpToolset {
             store.toolReceipt(key)?.let {
                 store.flush()
                 val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除")
-                return@resultEnvelope Json.parseToJsonElement(reply) as JsonObject
+                val saved = Json.parseToJsonElement(reply) as JsonObject
+                if (saved["ok"].toString() == "true") afterCommit(key, saved)
+                return@resultEnvelope saved
             }
             val value = action(key)
             store.flush()
@@ -44,9 +48,19 @@ abstract class LessplainToolsSupport : McpToolset {
             store.saveToolReceipt(key, saved.toString())
             store.flush()
             val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除，无法完成答复")
-            Json.parseToJsonElement(reply) as JsonObject
+            val committed = Json.parseToJsonElement(reply) as JsonObject
+            if (committed["ok"].toString() == "true") afterCommit(key, committed)
+            committed
         })
     }
+    protected suspend fun tutorialResultSaved(key: String, id: String, isUpdate: Boolean, annotationId: String? = null, stepId: String? = null) {
+        graph().registerResult(com.lessplain.ide.PendingResult(
+            "tutorial:$key", null, null, System.currentTimeMillis(), isUpdate = isUpdate,
+            targetKind = com.lessplain.ide.ResultTargetKind.TUTORIAL, tutorialId = id,
+            annotationId = annotationId, stepId = stepId,
+        ))
+    }
+
     /** 冻结来源或上下文的读取也必须在成功返回 ID 前落盘；反馈消费独立使用 SQLite。 */
     protected suspend fun durableResult(action: suspend () -> Any?): McpToolCallResult = result {
         action().also { tutorial().store.flush() }

@@ -65,6 +65,11 @@ internal class TutorialCatalogTree(
     }
     internal val scroll = JBScrollPane(tree).apply { horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER }
     private var linkedTargets: Set<TutorialReferenceTarget> = emptySet()
+    private var unread = emptyList<com.lessplain.ide.PendingResult>()
+
+    fun setUnread(results: List<com.lessplain.ide.PendingResult>) {
+        if (unread != results) { unread = results; tree.repaint() }
+    }
     private val descendantReferences = mutableMapOf<DefaultMutableTreeNode, MutableMap<TutorialReferenceTarget, String>>()
     private val fileReferences = mutableMapOf<String, Collection<String>>()
     private val catalog get() = service.catalog
@@ -72,6 +77,7 @@ internal class TutorialCatalogTree(
     private var restoringViewport = false
     private var closed = false
     private var restoreGeneration = 0
+    var onStepSelected: (String, String) -> Unit = { _, _ -> }
     private val reading = TutorialCatalogReading(service) { id, step ->
         val node = root.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>().firstOrNull {
             val row = it.userObject as? Row
@@ -83,6 +89,7 @@ internal class TutorialCatalogTree(
             finally { refreshing = false }
             session.save(session.state.copy(selected = (node.userObject as Row).key))
         }
+        onStepSelected(id, step)
     }
 
     init {
@@ -104,7 +111,9 @@ internal class TutorialCatalogTree(
                 else -> com.intellij.icons.AllIcons.Nodes.Folder
             }
             CatalogRowPresentation(row?.toString().orEmpty(), icon, node?.isLinked() == true,
-                if (expanded) 0 else descendantReferences[node]?.size ?: 0)
+                if (expanded) 0 else descendantReferences[node]?.size ?: 0,
+                unread.any { result -> row?.record?.id == result.tutorialId &&
+                    (row?.point == null || row.point.id == "answer:${result.annotationId}" || row.point.id == result.stepId) })
         }
         tree.cellRenderer = renderer
         val resize = object : java.awt.event.ComponentAdapter() {
@@ -130,7 +139,12 @@ internal class TutorialCatalogTree(
             override fun treeCollapsed(event: TreeExpansionEvent) = expansion(event.path, false)
         })
         tree.addTreeSelectionListener {
-            if (!refreshing && !closed) session.save(session.state.copy(selected = selected()?.key))
+            if (refreshing || closed) return@addTreeSelectionListener
+            val row = selected()
+            session.save(session.state.copy(selected = row?.key))
+            if (pick == null && java.awt.EventQueue.getCurrentEvent() is java.awt.event.KeyEvent) {
+                row?.point?.let { point -> service.attempt { reading.select(requireNotNull(row.record).id, point.id) } }
+            }
         }
         scroll.viewport.addChangeListener { if (!refreshing && !restoringViewport && tree.isShowing) saveViewport() }
         tree.addHierarchyListener { event ->
@@ -257,6 +271,12 @@ internal class TutorialCatalogTree(
         saveViewport()
     }
 
+    fun selectReference(target: TutorialReferenceTarget) {
+        revealReference(target)
+        if (target.kind == TutorialReferenceKind.STEP) service.attempt { reading.select(target.id, target.stepId) }
+        else reading.close()
+    }
+
     /** 展开通往首条引用的路径，保留当前选中的讲解步骤。 */
     fun scrollToFirstReference(targets: Set<TutorialReferenceTarget>) {
         val path = firstReferencePath(targets) ?: return
@@ -280,7 +300,18 @@ internal class TutorialCatalogTree(
 
     private fun selected() = (tree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row
 
-    private fun open(row: Row) { row.record?.let { service.attempt { saveViewport(); reading.detail(it.id, row.point?.id); opened() } } }
+    private fun open(row: Row) {
+        val record = row.record ?: return
+        service.attempt {
+            saveViewport()
+            val result = unread.filter { it.tutorialId == record.id }.maxByOrNull { it.createdAt }
+            if (row.point == null && result != null) {
+                reading.close()
+                service.navigation.openResult(result)
+            } else reading.detail(record.id, row.point?.id)
+            opened()
+        }
+    }
 
     private fun change(action: () -> Unit) = service.attempt { action(); service.changed("catalog") }
 

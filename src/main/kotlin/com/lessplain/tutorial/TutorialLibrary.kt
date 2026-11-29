@@ -32,6 +32,14 @@ import javax.swing.event.DocumentListener
 /** 持续存活的教程目录页；搜索结果不覆盖普通目录的浏览位置。 */
 internal class TutorialLibrary(project: Project, private val pick: ((TutorialReferenceTarget) -> Unit)? = null, private val removeReference: ((TutorialReferenceTarget) -> Unit)? = null) : JPanel(BorderLayout(0, JBUI.scale(8))), Disposable {
     private val service = project.getService(TutorialService::class.java)
+    private val handoff = if (pick == null) project.getService(com.lessplain.ide.UnifiedPendingHandoff::class.java) else null
+    private val pendingButton = javax.swing.JButton().apply {
+        addActionListener { handoff?.let { com.lessplain.ui.showUnifiedPending(this, it) } }
+    }
+    private val pendingSubscription = handoff?.subscribe {
+        pendingButton.text = "待发清单（${handoff.items.size}）"
+        pendingButton.isEnabled = handoff.items.isNotEmpty()
+    }
     val search = SearchTextField()
     val composition = com.lessplain.ui.EditorComposition()
     private val model = DefaultListModel<TutorialRecord>()
@@ -56,12 +64,25 @@ internal class TutorialLibrary(project: Project, private val pick: ((TutorialRef
     private val subscription = service.onChanged { refresh() }
     private val session = if (pick == null) service.catalogSession else TutorialCatalogSession({ null }, {})
     private val catalog = TutorialCatalogTree(service, session, pick, removeReference) { opened() }
+    var onStepSelected: (String, String) -> Unit
+        get() = catalog.onStepSelected
+        set(value) { catalog.onStepSelected = value }
+    private val graphs = project.getService(com.lessplain.ide.UnderstandingService::class.java)
+    private var unread = emptyList<com.lessplain.ide.PendingResult>()
+    private val inboxSubscription = if (pick == null) graphs.onChanged(::refreshUnread) else null
+    private fun refreshUnread() {
+        unread = graphs.resultInbox.pending().filter { it.tutorialId != null }
+        catalog.setUnread(unread)
+        list.repaint()
+    }
+
     private var linkedTargets: Set<TutorialReferenceTarget> = emptySet()
     private val pages = java.awt.CardLayout()
     private val results = JPanel(pages)
     private var catalogVisible = false
 
     init {
+        if (pick == null) refreshUnread()
         preferredSize = JBUI.size(520, 400)
         border = JBUI.Borders.empty(PopupUi.PADDING)
         search.textEditor.emptyText.text = "搜索教程标题或正文"
@@ -72,7 +93,10 @@ internal class TutorialLibrary(project: Project, private val pick: ((TutorialRef
             }
             override fun caretPositionChanged(event: java.awt.event.InputMethodEvent) = Unit
         })
-        add(search, BorderLayout.NORTH)
+        add(JPanel(BorderLayout(JBUI.scale(8), 0)).apply {
+            add(search, BorderLayout.CENTER)
+            if (handoff != null) add(pendingButton, BorderLayout.EAST)
+        }, BorderLayout.NORTH)
         val searchScroll = JBScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
             border = JBUI.Borders.empty()
             viewportBorder = null
@@ -95,10 +119,11 @@ internal class TutorialLibrary(project: Project, private val pick: ((TutorialRef
                     font = UIUtil.getLabelFont().deriveFont(java.awt.Font.BOLD)
                     foreground = if (selected) owner.selectionForeground else owner.foreground
                 }, if (pick == null) BorderLayout.NORTH else BorderLayout.CENTER)
-                if (pick != null || linkedTargets.isNotEmpty()) {
+                val hasUnread = unread.any { it.tutorialId == value.id }
+                if (pick != null || linkedTargets.isNotEmpty() || hasUnread) {
                     add(TutorialReferenceBadges().apply {
                         update(isLinked(value), catalog.linkedSteps(value.id).size, owner.font,
-                            if (selected) owner.selectionForeground else owner.foreground)
+                            if (selected) owner.selectionForeground else owner.foreground, hasUnread)
                     }, BorderLayout.EAST)
                 }
                 if (pick == null) add(JLabel(paths(value)).apply {
@@ -188,7 +213,12 @@ internal class TutorialLibrary(project: Project, private val pick: ((TutorialRef
     private fun open() {
         if (catalogVisible) catalog.openSelection()
         else list.selectedValue?.let {
-            if (pick == null) service.attempt { saveViewport(); service.navigation.openInPanel(it.id); opened() }
+            if (pick == null) service.attempt {
+                saveViewport()
+                val result = unread.filter { result -> result.tutorialId == it.id }.maxByOrNull { result -> result.createdAt }
+                if (result != null) service.navigation.openResult(result) else service.navigation.openInPanel(it.id)
+                opened()
+            }
             else pick.invoke(TutorialReferenceTarget(TutorialReferenceKind.FILE, it.id))
         }
     }
@@ -233,7 +263,12 @@ internal class TutorialLibrary(project: Project, private val pick: ((TutorialRef
         catalog.revealReference(target)
     }
 
+    fun selectReference(target: TutorialReferenceTarget) {
+        search.text = ""
+        catalog.selectReference(target)
+    }
+
     fun saveViewport() { if (catalogVisible) catalog.saveViewport() }
     fun restoreViewport() { if (catalogVisible) catalog.restoreViewport() }
-    override fun dispose() { saveViewport(); catalog.close(); subscription.close(); ToolTipManager.sharedInstance().unregisterComponent(list) }
+    override fun dispose() { saveViewport(); catalog.close(); subscription.close(); pendingSubscription?.close(); inboxSubscription?.close(); ToolTipManager.sharedInstance().unregisterComponent(list) }
 }

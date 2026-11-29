@@ -79,13 +79,14 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal val graphStates = GraphViewStateStore(project)
     private val selection = UnderstandingSelection(project, this, storage)
     internal val resultInbox = ResultInbox(project)
-    internal val panelDisplay = PanelDisplay()
+    internal val panelDisplay = PanelDisplay(PanelDisplayStateStore(com.intellij.ide.util.PropertiesComponent.getInstance(project)))
     internal var panelPage: PanelPage
         get() = panelDisplay.activePage
         set(value) { panelDisplay.navigate(value) }
     internal var panelRecordId: String? = null
     internal val panelSession = PanelCanvasSession(project)
     internal var panelFocusQuestionId: String? = null
+    internal var panelAnswer: GraphAnswerResult? = null
     private var previousLocation: PanelLocation? = null
     private var navigationGeneration = 0L
     internal val contentActions = UnderstandingContentActions(this, project)
@@ -129,13 +130,12 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         navigationGeneration++
         if (panelPage == PanelPage.HISTORY) return
         panelPage = PanelPage.HISTORY
+        panelAnswer = null
         previousLocation = null
         notifyChanged()
     }
 
-    internal fun showRoot(record: UnderstandingRecord, nodeId: String? = null) = showRoot(record, nodeId, activatePane = true)
-
-    private fun showRoot(record: UnderstandingRecord, nodeId: String?, activatePane: Boolean) {
+    internal fun showRoot(record: UnderstandingRecord, nodeId: String? = null, activatePane: Boolean = true) {
         storage.remember(record)
         if (storage.record(record.id) == null) return
         navigationGeneration++
@@ -144,6 +144,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         panelLayers = emptyList()
         panelRootRecordId = null
         panelFocusQuestionId = null
+        panelAnswer = null
         previousLocation = null
         panelDisplay.navigate(PanelPage.CANVAS, activatePane || !panelDisplay.split)
         select(record, nodeId, navigateSource = false)
@@ -152,8 +153,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         notifyChanged()
     }
 
-    internal fun openGraphReference(target: GraphReferenceTarget) {
-        panelDisplay.focus(tutorial = false)
+    internal fun openGraphReference(target: GraphReferenceTarget, ensureSplit: Boolean = true) {
         val request = ++navigationGeneration
         readBackground({
             repository.getRecord(target.recordId).also { record ->
@@ -161,6 +161,8 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
             }
         }) { result ->
             if (request == navigationGeneration) result.onSuccess { record ->
+                if (ensureSplit) panelDisplay.ensureSplit()
+                panelDisplay.focus(tutorial = false)
                 showRoot(record, target.nodeId, activatePane = false)
                 ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.activate(null)
             }.onFailure { contentActions.notifyQuestionCopy(it.message ?: "无法打开图", true) }
@@ -171,6 +173,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         navigationGeneration++
         val previous = previousLocation ?: return
         previousLocation = null
+        panelAnswer = null
         panelRecordId = previous.recordId
         val page = if (panelDisplay.split) previous.graphPage else previous.page
         panelPage = page
@@ -205,40 +208,38 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         }
         val isUpdate = (revision != null && revision > 1) || questionId != null || answerId != null ||
                 recordId?.let { storage.record(it)?.parentId != null } == true
-        if (!resultInbox.register(
-                PendingResult(
-                    key, recordId, questionId, System.currentTimeMillis(),
-                    isUpdate = isUpdate
-                )
-            )
-        ) return
+        registerResult(PendingResult(key, recordId, questionId, System.currentTimeMillis(), isUpdate = isUpdate))
+    }
+
+    internal fun registerResult(result: PendingResult) {
+        if (disposed || project.isDisposed || !resultInbox.register(result)) return
         notifyChanged()
         SwingUtilities.invokeLater { if (!disposed && !project.isDisposed) notificationTimer.restart() }
     }
 
     private fun notifyPendingResults() {
         val fresh = resultInbox.pending().filterNot { it.notified }
-        if (fresh.isEmpty()) return
-        val single = fresh.singleOrNull()
-        val notification = NotificationGroupManager.getInstance().getNotificationGroup("code.comprehension.results")
-            .createNotification(
-                resultNotificationTitle(fresh),
-                "可从图历史查看未读结果",
-                NotificationType.INFORMATION
-            )
-        notification.addAction(NotificationAction.createSimple(if (single == null) "打开图历史" else "查看结果") {
-            if (!disposed && !project.isDisposed) {
-                if (single != null && resultInbox.pending().any { it.key == single.key }) showResult(single)
-                else showHistory()
-                ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.activate(null)
-                notification.expire()
-            }
-        })
-        notification.notify(project)
-        resultInbox.markNotified(fresh.mapTo(mutableSetOf()) { it.key })
+        val group = NotificationGroupManager.getInstance().getNotificationGroup("code.comprehension.results")
+        fresh.forEach { result ->
+            val notification = group.createNotification(resultNotificationTitle(listOf(result)), NotificationType.INFORMATION)
+            notification.addAction(NotificationAction.createSimple("查看结果") {
+                if (!disposed && !project.isDisposed) {
+                    showResult(result)
+                    ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.activate(null)
+                    notification.expire()
+                }
+            })
+            notification.notify(project)
+        }
+        if (fresh.isNotEmpty()) resultInbox.markNotified(fresh.mapTo(mutableSetOf()) { it.key })
     }
 
     internal fun showResult(result: PendingResult) {
+        if (result.targetKind == ResultTargetKind.TUTORIAL) {
+            val tutorials = project.getService(com.lessplain.tutorial.TutorialService::class.java)
+            tutorials.attempt { tutorials.navigation.openResult(result) }
+            return
+        }
         val previous = previousLocation
             ?: PanelLocation(
                 if (panelDisplay.split) panelDisplay.graphPage else panelPage,
@@ -247,7 +248,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
             )
         panelDisplay.focus(tutorial = false)
         val request = ++navigationGeneration
-        readBackground({ loadResultLocation(repository, result)?.also { storage.remember(it.record) } }) { loaded ->
+        readBackground({ loadResultLocation(repository, result, openAnswer = true)?.also { storage.remember(it.record) } }) { loaded ->
             if (request != navigationGeneration) return@readBackground
             loaded.onFailure { storageFailed(it); contentActions.notifyQuestionCopy("结果无法打开：${it.message}", true) }.onSuccess { destination ->
                 if (destination == null || storage.record(destination.record.id) == null) { contentActions.notifyQuestionCopy("该结果已失效，无法定位", true); return@onSuccess }
@@ -255,15 +256,18 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 panelLayers = destination.layers
                 panelRootRecordId = destination.rootRecordId
                 panelFocusQuestionId = destination.questionId
+                panelAnswer = destination.answer
                 panelDisplay.navigate(PanelPage.CANVAS, activate = !panelDisplay.split)
                 panelSession.remember(PanelCanvasRoute(destination.rootRecordId ?: destination.record.id, destination.layers))
-                select(destination.record, navigateSource = false)
+                select(destination.record, destination.nodeId, navigateSource = false)
                 previousLocation = previous
                 resultInbox.markViewed(result.key)
                 notifyChanged()
             }
         }
     }
+
+    internal fun refreshSourceMarkers() = selection.refreshSourceMarkers()
 
     val activeRecordId: String? get() = selection.activeRecordId
     val activeNodeId: String? get() = selection.activeNodeId
@@ -274,10 +278,10 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         private set
 
     /** 单页切换时取消图导航，分屏里的教程操作不取消上方的图加载。 */
-    internal fun showTutorialPage(id: String? = null) {
+    internal fun showTutorialPage(id: String? = null, activate: Boolean = true) {
         if (!panelDisplay.split) navigationGeneration++
         panelTutorialId = id
-        panelPage = if (id == null) PanelPage.TUTORIALS else PanelPage.TUTORIAL
+        panelDisplay.navigate(if (id == null) PanelPage.TUTORIALS else PanelPage.TUTORIAL, activate)
         notifyChanged()
     }
 

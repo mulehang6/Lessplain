@@ -37,8 +37,6 @@ internal class TutorialAnnotationPanel(
     private var pageIndex = 0
     private var updating = false
     private var closed = false
-    private var materialGeneration = 0L
-    private var materialRead: AutoCloseable? = null
     private val graph = service.project.getService(com.lessplain.ide.UnderstandingService::class.java)
     private val referenceRead = com.lessplain.core.LatestBackgroundRead<Pair<String, Result<Boolean>>>(graph::readBackground) { result ->
         if (!closed) result.onSuccess { (id, availability) ->
@@ -61,7 +59,7 @@ internal class TutorialAnnotationPanel(
     private val quote = JTextArea().apply { isEditable = false; lineWrap = true; wrapStyleWord = true; rows = 2 }
     val counter = JLabel()
     val composition = EditorComposition()
-    val submit = popupIconButton(IconLoader.getIcon("/icons/send.svg", TutorialAnnotationPanel::class.java), "提交并复制问题") { requestSubmit() }
+    val submit = popupIconButton(IconLoader.getIcon("/icons/send.svg", TutorialAnnotationPanel::class.java), "提交并复制问题") { requestSubmit(true) }
     private val inputScroll = JBScrollPane(input)
     private val answerScroll = JBScrollPane(answer)
     private val quoteScroll = JBScrollPane(quote)
@@ -83,7 +81,8 @@ internal class TutorialAnnotationPanel(
             add(button)
         }
     }
-    private val footer = JPanel(BorderLayout()).apply { add(submit, BorderLayout.EAST) }
+    private val queue = ActionLink("加入待发清单") { requestSubmit(false) }
+    private val footer = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.RIGHT)).apply { add(queue); add(submit) }
     private val answerSelection = TutorialAnswerSelection(answer) { selected -> service.attempt { followUp(selected) } }
     private val fonts = com.lessplain.ui.CanvasUiFonts(listOf(input, answer, quote, counter, submit, materialLink)) { colors() }
 
@@ -163,33 +162,21 @@ internal class TutorialAnnotationPanel(
             parentId = item.id, orphaned = item.orphaned, stepId = item.stepId, stepSourceId = item.stepSourceId))
     }
 
-    private fun requestSubmit() {
+    private fun requestSubmit(copy: Boolean) {
         val requested = currentId
         input.inputContext?.endComposition()
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
             if (!closed && currentId == requested && !composition.active && input.text.isNotBlank()) service.attempt {
-                service.submitQuestion(currentId)
+                service.submitQuestion(currentId, copyToClipboard = copy)
                 refresh(false)
             }
         }
     }
 
     private fun openMaterial() {
-        val questionId = currentId
-        val material = service.store.annotation(questionId).answerMaterialId ?: return
-        val request = ++materialGeneration
-        materialRead?.close()
+        val material = service.store.annotation(currentId).answerMaterialId ?: return
         if (material.startsWith("tut_")) service.attempt { service.open(material) }
-        else {
-            val graph = service.project.getService(com.lessplain.ide.UnderstandingService::class.java)
-            materialRead = graph.readBackground({ graph.storage.loadRecord(material) }) { result ->
-                if (!closed && request == materialGeneration && currentId == questionId && snapshot.answerMaterialId == material) {
-                    result.onSuccess { record -> service.attempt { com.lessplain.ide.uiRead {
-                        com.intellij.openapi.fileEditor.FileEditorManager.getInstance(service.project).openFile(graph.editorFile(record), true)
-                    } } }.onFailure { failure -> service.attempt { throw failure } }
-                }
-            }
-        }
+        else graph.openGraphReference(com.lessplain.storage.GraphReferenceTarget(material))
     }
 
     /** 关联材料变化时只刷新引用入口，不替换正在输入的问题或回答区。 */
@@ -234,6 +221,8 @@ internal class TutorialAnnotationPanel(
             updateMaterialLink()
             footer.isVisible = item.kind == "question" && item.status == "draft"
             submit.isEnabled = !service.store.readOnly && input.text.isNotBlank() && item.status == "draft"
+            queue.isVisible = item.status == "draft" && !service.store.readOnly
+            queue.isEnabled = submit.isEnabled
             pageIndex = pages.indexOfFirst { it.id == currentId }
             counter.text = "${pageIndex + 1}/${pages.size} · ${when (item.status) { "pending" -> "待答"; "answered" -> "已答"; else -> if (item.isEmptyDraft) "新建" else "自动保存" }}"
         } finally { updating = false }
@@ -249,5 +238,5 @@ internal class TutorialAnnotationPanel(
         quote.background = UIUtil.getPanelBackground(); quote.foreground = UIUtil.getLabelForeground()
         listOf(inputScroll, answerScroll, quoteScroll).forEach { it.border = JBUI.Borders.empty(); it.viewport.background = background }
     }
-    override fun close() { if (!closed) { closed = true; materialGeneration++; materialRead?.close(); referenceRead.close(); graphChanges.close(); answerSelection.close(); fonts.close() } }
+    override fun close() { if (!closed) { closed = true; referenceRead.close(); graphChanges.close(); answerSelection.close(); fonts.close() } }
 }

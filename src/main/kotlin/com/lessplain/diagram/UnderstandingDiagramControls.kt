@@ -51,6 +51,16 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
     val routeButton = button(GraphControlIcon(GraphControlIconKind.COMPLETE_ROUTE), "补全来路") { routeAction?.invoke() }.apply {
         isVisible = false
     }
+    private var repairAction: (() -> Unit)? = null
+    val sourceRepair = button(GraphControlIcon(GraphControlIconKind.COPY), "复制更新上下文") { repairAction?.invoke() }.apply { isVisible = false }
+
+    fun showSourceRepair(action: (() -> Unit)?) {
+        repairAction = action
+        sourceRepair.isVisible = action != null
+        arrangeSteps(diagram.width, diagram.height)
+        diagram.repaint()
+    }
+
     private val buttons: List<AbstractButton> = listOf(zoomIn, zoomOut, fit, arrangeNodes)
 
     init {
@@ -138,6 +148,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
                 val lastVisible = indexOfLast { it.isVisible }
                 if (lastVisible < 0) clear()
                 add(lastVisible + 1, status)
+                if (sourceRepair.isVisible) add(lastVisible + 2, sourceRepair)
             }
         }
         val columns = ((availableWidth - INSET * 2 + GAP) / (BUTTON_SIZE + GAP)).coerceIn(1, steps.size)
