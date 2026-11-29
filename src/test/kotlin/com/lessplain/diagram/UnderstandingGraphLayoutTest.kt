@@ -260,7 +260,7 @@ class UnderstandingGraphLayoutTest {
     }
 
     @Test
-    fun `request example shows its full cluster beside a property panel`() {
+    fun `question group draws all nodes without a legacy example panel`() {
         SwingUtilities.invokeAndWait {
             val graph = UnderstandingGraph(
                 listOf(GraphNode("request", "示例请求\nusername=alice"), GraphNode("read", "读取 username"),
@@ -272,11 +272,7 @@ class UnderstandingGraphLayoutTest {
             )
             val record = UnderstandingRecord("example-cluster", 1, null, null, "追问", "", null, graph, 0)
             val cluster = DiagramCluster("q", "getParameter(\"username\") 是什么意思？", graph.nodes.mapTo(mutableSetOf()) { it.id })
-            val panel = DiagramExamplePanel("q", "username", "alice", setOf("missing"), mapOf(
-                "request" to "parameter", "read" to "parameter", "value" to "result",
-                "missing" to "result", "assign" to "variable",
-            ))
-            val diagram = createUnderstandingDiagram(record, clusters = listOf(cluster), examplePanels = listOf(panel))
+            val diagram = createUnderstandingDiagram(record, clusters = listOf(cluster))
             val previewMode = System.getenv("UNDERSTANDING_RENDER_PREVIEW")
             val previousBright = JBColor.isBright()
             try {
@@ -285,11 +281,9 @@ class UnderstandingGraphLayoutTest {
                 diagram.dispatchEvent(ComponentEvent(diagram, ComponentEvent.COMPONENT_RESIZED))
                 awaitLayout(diagram)
                 diagram.doLayout()
-                val layout = layoutUnderstandingClusters(graph, listOf(cluster), listOf(panel))
+                val layout = layoutUnderstandingClusters(graph, listOf(cluster))
                 val node = layout.nodes.getValue("request").bounds
-                val panelBounds = layout.clusters.single().exampleBounds!!
-                assertTrue(layout.clusters.single().bounds.contains(panelBounds))
-                assertTrue(layout.nodes.values.none { it.bounds.intersects(panelBounds) })
+                assertTrue(layout.nodes.values.all { layout.clusters.single().bounds.contains(it.bounds) })
                 val hoverX = (diagram.width / 2 + (node.centerX - diagram.center.x) * diagram.zoom).toInt()
                 val hoverY = (diagram.height / 2 + (node.centerY - diagram.center.y) * diagram.zoom).toInt()
                 diagram.dispatchEvent(MouseEvent(diagram, MouseEvent.MOUSE_MOVED, 0, 0, hoverX, hoverY, 0, false))
@@ -313,56 +307,6 @@ class UnderstandingGraphLayoutTest {
         }
     }
 
-    @Test
-    fun `example property panel can be dragged independently and restored inside its cluster`() {
-        SwingUtilities.invokeAndWait {
-            val graph = UnderstandingGraph(
-                listOf(GraphNode("request", "请求"), GraphNode("read", "读取参数")),
-                listOf(GraphEdge("flow", "request", "read", "data_flow")),
-            )
-            val record = UnderstandingRecord("panel-drag", 1, null, null, "追问", "", null, graph, 0)
-            val cluster = DiagramCluster("question", "读取 username", setOf("request", "read"))
-            val panel = DiagramExamplePanel("question", "username", "alice", emptySet())
-            val base = layoutUnderstandingClusters(graph, listOf(cluster), listOf(panel))
-            val diagram = createUnderstandingDiagram(record, clusters = listOf(cluster), examplePanels = listOf(panel))
-            try {
-                diagram.setSize(1000, 850)
-                diagram.dispatchEvent(ComponentEvent(diagram, ComponentEvent.COMPONENT_RESIZED))
-                awaitLayout(diagram)
-                diagram.doLayout()
-                diagram.zoom = 0.8
-                val updates = mutableListOf<Map<String, com.lessplain.ide.GraphNodePosition>>()
-                diagram.onNodePositionsChanged(updates::add)
-                val initialPanel = base.clusters.single().exampleBounds!!
-                val pressX = (diagram.width / 2 + (initialPanel.centerX - diagram.center.x) * diagram.zoom).toInt()
-                val pressY = (diagram.height / 2 + (initialPanel.centerY - diagram.center.y) * diagram.zoom).toInt()
-                diagram.dispatchEvent(MouseEvent(diagram, MouseEvent.MOUSE_PRESSED, 0, 0,
-                    pressX, pressY, 1, false, MouseEvent.BUTTON1))
-                diagram.dispatchEvent(MouseEvent(diagram, MouseEvent.MOUSE_DRAGGED, 0,
-                    MouseEvent.BUTTON1_DOWN_MASK, pressX + 180, pressY, 0, false, MouseEvent.BUTTON1))
-                diagram.dispatchEvent(MouseEvent(diagram, MouseEvent.MOUSE_RELEASED, 0, 0,
-                    pressX + 180, pressY, 1, false, MouseEvent.BUTTON1))
-                val saved = updates.single()
-                assertEquals(setOf(examplePositionKey("question")), saved.keys)
-                val moved = diagram.clusters.single()
-                assertEquals(initialPanel.x + 180 / diagram.zoom, moved.exampleBounds!!.x, 1.0)
-                assertTrue(moved.bounds.maxX > base.clusters.single().bounds.maxX)
-                assertTrue(moved.bounds.contains(moved.exampleBounds))
-                assertEquals(base.nodes.getValue("request").bounds, positionUnderstandingNodes(graph, base,
-                    saved.mapValues { (_, p) -> Point2D.Double(p.x, p.y) }).nodes.getValue("request").bounds)
-
-                val restored = createUnderstandingDiagram(record, clusters = listOf(cluster), examplePanels = listOf(panel))
-                try {
-                    restored.setSize(850, 900)
-                    awaitLayout(restored)
-                    restored.setNodePositions(saved)
-                    assertEquals(moved.exampleBounds, restored.clusters.single().exampleBounds)
-                    restored.arrangeNodes()
-                    assertEquals(initialPanel, restored.clusters.single().exampleBounds)
-                } finally { restored.dispose() }
-            } finally { diagram.dispose() }
-        }
-    }
 
     @Test
     fun `login flow layout remains layered with call edges and two failure branches`() {

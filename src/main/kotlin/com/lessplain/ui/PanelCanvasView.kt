@@ -36,7 +36,7 @@ internal class PanelCanvasView(
     private val saved = if (canvas == null) service.graphStates.get(graphKey).browse ?: initialBrowse
         else graphBrowseState(service, graphKey)
     internal val diagram = (canvas?.let {
-        createUnderstandingDiagram(it.record, saved, clusters = it.clusters, examplePanels = it.examplePanels)
+        createUnderstandingDiagram(it.record, saved, clusters = it.clusters)
     } ?: createUnderstandingDiagram(record, saved)).apply {
         bindGraphState(service.graphStates, graphKey)
     }

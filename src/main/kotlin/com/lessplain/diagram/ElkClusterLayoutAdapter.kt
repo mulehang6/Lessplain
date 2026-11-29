@@ -11,15 +11,15 @@ import org.eclipse.elk.graph.util.ElkGraphUtil
 /** 先布局各组内容，再按实际关系排列尺寸固定的分组。 */
 internal object ElkClusterLayoutAdapter {
     fun layout(graph: UnderstandingGraph, clusters: List<DiagramCluster>,
-        examplePanels: List<DiagramExamplePanel>, direction: LayoutDirection,
+        direction: LayoutDirection,
         routingVersion: ClusterRoutingVersion = ClusterRoutingVersion.SEPARATE_LANES): UnderstandingGraphLayout {
         if (routingVersion == ClusterRoutingVersion.SEPARATE_LANES) {
-            return ReadingClusterLayout.layout(graph, clusters, examplePanels, direction)
+            return ReadingClusterLayout.layout(graph, clusters, direction)
         }
         var best: UnderstandingGraphLayout? = null
         var bestDefects = Int.MAX_VALUE
         for (attempt in 0..3) {
-            val result = layoutOnce(graph, clusters, examplePanels, direction, routingVersion, 88.0 + attempt * 96)
+            val result = layoutOnce(graph, clusters, direction, routingVersion, 88.0 + attempt * 96)
             if (routingVersion == ClusterRoutingVersion.LEGACY) return result
             val defects = clusterRouteDefects(result)
             if (defects < bestDefects) { best = result; bestDefects = defects }
@@ -29,15 +29,16 @@ internal object ElkClusterLayoutAdapter {
     }
 
     private fun layoutOnce(graph: UnderstandingGraph, clusters: List<DiagramCluster>,
-        examplePanels: List<DiagramExamplePanel>, direction: LayoutDirection,
+        direction: LayoutDirection,
         routingVersion: ClusterRoutingVersion, spacing: Double): UnderstandingGraphLayout {
         val separateLanes = routingVersion == ClusterRoutingVersion.SEPARATE_LANES
         val covered = clusters.flatMapTo(hashSetOf()) { it.nodeIds }
         val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
         val groups = if (ungrouped.isEmpty()) clusters else clusters +
             DiagramCluster("@ungrouped", "其他步骤", ungrouped)
+        val labels = structuralEdgeLabels(graph)
         val contents = groups.associate { group ->
-            group.id to layoutClusterContent(graph, group, examplePanels.firstOrNull { it.clusterId == group.id }, direction, separateLanes)
+            group.id to layoutClusterContent(graph, group, direction, labels, separateLanes)
         }
         val owner = groups.flatMap { group -> group.nodeIds.map { it to group.id } }.toMap()
         val mainline = mainlineEdgeIds(graph)
@@ -55,7 +56,6 @@ internal object ElkClusterLayoutAdapter {
                 setProperty(CoreOptions.PORT_CONSTRAINTS, if (separateLanes) PortConstraints.FIXED_ORDER else PortConstraints.FIXED_SIDE)
             }
         }
-        val input = DiagramLayoutInput.prepare(graph, direction)
         val external = graph.edges.filter { owner[it.from] != owner[it.to] }
         fun portOrders(source: Boolean): Map<String, Int> = external.groupBy { owner.getValue(if (source) it.from else it.to) }
             .values.flatMap { edges ->
@@ -71,7 +71,7 @@ internal object ElkClusterLayoutAdapter {
         val targetOrders = if (separateLanes) portOrders(false) else emptyMap()
         val crossEdges = external.map { edge ->
             edge to ElkGraphLayoutAdapter.connect(edge, elkGroups.getValue(owner.getValue(edge.from)),
-                elkGroups.getValue(owner.getValue(edge.to)), direction, input.edgeLabelSizes[edge.id], edge.id in mainline,
+                elkGroups.getValue(owner.getValue(edge.to)), direction, labels[edge.id], edge.id in mainline,
                 sourceOrders[edge.id], targetOrders[edge.id])
         }
         // 共享追问画布包含独立记录，必须保留各记录的阅读顺序。

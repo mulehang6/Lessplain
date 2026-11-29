@@ -18,8 +18,8 @@ internal fun edgeArrowPath(edge: PlacedEdge): Path2D.Double {
 }
 
 /** 没有 ELK 标签边界的旧路径使用与绘制器相同的字体测量。 */
-internal fun edgeLabelBounds(edge: PlacedEdge): Rectangle2D.Double? {
-    val label = edge.edge.condition?.takeIf(String::isNotBlank) ?: return null
+internal fun edgeLabelBounds(edge: PlacedEdge, label: String? = edge.layoutLabel): Rectangle2D.Double? {
+    if (label == null) return null
     edge.labelBounds?.let { return it }
     val (width, height) = DiagramTextMetrics.edgeLabelSize(label)
     return Rectangle2D.Double(edge.labelX - width / 2, edge.labelY - height / 2, width, height)

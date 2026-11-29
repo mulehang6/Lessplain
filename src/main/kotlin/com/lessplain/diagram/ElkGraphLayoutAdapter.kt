@@ -48,7 +48,7 @@ internal object ElkGraphLayoutAdapter {
         val elkEdges = graph.edges.mapNotNull { edge ->
             val source = elkNodes[edge.from] ?: return@mapNotNull null
             val target = elkNodes[edge.to] ?: return@mapNotNull null
-            edge to connect(edge, source, target, direction, input.edgeLabelSizes[edge.id],
+            edge to connect(edge, source, target, direction, input.edgeLabels[edge.id],
                 edge.id in mainline)
         }
         RecursiveGraphLayoutEngine().layout(root, BasicProgressMonitor())
@@ -62,7 +62,7 @@ internal object ElkGraphLayoutAdapter {
     }
 
     internal fun connect(edge: GraphEdge, source: ElkNode, target: ElkNode,
-        direction: LayoutDirection, labelSize: Pair<Double, Double>?,
+        direction: LayoutDirection, labelText: String?,
         preferStraight: Boolean = false, sourceOrder: Int? = null, targetOrder: Int? = null): ElkEdge {
         val sourcePort = ElkGraphUtil.createPort(source).apply {
             identifier = "${edge.id}:out"
@@ -81,9 +81,9 @@ internal object ElkGraphLayoutAdapter {
         return ElkGraphUtil.createSimpleEdge(sourcePort, targetPort).apply {
             identifier = edge.id
             if (preferStraight) setProperty(LayeredOptions.PRIORITY_STRAIGHTNESS, 10)
-            edge.condition?.takeIf(String::isNotBlank)?.let { condition ->
-                ElkGraphUtil.createLabel(condition.take(32), this).apply {
-                    val (width, height) = requireNotNull(labelSize)
+            labelText?.let { text ->
+                ElkGraphUtil.createLabel(text, this).apply {
+                    val (width, height) = DiagramTextMetrics.edgeLabelSize(text)
                     setDimensions(width, height)
                 }
             }
@@ -112,7 +112,8 @@ internal object ElkGraphLayoutAdapter {
             .createTransformedShape(path))
         return PlacedEdge(edge, transformed, last.endX + offsetX, last.endY + offsetY,
             last.endX - previous.x, last.endY - previous.y, labelX + offsetX, labelY + offsetY,
-            label?.let { Rectangle2D.Double(it.x + offsetX, it.y + offsetY, it.width, it.height) })
+            label?.let { Rectangle2D.Double(it.x + offsetX, it.y + offsetY, it.width, it.height) },
+            reserveSummary = label != null && edge.condition.isNullOrBlank())
     }
 
     private fun questionGrid(input: DiagramLayoutInput): UnderstandingGraphLayout {

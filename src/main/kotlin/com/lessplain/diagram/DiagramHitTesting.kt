@@ -19,11 +19,6 @@ internal fun UnderstandingDiagram.nodeAt(point: Point): String? {
     return layout.nodes.values.firstOrNull { it.bounds.contains(world) }?.node?.id
 }
 
-internal fun UnderstandingDiagram.examplePanelAt(point: Point): String? {
-    val world = screenToWorld(point)
-    return layout.clusters.firstOrNull { it.exampleBounds?.contains(world) == true }?.id
-}
-
 internal fun UnderstandingDiagram.draggableNodeAt(point: Point): String? {
     nodeAt(point)?.let { return it }
     val world = screenToWorld(point)

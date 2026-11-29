@@ -171,7 +171,7 @@ private class UnderstandingFileEditor(
     private val builder = (questionCanvas?.let { canvas ->
         createUnderstandingDiagram(
             canvas.record, graphBrowseState(service, graphKey),
-            clusters = canvas.clusters, examplePanels = canvas.examplePanels
+            clusters = canvas.clusters
         )
     } ?: createUnderstandingDiagram(record, graphBrowseState(service, graphKey))).apply {
         bindGraphState(service.graphStates, graphKey, NavigationStateScope.EDITOR_LOCAL)

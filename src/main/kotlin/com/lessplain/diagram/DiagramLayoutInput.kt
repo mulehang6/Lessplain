@@ -9,25 +9,20 @@ internal data class DiagramLayoutInput(
     val graph: UnderstandingGraph,
     val direction: LayoutDirection,
     val clusters: List<DiagramCluster>,
-    val examplePanels: List<DiagramExamplePanel>,
     val nodeSizes: Map<String, Pair<Double, Double>>,
-    val edgeLabelSizes: Map<String, Pair<Double, Double>>,
+    val edgeLabels: Map<String, String>,
     val nodeFont: Font = DiagramTextMetrics.font(),
 ) {
     companion object {
         fun prepare(graph: UnderstandingGraph, direction: LayoutDirection,
             clusters: List<DiagramCluster> = emptyList(),
-            examplePanels: List<DiagramExamplePanel> = emptyList()): DiagramLayoutInput {
+            labels: Map<String, String> = structuralEdgeLabels(graph)): DiagramLayoutInput {
             val questionIndex = graph.edges.isEmpty() && graph.nodes.all { it.kind == "question" }
             val branches = graph.branchNodeIds()
             val font = DiagramTextMetrics.font()
-            return DiagramLayoutInput(graph, direction, clusters, examplePanels,
+            return DiagramLayoutInput(graph, direction, clusters,
                 graph.nodes.associate { it.id to DiagramTextMetrics.nodeSize(it.label, questionIndex, it.id in branches, font) },
-                graph.edges.mapNotNull { edge ->
-                    edge.condition?.takeIf(String::isNotBlank)?.let { condition ->
-                        edge.id to DiagramTextMetrics.edgeLabelSize(condition)
-                    }
-                }.toMap(),
+                labels,
                 nodeFont = font,
             )
         }

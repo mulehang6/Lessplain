@@ -46,12 +46,12 @@ internal object DiagramEdgePainter {
         }
         paintBridges(g, edges, crossings, routeIds, clusters, clipping, choiceIds, focusedChoice)
         edges.forEach { placed ->
-            if (clipping == null || clipping.intersects(placed.paintBounds)) {
-                placed.edge.condition?.takeIf(String::isNotBlank)?.let {
-                    paintEdgeLabel(g, it, placed, placed.edge.id in routeIds,
-                        placed.edge.id in choiceIds, placed.edge.id == focusedChoice)
-                }
-            }
+            val active = placed.edge.id in routeIds
+            val candidate = placed.edge.id in choiceIds
+            val focused = placed.edge.id == focusedChoice
+            val label = placed.layoutLabel ?: visibleEdgeLabel(placed.edge, active || candidate || focused) ?: return@forEach
+            val bounds = edgeLabelBounds(placed, label) ?: return@forEach
+            if (clipping == null || clipping.intersects(bounds)) paintEdgeLabel(g, label, bounds, active, candidate, focused)
         }
     }
 
@@ -96,11 +96,9 @@ internal object DiagramEdgePainter {
             10f, floatArrayOf(5f, 4f), 0f)
         else BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
 
-    private fun paintEdgeLabel(g: Graphics2D, label: String, placed: PlacedEdge, active: Boolean,
+    private fun paintEdgeLabel(g: Graphics2D, label: String, bounds: Rectangle2D.Double, active: Boolean,
         candidate: Boolean, focused: Boolean) {
-        val text = label.take(32)
         val metrics = g.fontMetrics
-        val bounds = requireNotNull(placed.resolvedLabelBounds)
         val w = bounds.width.toInt()
         val h = bounds.height.toInt()
         val x = bounds.x
@@ -112,6 +110,6 @@ internal object DiagramEdgePainter {
             g.stroke = BasicStroke(if (focused) 2f else 1f)
             g.drawRoundRect(x.toInt(), y.toInt(), w, h, 8, 8)
         }
-        g.drawString(text, x.toFloat() + 6, y.toFloat() + metrics.ascent + 2)
+        g.drawString(label, x.toFloat() + 6, y.toFloat() + metrics.ascent + 2)
     }
 }

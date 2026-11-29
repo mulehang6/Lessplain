@@ -18,7 +18,6 @@ internal class DiagramMouseInteraction(
     private var pressPoint: Point? = null
     private var previousDragPoint: Point? = null
     private var draggedNodeId: String? = null
-    private var draggedExampleClusterId: String? = null
     private var dragged = false
     private var panning = false
 
@@ -29,7 +28,6 @@ internal class DiagramMouseInteraction(
         pressPoint = event.point
         previousDragPoint = event.point
         draggedNodeId = null
-        draggedExampleClusterId = null
         if (panning) {
             diagram.requestFocusInWindow()
             return
@@ -38,9 +36,7 @@ internal class DiagramMouseInteraction(
         diagram.overlays.pressed(event.point)
         if (diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
             diagram.noteActionAt(event.point) == null && diagram.referenceActionAt(event.point) == null) {
-            draggedNodeId = diagram.nodeAt(event.point)
-            if (draggedNodeId == null) draggedExampleClusterId = diagram.examplePanelAt(event.point)
-            if (draggedExampleClusterId == null) draggedNodeId = diagram.draggableNodeAt(event.point)
+            draggedNodeId = diagram.draggableNodeAt(event.point)
         }
         dragged = false
     }
@@ -48,7 +44,7 @@ internal class DiagramMouseInteraction(
     override fun mouseDragged(event: MouseEvent) {
         val previous = previousDragPoint ?: return
         if ((pressPoint?.distance(event.point) ?: 0.0) > 3.0) dragged = true
-        if (!panning && draggedNodeId == null && draggedExampleClusterId == null) return
+        if (!panning && draggedNodeId == null) return
         if (!dragged) return
         diagram.cameraTimer.stop()
         if (panning) diagram.cursor = Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR)
@@ -58,12 +54,6 @@ internal class DiagramMouseInteraction(
             val position = GraphNodePosition(b.x + (event.x - previous.x) / diagram.zoom,
                 b.y + (event.y - previous.y) / diagram.zoom)
             diagram.setNodePositions(diagram.nodePositions + (nodeId to position))
-        } else if (draggedExampleClusterId != null) {
-            val clusterId = draggedExampleClusterId ?: return
-            val b = diagram.layout.clusters.firstOrNull { it.id == clusterId }?.exampleBounds ?: return
-            val position = GraphNodePosition(b.x + (event.x - previous.x) / diagram.zoom,
-                b.y + (event.y - previous.y) / diagram.zoom)
-            diagram.setNodePositions(diagram.nodePositions + (examplePositionKey(clusterId) to position))
         } else {
             diagram.centerX -= (event.x - previous.x) / diagram.zoom
             diagram.centerY -= (event.y - previous.y) / diagram.zoom
@@ -107,11 +97,10 @@ internal class DiagramMouseInteraction(
         if (!panning) diagram.overlays.released(event.point, dragged)
         pressPoint = null
         if (dragged) {
-            if (draggedNodeId != null || draggedExampleClusterId != null) diagram.commitNodePositions()
+            if (draggedNodeId != null) diagram.commitNodePositions()
             else if (panning) diagram.queueViewportSave()
         }
         draggedNodeId = null
-        draggedExampleClusterId = null
         panning = false
         diagram.cursor = Cursor.getDefaultCursor()
     }
@@ -147,7 +136,7 @@ internal class DiagramMouseInteraction(
         }
         diagram.overlays.moved(event.point)
         if (oldHover != hover || oldAction != diagram.hoveredAction) diagram.repaint()
-        diagram.cursor = if (edge != null || hover != null || diagram.hoveredAction != null || diagram.examplePanelAt(event.point) != null ||
+        diagram.cursor = if (edge != null || hover != null || diagram.hoveredAction != null ||
             diagram.clusterTitleAt(event.point) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         else Cursor.getDefaultCursor()
     }

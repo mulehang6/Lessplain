@@ -65,7 +65,7 @@ class PanelCanvasViewTest {
                 graph = UnderstandingGraph(listOf(GraphNode("answer", "回答")), emptyList()),
             )
             val groups = listOf(DiagramCluster("question", "独立追问", setOf("answer")))
-            val canvas = QuestionCanvas(answer, groups, emptyMap(), emptyMap(), emptyList())
+            val canvas = QuestionCanvas(answer, groups, emptyMap(), emptyMap())
             fixture.onEdt { uiRead {
                 val panel = PanelCanvasView(fixture.graphs, owner, "a", null, canvas, { _, _ -> })
                 try {

@@ -108,20 +108,6 @@ class ElkGraphQualityTest {
         }
     }
 
-    @Test
-    fun `example panel stays clear of graph nodes with a cross cluster relation`() {
-        val groups = listOf(
-            DiagramCluster("a", "请求来源", (0..7).mapTo(hashSetOf()) { "step-$it" }),
-            DiagramCluster("b", "后续处理", (8..15).mapTo(hashSetOf()) { "step-$it" }),
-        )
-        val panel = DiagramExamplePanel("a", "username", "alice", emptySet(), emptyMap())
-        val layout = layoutUnderstandingClusters(flow, groups, listOf(panel))
-        val example = layout.clusters.first().exampleBounds ?: error("缺少示例面板")
-        assertEquals(flow.edges.size, layout.edges.size)
-        assertTrue(layout.clusters.first().bounds.contains(example))
-        assertTrue(layout.nodes.values.none { it.bounds.intersects(example) })
-        assertTrue(layout.clusters.drop(1).none { it.bounds.intersects(example) })
-    }
 
     private fun firstPoint(edge: PlacedEdge): Pair<Double, Double> {
         val coordinates = DoubleArray(6)

@@ -26,10 +26,9 @@ internal class UnderstandingDiagram(
     internal val record: UnderstandingRecord,
     internal val initialState: BrowseState?,
     internal val clusterSpecs: List<DiagramCluster> = emptyList(),
-    private val examplePanels: List<DiagramExamplePanel> = emptyList(),
     layoutComputer: (LayoutDirection) -> UnderstandingGraphLayout = { direction ->
         if (clusterSpecs.isEmpty()) layoutUnderstandingGraph(record.graph, direction)
-        else layoutUnderstandingClusters(record.graph, clusterSpecs, examplePanels, direction)
+        else layoutUnderstandingClusters(record.graph, clusterSpecs, direction)
     },
 ) : JPanel(), Disposable {
     private var automaticLayout = UnderstandingGraphLayout(emptyMap(), emptyList(),
@@ -183,10 +182,8 @@ internal class UnderstandingDiagram(
             nodePositions = positions
             return
         }
-        val exampleIds = automaticLayout.clusters.filter { it.exampleBounds != null }
-            .mapTo(mutableSetOf()) { examplePositionKey(it.id) }
         val valid = positions.filter { (id, point) ->
-            (id in automaticLayout.nodes || id in exampleIds) && point.x.isFinite() && point.y.isFinite()
+            id in automaticLayout.nodes && point.x.isFinite() && point.y.isFinite()
         }
         if (nodePositions == valid) return
         nodePositions = valid
@@ -439,7 +436,7 @@ internal class UnderstandingDiagram(
 
     override fun paintComponent(graphics: Graphics) {
         super.paintComponent(graphics)
-        DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, examplePanels, width, height,
+        DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, width, height,
             zoom, centerX, centerY, currentNodeId, hoveredNodeId, hoveredAction, questionCounts,
             pendingNoteCounts,
             startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,

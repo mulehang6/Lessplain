@@ -8,25 +8,24 @@ import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D
 import kotlin.math.max
 
-/** 排列分组前，组内坐标为标题、节点动作和示例预留空间。 */
+/** 排列分组前，组内坐标为标题和节点动作预留空间。 */
 internal data class DiagramClusterContent(
     val cluster: PlacedCluster,
     val nodes: Map<String, PlacedNode>,
     val edges: List<PlacedEdge>,
 ) {
     fun translated(x: Double, y: Double): DiagramClusterContent = copy(
-        cluster = cluster.copy(bounds = cluster.bounds.translated(x, y),
-            exampleBounds = cluster.exampleBounds?.translated(x, y)),
+        cluster = cluster.copy(bounds = cluster.bounds.translated(x, y)),
         nodes = nodes.mapValues { (_, node) -> node.copy(bounds = node.bounds.translated(x, y)) },
         edges = edges.map { it.translated(x, y) },
     )
 }
 
 internal fun layoutClusterContent(graph: UnderstandingGraph, group: DiagramCluster,
-    panel: DiagramExamplePanel?, direction: LayoutDirection, separateLanes: Boolean = true): DiagramClusterContent {
+    direction: LayoutDirection, labels: Map<String, String>, separateLanes: Boolean = true): DiagramClusterContent {
     val localGraph = UnderstandingGraph(graph.nodes.filter { it.id in group.nodeIds },
         graph.edges.filter { it.from in group.nodeIds && it.to in group.nodeIds })
-    val input = DiagramLayoutInput.prepare(localGraph, direction)
+    val input = DiagramLayoutInput.prepare(localGraph, direction, labels = labels)
     val layout = ElkGraphLayoutAdapter.layout(if (separateLanes) reserveDiagramPorts(input, graph) else input, separateLanes)
     val content = Rectangle2D.Double().apply {
         layout.nodes.values.firstOrNull()?.bounds?.let(::setRect)
@@ -35,11 +34,8 @@ internal fun layoutClusterContent(graph: UnderstandingGraph, group: DiagramClust
     }
     val width = max(360.0, content.width + 56.0)
     val top = max(84.0, DiagramClusterText.measure(group.title, width).height + 12.0)
-    val example = panel?.let { Rectangle2D.Double(width + 20, top,
-        DiagramExamplePainter.PANEL_WIDTH.toDouble(), DiagramExamplePainter.PANEL_HEIGHT.toDouble()) }
-    val box = Rectangle2D.Double(0.0, 0.0, example?.maxX?.plus(12) ?: width,
-        max(content.height + top + 52, example?.maxY?.plus(12) ?: 0.0))
-    val cluster = PlacedCluster(group.id, group.title, box, example, group.nodeIds,
+    val box = Rectangle2D.Double(0.0, 0.0, width, content.height + top + 52)
+    val cluster = PlacedCluster(group.id, group.title, box, group.nodeIds,
         DiagramClusterText.measure(group.title, box.width))
     val offsetX = (width - content.width) / 2 - content.x
     val offsetY = top - content.y

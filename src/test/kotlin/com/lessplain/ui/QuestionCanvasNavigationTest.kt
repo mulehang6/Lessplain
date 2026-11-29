@@ -25,7 +25,7 @@ class QuestionCanvasNavigationTest {
                 sourceRecord.graph.nodes.map { it.copy(id = prefix + it.id) },
                 sourceRecord.graph.edges.map { it.copy(id = prefix + it.id, from = prefix + it.from, to = prefix + it.to) },
             )), emptyList(), sourceRecord.graph.nodes.associate { prefix + it.id to SourceNode(sourceRecord, it.id) },
-            emptyMap(), emptyList(), edgeSources = sourceRecord.graph.edges.associate {
+            emptyMap(), edgeSources = sourceRecord.graph.edges.associate {
                 prefix + it.id to CanvasSourceEdge(sourceRecord, it.id)
             },
         )
@@ -68,7 +68,6 @@ class QuestionCanvasNavigationTest {
                 second.graph.nodes.forEach { put(secondPrefix + it.id, SourceNode(second, it.id)) }
             },
             questionCounts = emptyMap(),
-            examplePanels = emptyList(),
             edgeSources = buildMap {
                 first.graph.edges.forEach { put(firstPrefix + it.id, CanvasSourceEdge(first, it.id)) }
                 second.graph.edges.forEach { put(secondPrefix + it.id, CanvasSourceEdge(second, it.id)) }

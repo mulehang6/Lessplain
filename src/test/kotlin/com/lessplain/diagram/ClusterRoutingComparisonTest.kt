@@ -87,7 +87,7 @@ class ClusterRoutingComparisonTest {
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
         val graphics = image.createGraphics()
         try {
-            DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, emptyList(), width, height, zoom,
+            DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, width, height, zoom,
                 layout.bounds.centerX, layout.bounds.centerY, null, null, null, emptyMap(), emptyMap(),
                 layout.nodes.values.filter { "start" in it.node.flowRoles }.mapTo(mutableSetOf()) { it.node.id },
                 layout.nodes.values.filter { "end" in it.node.flowRoles }.mapTo(mutableSetOf()) { it.node.id },

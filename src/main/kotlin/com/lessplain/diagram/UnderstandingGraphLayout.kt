@@ -20,7 +20,9 @@ internal data class PlacedEdge(
     val labelX: Double,
     val labelY: Double,
     val labelBounds: Rectangle2D.Double? = null,
+    val reserveSummary: Boolean = false,
 ) {
+    val layoutLabel: String? by lazy { visibleEdgeLabel(edge, reserveSummary) }
     val arrowPath: Path2D.Double by lazy { edgeArrowPath(this) }
     val resolvedLabelBounds: Rectangle2D.Double? by lazy { edgeLabelBounds(this) }
     val paintBounds: Rectangle2D.Double by lazy { edgePaintBounds(this) }
@@ -45,21 +47,17 @@ internal data class PlacedCluster(
     val id: String,
     val title: String,
     val bounds: Rectangle2D.Double,
-    val exampleBounds: Rectangle2D.Double? = null,
     val nodeIds: Set<String> = emptySet(),
     val textLayout: ClusterTextLayout = DiagramClusterText.measure(title, bounds.width),
 )
-
-internal fun examplePositionKey(clusterId: String): String = "@example-panel:$clusterId"
 
 /** ELK 为全部关系布线时保留追问分组，包括跨组连线。 */
 internal fun layoutUnderstandingClusters(
     graph: UnderstandingGraph,
     clusters: List<DiagramCluster>,
-    examplePanels: List<DiagramExamplePanel> = emptyList(),
     direction: LayoutDirection = LayoutDirection.VERTICAL,
     routingVersion: ClusterRoutingVersion = ClusterRoutingVersion.SEPARATE_LANES,
-): UnderstandingGraphLayout = ElkClusterLayoutAdapter.layout(graph, clusters, examplePanels, direction, routingVersion)
+): UnderstandingGraphLayout = ElkClusterLayoutAdapter.layout(graph, clusters, direction, routingVersion)
 
 /** 独立图的布局入口。 */
 internal fun layoutUnderstandingGraph(graph: UnderstandingGraph): UnderstandingGraphLayout =
@@ -83,17 +81,9 @@ internal fun positionUnderstandingNodes(
     }
     val edges = routeMovedEdges(base, nodes, mainlineEdgeIds(graph))
     val clusters = base.clusters.map { cluster ->
-        if (positions.keys.none { it in cluster.nodeIds || it == examplePositionKey(cluster.id) })
+        if (positions.keys.none { it in cluster.nodeIds })
             return@map cluster
         val bounds = Rectangle2D.Double().apply { setRect(cluster.bounds) }
-        val exampleBounds = cluster.exampleBounds?.let { original ->
-            val point = positions[examplePositionKey(cluster.id)]?.takeIf { it.x.isFinite() && it.y.isFinite() }
-            if (point == null) original else Rectangle2D.Double(point.x, point.y, original.width, original.height)
-        }
-        exampleBounds?.let { panel ->
-            bounds.add(Rectangle2D.Double(panel.x - 24, panel.y - 42,
-                panel.width + 48, panel.height + 94))
-        }
         cluster.nodeIds.mapNotNull(nodes::get).forEach { placed ->
             val b = placed.bounds
             bounds.add(Rectangle2D.Double(b.x - 24, b.y - 42, b.width + 48, b.height + 94))
@@ -103,7 +93,7 @@ internal fun positionUnderstandingNodes(
                 val b = edge.path.bounds2D
                 bounds.add(Rectangle2D.Double(b.x - 16, b.y - 16, b.width + 32, b.height + 32))
             }
-        cluster.copy(bounds = bounds, exampleBounds = exampleBounds)
+        cluster.copy(bounds = bounds)
     }
     val bounds = Rectangle2D.Double().apply { setRect(base.bounds) }
     nodes.values.forEach { bounds.add(it.bounds) }

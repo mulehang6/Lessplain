@@ -141,19 +141,6 @@ class ElkClusterLayoutTest {
         }
     }
 
-    @Test
-    fun `examples reserve space before arranging adjacent groups`() {
-        val panels = groups.take(2).map { DiagramExamplePanel(it.id, "输入", "示例", emptySet(), emptyMap()) }
-        for (direction in LayoutDirection.entries) {
-            val layout = layoutUnderstandingClusters(graph, groups, panels, direction)
-            assertGeometry(layout)
-            assertContentClear(layout)
-            layout.clusters.mapNotNull { it.exampleBounds }.forEach { example ->
-                assertTrue(layout.nodes.values.none { it.bounds.intersects(example) })
-                assertTrue(layout.edges.none { edge -> edge.segments.any { it.crosses(example) } })
-            }
-        }
-    }
 
     @Test
     fun `paid article flow retains clear dual channels callbacks and state reuse cycle`() {

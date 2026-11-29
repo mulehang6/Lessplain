@@ -1,7 +1,6 @@
 package com.lessplain.ui
 
 import com.lessplain.diagram.DiagramCluster
-import com.lessplain.diagram.DiagramExamplePanel
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.GraphNode
 import com.lessplain.model.GraphEdge
@@ -20,7 +19,6 @@ internal data class QuestionCanvas(
     val clusters: List<DiagramCluster>,
     val sources: Map<String, SourceNode>,
     val questionCounts: Map<String, Int>,
-    val examplePanels: List<DiagramExamplePanel>,
     val clusterSources: Map<String, SourceCluster> = emptyMap(),
     val edgeSources: Map<String, CanvasSourceEdge> = emptyMap(),
 )
@@ -31,7 +29,6 @@ internal fun questionsForNode(
     service.repository.getContext(question.contextToken).nodeId == nodeId &&
         service.repository.recordForQuestion(question.id) != null
 }
-
 internal fun buildQuestionCanvas(
     service: UnderstandingService,
     owner: UnderstandingRecord,
@@ -45,7 +42,6 @@ internal fun buildQuestionCanvas(
     val clusters = mutableListOf<DiagramCluster>()
     val sources = linkedMapOf<String, SourceNode>()
     val counts = linkedMapOf<String, Int>()
-    val panels = mutableListOf<DiagramExamplePanel>()
     val clusterSources = linkedMapOf<String, SourceCluster>()
     val edgeSources = linkedMapOf<String, CanvasSourceEdge>()
     questions.forEach { question ->
@@ -69,10 +65,9 @@ internal fun buildQuestionCanvas(
                 val target = service.repository.getContext(nested.contextToken).nodeId
                 if (target != null) counts[prefix + target] = (counts[prefix + target] ?: 0) + 1
             }
-            questionClusterMapping(question, child, prefix).forEachIndexed { index, (cluster, source) ->
+            questionClusterMapping(question, child, prefix).forEach { (cluster, source) ->
                 clusters += cluster
                 clusterSources[cluster.id] = source
-                if (index == 0) examplePanel(question, child, prefix)?.copy(clusterId = cluster.id)?.let(panels::add)
             }
         }
     }
@@ -80,27 +75,6 @@ internal fun buildQuestionCanvas(
         UnderstandingRecord("questions:${owner.id}:$ownerNodeId", revision, owner.id, null,
             owner.graph.nodes.firstOrNull { it.id == ownerNodeId }?.label ?: "追问", "", null,
             UnderstandingGraph(nodes, edges, evidence), owner.createdAt),
-        clusters, sources, counts, panels, clusterSources, edgeSources,
+        clusters, sources, counts, clusterSources, edgeSources,
     )
-}
-
-/** 可复用的请求参数示例，明确将值标为假设。 */
-private fun examplePanel(question: UnderstandingQuestion, child: UnderstandingRecord, prefix: String): DiagramExamplePanel? {
-    val description = question.text + " " + child.graph.nodes.joinToString(" ") { it.label }
-    val parameter = Regex("getParameter\\s*[（(]\\s*[\"']([^\"']+)[\"']\\s*[）)]").find(description)?.groupValues?.get(1)
-        ?: return null
-    val sample = child.graph.nodes.asSequence().mapNotNull { node ->
-        Regex("${Regex.escape(parameter)}=([^\\s]+)").find(node.label)?.groupValues?.get(1)
-    }.firstOrNull() ?: "alice"
-    val missing = child.graph.nodes.filter { "null" in it.label || "缺失" in it.label || "没有" in it.label }
-        .mapTo(mutableSetOf()) { prefix + it.id }
-    val focus = child.graph.nodes.associate { node ->
-        val field = when {
-            "赋" in node.label || "局部变量" in node.label -> "variable"
-            "得到" in node.label || "结果" in node.label -> "result"
-            else -> "parameter"
-        }
-        prefix + node.id to field
-    }
-    return DiagramExamplePanel(question.id, parameter, sample, missing, focus)
 }

@@ -37,7 +37,7 @@ class GraphPerformanceBenchmarkTest {
                 val result = requireNotNull(layout)
                 val image = BufferedImage(1000, 700, BufferedImage.TYPE_INT_ARGB)
                 val middle = result.nodes.getValue("n${size / 2}").bounds
-                val state = DiagramPaintState(result, emptyList(), 1000, 700, 1.0,
+                val state = DiagramPaintState(result, 1000, 700, 1.0,
                     middle.centerX, middle.centerY, "n${size / 2}", null, null,
                     emptyMap(), emptyMap(), emptySet(), emptySet(), emptySet(), emptySet(),
                     0f, null, false, 0f, 32)

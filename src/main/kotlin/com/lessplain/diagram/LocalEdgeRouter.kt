@@ -135,7 +135,7 @@ internal class LocalEdgeRouter(
     }
 
     private fun placeLabel(edge: PlacedEdge, obstacles: EdgeRoutingObstacles, preservePosition: Boolean): PlacedEdge {
-        val text = edge.edge.condition?.takeIf(String::isNotBlank) ?: return edge
+        val text = edge.layoutLabel ?: return edge
         val (width, height) = DiagramTextMetrics.edgeLabelSize(text)
         val positions = buildList {
             if (preservePosition) edge.resolvedLabelBounds?.let { add(it.centerX to it.centerY) }

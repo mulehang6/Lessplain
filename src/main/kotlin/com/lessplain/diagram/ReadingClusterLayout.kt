@@ -10,14 +10,14 @@ internal object ReadingClusterLayout {
     fun layout(
         graph: UnderstandingGraph,
         specs: List<DiagramCluster>,
-        examples: List<DiagramExamplePanel>,
         direction: LayoutDirection,
     ): UnderstandingGraphLayout {
         val covered = specs.flatMapTo(hashSetOf()) { it.nodeIds }
         val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
         val groups = if (ungrouped.isEmpty()) specs else specs + DiagramCluster("@ungrouped", "其他步骤", ungrouped)
+        val labels = structuralEdgeLabels(graph)
         val contents = groups.associate { group ->
-            group.id to layoutClusterContent(graph, group, examples.firstOrNull { it.clusterId == group.id }, direction)
+            group.id to layoutClusterContent(graph, group, direction, labels)
         }
         val owner = groups.flatMap { group -> group.nodeIds.map { it to group.id } }.toMap()
         val phases = readingClusterPhases(graph, groups)
@@ -36,6 +36,7 @@ internal object ReadingClusterLayout {
             val ports = allocateClusterPorts(nodes, internal.values, external, direction)
             val edges = graph.edges.map { edge ->
                 internal[edge.id] ?: initialClusterEdge(edge, ports.getValue(edge.id))
+                    .copy(reserveSummary = edge.condition.isNullOrBlank() && edge.id in labels)
             }
             val clusters = placed.map { it.cluster }
             val routed = repairEdgeRoutes(nodes, edges, mainlineEdgeIds(graph),

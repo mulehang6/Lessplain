@@ -13,7 +13,6 @@ internal data class DiagramActionAvailability(val copy: Boolean = true, val ques
 
 internal data class DiagramPaintState(
     val layout: UnderstandingGraphLayout,
-    val examplePanels: List<DiagramExamplePanel>,
     val width: Int,
     val height: Int,
     val zoom: Double,
@@ -74,10 +73,6 @@ internal object DiagramCanvasPainter {
                 g.drawRoundRect(b.x.toInt(), b.y.toInt(), b.width.toInt(), b.height.toInt(),
                     UnderstandingUiStyle.GROUP_ARC, UnderstandingUiStyle.GROUP_ARC)
                 DiagramClusterText.paint(g, cluster, state.titleState, cluster.id in state.questionClusterIds)
-                val panel = state.examplePanels.firstOrNull { it.clusterId == cluster.id }
-                if (panel != null && cluster.exampleBounds != null) {
-                    DiagramExamplePainter.paint(g, cluster.exampleBounds, panel, state.currentNodeId)
-                }
             }
             DiagramEdgePainter.paint(g, state.layout.edges, state.routeEdgeIds, state.animateFlow,
                 state.flowPhase, visible, state.layout.crossings, state.layout.clusters,
