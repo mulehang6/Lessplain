@@ -10,6 +10,7 @@ internal interface TutorialStepHost {
     val document: Document
     val steps: TutorialStepReader
     val stepMode: Boolean
+    val catalogEntryId: String? get() = null
     var onStepSelected: ((String) -> Unit)?
     fun refreshSteps()
     fun openStepQuestion(draft: TutorialAnnotation)
@@ -22,6 +23,7 @@ internal class TutorialReadingSession(
     private val noticeChanged: () -> Unit,
     owner: java.awt.Component,
 ) : TutorialStepHost, AutoCloseable {
+    override var catalogEntryId: String? = null
     private val reading = service.store.reading(id, true)
     override val document = service.document(id)
     override val stepMode = true

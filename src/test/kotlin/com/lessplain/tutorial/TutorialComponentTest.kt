@@ -86,18 +86,16 @@ class TutorialComponentTest {
                 val library = TutorialLibrary(fixture.project)
                 try {
                     library.setSize(320, 500); layout(library)
-                    library.list.setSize(300, 350)
-                    val cell = assertNotNull(library.list.getCellBounds(0, 0))
-                    assertEquals(0, library.cellAt(Point(5, cell.y + cell.height / 2)))
-                    assertNull(library.cellAt(Point(5, cell.y + cell.height + 40)))
-                    assertEquals(-1, library.list.locationToIndex(Point(5, cell.y + cell.height + 40)), "平台 hover 也不能把空白区域夹到最后一行")
-                    assertTrue(library.list.scrollableTracksViewportWidth)
-                    val renderer = library.list.cellRenderer.getListCellRendererComponent(library.list, record, 0, false, false)
-                    assertTrue(renderer.preferredSize.width <= 300)
-                    val tooltip = library.list.getToolTipText(java.awt.event.MouseEvent(library.list, java.awt.event.MouseEvent.MOUSE_MOVED, 0, 0, 5, 5, 0, false))
+                    val tree = library.catalog.tree
+                    val cell = assertNotNull(tree.getRowBounds(0))
+                    assertEquals(0, tree.getRowForLocation(cell.x + 1, cell.y + cell.height / 2))
+                    assertEquals(-1, tree.getRowForLocation(cell.x + 1, cell.y + cell.height + 40))
+                    assertTrue(tree.scrollableTracksViewportWidth)
+                    val tooltip = tree.getToolTipText(java.awt.event.MouseEvent(tree, java.awt.event.MouseEvent.MOUSE_MOVED,
+                        0, 0, cell.x + 1, cell.y + 1, 0, false))
                     assertTrue(tooltip.orEmpty().contains(record.title))
                     library.search.text = "不匹配"
-                    assertEquals(0, library.list.model.size)
+                    assertEquals(0, tree.rowCount)
                 } finally { library.dispose() }
             } }
         } finally { ApplicationManager.getApplication().invokeAndWait { fixture.tearDown() } }

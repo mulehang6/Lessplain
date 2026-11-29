@@ -19,7 +19,15 @@ internal data class PendingResult(
     val tutorialId: String? = null,
     val annotationId: String? = null,
     val stepId: String? = null,
-)
+    val unreadStepIds: Set<String>? = null,
+    val unreadFile: Boolean = false,
+) {
+    fun unreadTutorialRows(): Set<String?> = when {
+        annotationId != null -> setOf("answer:$annotationId")
+        unreadStepIds != null -> if (unreadFile) unreadStepIds + setOf(null) else unreadStepIds
+        else -> setOf(stepId)
+    }
+}
 
 internal fun resultNotificationTitle(results: List<PendingResult>): String = when {
     results.all { it.key.startsWith("answer:") || it.annotationId != null } -> "问题已答复"
@@ -83,8 +91,25 @@ internal class ResultInbox(
     }
 
     @Synchronized
-    fun markTutorialViewed(tutorialId: String, annotationId: String? = null): Boolean =
-        removeMatching { it.tutorialId == tutorialId && it.annotationId == annotationId }
+    fun markTutorialViewed(tutorialId: String, annotationId: String? = null, stepId: String? = null): Boolean =
+        removeTutorialRows(tutorialId, setOf(annotationId?.let { "answer:$it" } ?: stepId))
+
+    @Synchronized
+    fun removeTutorialSteps(tutorialId: String, stepIds: Set<String>): Boolean =
+        removeTutorialRows(tutorialId, stepIds)
+
+    private fun removeTutorialRows(tutorialId: String, rows: Set<String?>): Boolean {
+        val current = state()
+        val pending = current.pending.mapNotNull { item ->
+            if (item.tutorialId != tutorialId || item.unreadTutorialRows().none(rows::contains)) return@mapNotNull item
+            val remaining = item.unreadTutorialRows() - rows
+            if (remaining.isEmpty()) null
+            else item.copy(unreadStepIds = remaining.filterNotNull().toSet(), unreadFile = null in remaining)
+        }
+        if (pending == current.pending) return false
+        write(gson.toJson(current.copy(pending = pending)))
+        return true
+    }
 
     @Synchronized
     fun removeTutorialResults(tutorialId: String, annotationIds: Set<String>? = null): Boolean =

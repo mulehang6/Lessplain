@@ -227,6 +227,10 @@ class UnderstandingPanelTest {
                 } }
                 await(fixture) { marked(path("第二步")) && !marked(path("第一步")) }
                 fixture.onEdt { uiRead {
+                    assertNull(fixture.tutorials.sourceBubble, "图选中步骤只定位目录")
+                    val bounds = assertNotNull(tree.getPathBounds(path("第二步")))
+                    tree.dispatchEvent(java.awt.event.MouseEvent(tree, java.awt.event.MouseEvent.MOUSE_CLICKED, 0, 0,
+                        bounds.x + 1, bounds.y + 1, 1, false, java.awt.event.MouseEvent.BUTTON1))
                     val previous = assertNotNull(fixture.tutorials.sourceBubble).previous.action
                     previous.actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createEvent(
                         previous, com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT, null,

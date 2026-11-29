@@ -99,6 +99,13 @@ class TutorialMcpTest {
             assertEquals(setOf(null, "flow"), links.map { it.graph.nodeId }.toSet())
             assertTrue(invoke("lessplain_link", nodeStep.replace("\"start\"", "\"missing\"")).isError)
             assertTrue(invoke("lessplain_link", nodeStep.replace("\"flow\"", "\"missing\"")).isError)
+            onEdt { tutorials.catalog.placeNew(tutorialId, "Flow", listOf("课程", "运行节点")) }
+            val folderLink = """{"graphId":"$graphId","nodeId":"flow","folderPath":["课程","运行节点"]}"""
+            val folder = call("lessplain_link", folderLink)
+            assertNotNull(folder["folderId"])
+            assertEquals(folder, call("lessplain_link", folderLink))
+            assertTrue(invoke("lessplain_link", folderLink.replace("运行节点", "不存在")).isError)
+            assertTrue(invoke("lessplain_link", folderLink.dropLast(1) + ""","stepId":"start"}""").isError)
             val focusedAnchor = graphs.repository.getRecord(graphId).graph.nodes.single().anchor!!
             assertEquals("fun run(): Flow<Event> = TODO()", focusedAnchor.focusedText)
             assertEquals("fun run(): Flow<Event> = TODO()", focusedAnchor.text)

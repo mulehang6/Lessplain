@@ -137,6 +137,8 @@ internal class TutorialSourceBubble(
                 override fun onFoldProcessingEnd() { position() }
             }, lifetime)
             target.addPropertyChangeListener(java.beans.PropertyChangeListener { if (!closed) uiRead { refresh() } }, lifetime)
+            val navigationChanges = service.onChanged { if (!closed) updateNavigation() }
+            Disposer.register(lifetime) { navigationChanges.close() }
             target.scrollPane.viewport.addComponentListener(resize)
             service.sourceBubble?.close()
             service.sourceBubble = this
@@ -158,8 +160,7 @@ internal class TutorialSourceBubble(
             val foreground = target.colorsScheme.defaultForeground
             card.background = java.awt.Color((base.red * 9 + foreground.red) / 10, (base.green * 9 + foreground.green) / 10, (base.blue * 9 + foreground.blue) / 10)
         }
-        previous.isEnabled = !form.editing && view.steps.canMove(-1)
-        next.isEnabled = !form.editing && view.steps.canMove(1)
+        updateNavigation()
         edit.isVisible = !service.store.readOnly
         measure()
         card.revalidate()
@@ -208,9 +209,22 @@ internal class TutorialSourceBubble(
         card.remove(preview); card.remove(form.panel); footer.remove(form.panel)
         card.add(if (form.editing) form.panel else preview, BorderLayout.CENTER)
         if (form.panel.isVisible && !form.editing) footer.add(form.panel, BorderLayout.CENTER)
-        previous.isEnabled = !form.editing && view.steps.canMove(-1)
-        next.isEnabled = !form.editing && view.steps.canMove(1)
+        updateNavigation()
         measure(); card.revalidate(); inlay?.update(); position()
+    }
+
+    private fun updateNavigation() {
+        fun update(button: com.intellij.openapi.actionSystem.impl.ActionButton, delta: Int, stepIcon: javax.swing.Icon,
+                   stepLabel: String, fileIcon: TutorialFileJumpIcon, fileLabel: String) {
+            val withinFile = view.steps.canMove(delta)
+            val label = if (withinFile) stepLabel else fileLabel
+            button.presentation.icon = if (withinFile) stepIcon else fileIcon
+            button.presentation.text = label
+            button.accessibleContext.accessibleName = label
+            button.isEnabled = !form.editing && (withinFile || view.steps.adjacentFile(delta) != null)
+        }
+        update(previous, -1, com.intellij.icons.AllIcons.Actions.Back, "上一步", TutorialFileJumpIcon.PREVIOUS, "上一篇教程")
+        update(next, 1, com.intellij.icons.AllIcons.Actions.Forward, "下一步", TutorialFileJumpIcon.NEXT, "下一篇教程")
     }
 
     private fun ask(selected: String?) {

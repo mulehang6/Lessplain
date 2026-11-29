@@ -69,6 +69,10 @@ internal fun UnderstandingRepository.removeTutorialReferences(id: String) = writ
     db.changeReferences("DELETE FROM material_references WHERE tutorial_kind IN ('FILE', 'STEP') AND tutorial_id=?", listOf(id))
 }
 
+internal fun UnderstandingRepository.removeTutorialFolderReferences(ids: Set<String>) = write { db ->
+    ids.forEach { db.changeReferences("DELETE FROM material_references WHERE tutorial_kind='FOLDER' AND tutorial_id=?", listOf(it)) }
+}
+
 // 节点 ID 必须非空，旧表中的空字符串专用于整图范围。
 private fun MaterialReference.columns() = listOf(graph.recordId, graph.nodeId.orEmpty()) + tutorial.columns()
 private fun TutorialReferenceTarget.columns() = listOf(kind.name, id, stepId)

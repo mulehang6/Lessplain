@@ -5,8 +5,9 @@ import javax.swing.AbstractAction
 import javax.swing.JComponent
 import javax.swing.KeyStroke
 
-internal fun tutorialFileMenu(service: TutorialService, item: CatalogItem, record: TutorialRecord, reference: NativeMenuItem?) =
+internal fun tutorialFileMenu(service: TutorialService, item: CatalogItem, record: TutorialRecord, reference: NativeMenuItem?, open: () -> Unit) =
     listOfNotNull(
+        NativeMenuItem("打开", perform = open),
         NativeMenuItem("在编辑器打开") { service.attempt { service.open(record.id) } },
         NativeMenuItem("剪切", !service.store.readOnly) { service.catalogClipboard.put(item, cut = true) },
         NativeMenuItem("复制") { service.catalogClipboard.put(item, cut = false) },

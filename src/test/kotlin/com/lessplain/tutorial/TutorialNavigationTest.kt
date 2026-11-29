@@ -1,5 +1,7 @@
 package com.lessplain.tutorial
 
+import kotlinx.serialization.json.jsonPrimitive
+
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -147,6 +149,80 @@ class TutorialNavigationTest {
         }
     }
 
+    @Test fun `bubble arrows change at chapter boundaries and continue in catalog order`() {
+        TutorialMcpFixture("TutorialFileJump").use { fixture ->
+            val source = fixture.source().getValue("sourceId").jsonPrimitive.content
+            val service = fixture.tutorials
+            service.store.saveContext(TutorialContext("ctx_file_jump", "跨文件跟读", listOf(source)))
+            fun chapter(name: String) = service.create(
+                "ctx_file_jump",
+                name,
+                """
+                    <!-- lessplain:step first source=$source -->
+
+                    $name 开头
+
+                    <!-- lessplain:step last source=$source -->
+
+                    $name 结尾
+                """.trimIndent(),
+                TutorialResourceState(),
+            )
+            val first = chapter("上一篇")
+            val second = chapter("下一篇")
+            fixture.onEdt { uiRead {
+                service.catalog.placeNew(first.id, first.title, listOf("课程"))
+                service.catalog.placeNew(second.id, second.title, listOf("课程", "子目录"))
+                val panel = UnderstandingPanel(fixture.graphs)
+                fun bubble() = assertNotNull(service.sourceBubble)
+                fun activate(button: com.intellij.openapi.actionSystem.impl.ActionButton) {
+                    val action = button.action
+                    action.actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createEvent(
+                        action, com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT, null,
+                        "LessplainTest", com.intellij.openapi.actionSystem.ActionUiKind.NONE, null,
+                    ))
+                }
+                try {
+                    service.navigation.continueIn(service.catalog.snapshot().first { it.tutorialId == first.id }, 1)
+                    assertContains(bubble().preview.text, "上一篇 开头")
+                    assertEquals(TutorialFileJumpIcon.PREVIOUS, bubble().previous.presentation.icon)
+                    assertFalse(bubble().previous.isEnabled)
+                    assertEquals(com.intellij.icons.AllIcons.Actions.Forward, bubble().next.presentation.icon)
+
+                    activate(bubble().next)
+                    assertContains(bubble().preview.text, "上一篇 结尾")
+                    assertEquals(com.intellij.icons.AllIcons.Actions.Back, bubble().previous.presentation.icon)
+                    assertEquals(TutorialFileJumpIcon.NEXT, bubble().next.presentation.icon)
+                    assertEquals("下一篇教程", bubble().next.accessibleContext.accessibleName)
+                    assertTrue(bubble().next.isEnabled)
+
+                    activate(bubble().next)
+                    assertContains(bubble().preview.text, "下一篇 开头")
+                    assertEquals(TutorialFileJumpIcon.PREVIOUS, bubble().previous.presentation.icon)
+                    assertTrue(bubble().previous.isEnabled)
+
+                    activate(bubble().previous)
+                    assertContains(bubble().preview.text, "上一篇 结尾")
+                    activate(bubble().next)
+                    activate(bubble().next)
+                    assertContains(bubble().preview.text, "下一篇 结尾")
+                    assertEquals(TutorialFileJumpIcon.NEXT, bubble().next.presentation.icon)
+                    assertFalse(bubble().next.isEnabled)
+
+                    val prose = service.create("ctx_file_jump", "普通正文", "补充阅读", TutorialResourceState())
+                    service.catalog.placeNew(prose.id, prose.title, listOf("课程", "后记"))
+                    bubble().refresh()
+                    assertTrue(bubble().next.isEnabled)
+                    activate(bubble().next)
+                    assertNull(service.sourceBubble)
+                    assertEquals(prose.id, panel.tutorialPanel?.tutorialId)
+                } finally {
+                    Disposer.dispose(panel)
+                }
+            } }
+        }
+    }
+
     @Test fun `failed target construction keeps the original editor open`() {
         TutorialMcpFixture("TutorialMigrationFailure").use { fixture ->
             fixture.tutorials.store.saveContext(TutorialContext("ctx_fail", "失败", emptyList()))
@@ -161,6 +237,7 @@ class TutorialNavigationTest {
                     override fun showTutorial(id: String, reading: TutorialReadingState?): TutorialEditorView = error("目标打开失败")
                     override fun currentTutorial(id: String): TutorialEditorView? = null
                     override fun revealReference(target: com.lessplain.storage.TutorialReferenceTarget) = Unit
+                    override fun continueIn(item: CatalogItem, delta: Int) = Unit
                     override fun releaseTutorial(id: String) = Unit
                 })
                 try {

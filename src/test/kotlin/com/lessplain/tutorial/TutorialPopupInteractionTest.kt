@@ -16,45 +16,36 @@ import javax.swing.JPanel
 import kotlin.test.*
 
 class TutorialPopupInteractionTest {
-    @Test fun `catalog hover leaves and reenters independently of selection then keyboard takes over`() = fixture { service ->
-        repeat(2) { service.create("ctx_popup", "教程 $it", "正文 $it", TutorialResourceState()) }
+    @Test fun `search shows matching step under its folder and restores the normal expansion`() = fixture { service ->
+        val record = service.create("ctx_popup", "目录教程",
+            "<!-- lessplain:step one -->\n\n## 开头\n\n只读第一步\n\n<!-- lessplain:step two -->\n\n## 结尾\n\n执行测试",
+            TutorialResourceState())
+        service.catalog.placeNew(record.id, record.title, listOf("课程", "模块"))
         val library = TutorialLibrary(service.project)
         try {
-            library.search.text = "正文"
-            library.list.setSize(300, 450)
-            library.list.selectedIndex = 1
-            fun move(index: Int) {
-                val bounds = library.list.getCellBounds(index, index)
-                library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_MOVED, 0, 0, 10, bounds.y + 10, 0, false))
-            }
-            fun leave() = library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_EXITED, 0, 0, 310, 450, 0, false))
-            move(0)
-            assertEquals(0, library.activeIndex)
-            assertEquals(1, library.list.selectedIndex, "悬停不能修改实际选择")
-            val selected = library.list.cellRenderer.getListCellRendererComponent(library.list, library.list.model.getElementAt(0), 0, false, false)
-            assertEquals(library.list.selectionBackground.rgb, paintedAt(selected, 6, 25))
-            assertEquals(library.list.background.rgb, paintedAt(selected, 0, 0), "选中背景保留圆角外侧留白")
-            leave(); assertEquals(-1, library.activeIndex)
-            move(0); assertEquals(0, library.activeIndex)
-            library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_MOVED, 0, 0, 10, 400, 0, false))
-            assertEquals(-1, library.activeIndex)
-            assertEquals(1, library.list.selectedIndex)
-            library.search.textEditor.actionMap["catalog.UP"].actionPerformed(ActionEvent(library, 0, "up"))
-            assertEquals(0, library.activeIndex)
-            val inactive = library.list.cellRenderer.getListCellRendererComponent(library.list, library.list.model.getElementAt(1), 1, true, false)
-            assertEquals(library.list.background.rgb, paintedAt(inactive, 6, 25))
-            move(1); assertEquals(1, library.activeIndex)
-            val second = library.list.getCellBounds(1, 1)
-            val secondTip = library.list.getToolTipText(MouseEvent(library.list, MouseEvent.MOUSE_MOVED, 0, 0, 10, second.y + 10, 0, false))
-            move(0)
-            val firstTip = library.list.getToolTipText(MouseEvent(library.list, MouseEvent.MOUSE_MOVED, 0, 0, 10, 10, 0, false))
-            assertNotEquals(secondTip, firstTip, "跨行后提示必须来自当前鼠标行")
-            assertFalse(library.list.expandableItemsHandler.isEnabled, "不混用与选区绑定的扩展行提示")
+            val tree = library.catalog.tree
+            assertEquals(1, tree.rowCount)
+            val picked = tree.getPathForRow(0)
+            tree.selectionPath = picked
+            library.search.text = "测试"
+            assertEquals(listOf("课程", "模块", "目录教程", "结尾"),
+                (0 until tree.rowCount).map { tree.getPathForRow(it).lastPathComponent.toString() })
+            library.search.textEditor.actionMap["catalog.DOWN"].actionPerformed(ActionEvent(library, 0, "down"))
+            assertNotNull(tree.selectionPath)
+            library.search.text = ""
+            assertEquals(1, tree.rowCount)
+            assertEquals("课程", tree.selectionPath.lastPathComponent.toString())
+            library.search.text = "目录教程"
+            val filePath = tree.getPathForRow(2)
+            tree.selectionPath = filePath
+            library.catalog.openSelection()
+            assertEquals(listOf("开头", "结尾"), (3 until tree.rowCount).map { tree.getPathForRow(it).lastPathComponent.toString() })
         } finally { library.dispose() }
     }
 
-    @Test fun `search single click selects and double click or enter opens while blank area never opens`() = fixture { service ->
-        val record = service.create("ctx_popup", "打开教程", "正文", TutorialResourceState())
+    @Test fun `file double click and enter toggle the structure and the menu opens detail`() = fixture { service ->
+        val record = service.create("ctx_popup", "打开教程",
+            "<!-- lessplain:step first -->\n\n## 正文", TutorialResourceState())
         val library = TutorialLibrary(service.project)
         val graphs = service.project.getService(UnderstandingService::class.java)
         graphs.showTutorialPage()
@@ -62,21 +53,23 @@ class TutorialPopupInteractionTest {
         var opened = 0
         library.opened = { opened++ }
         try {
-            library.search.text = "打开教程"
-            library.list.setSize(300, 400)
-            library.list.selectedIndex = 0
-            library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_CLICKED, 0, 0, 10, 10, 1, false, MouseEvent.BUTTON1))
+            val tree = library.catalog.tree
+            tree.setSize(300, 400)
+            val path = tree.getPathForRow(0)
+            tree.selectionPath = path
+            val bounds = assertNotNull(tree.getPathBounds(path))
+            tree.dispatchEvent(MouseEvent(tree, MouseEvent.MOUSE_CLICKED, 0, 0, bounds.x + 2, bounds.y + 2, 2, false, MouseEvent.BUTTON1))
+            assertTrue(tree.isExpanded(path))
             assertEquals(0, opened)
-            library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_CLICKED, 0, 0, 10, 10, 2, false, MouseEvent.BUTTON1))
+            tree.actionMap["open"].actionPerformed(ActionEvent(tree, 0, "enter"))
+            assertFalse(tree.isExpanded(path))
+            val menu = library.catalog.contextMenu()
+            assertEquals("打开", menu.first().label)
+            menu.first().perform()
             assertEquals(1, opened)
-            library.list.dispatchEvent(MouseEvent(library.list, MouseEvent.MOUSE_CLICKED, 0, 0, 10, 300, 1, false, MouseEvent.BUTTON1))
-            assertEquals(1, opened, "单击空白不能打开选中条目")
-            library.list.actionMap["open"].actionPerformed(ActionEvent(library, 0, "enter"))
-            assertEquals(2, opened)
-            val manager = FileEditorManager.getInstance(service.project)
             assertEquals(record.id, panel.tutorialPanel?.tutorialId)
-            assertFalse(manager.openFiles.filterIsInstance<TutorialVirtualFile>().any { it.tutorialId == record.id })
-            manager.openFiles.forEach(manager::closeFile)
+            assertFalse(FileEditorManager.getInstance(service.project).openFiles.filterIsInstance<TutorialVirtualFile>()
+                .any { it.tutorialId == record.id })
         } finally { library.dispose(); com.intellij.openapi.util.Disposer.dispose(panel) }
     }
 
@@ -119,13 +112,6 @@ class TutorialPopupInteractionTest {
             actions.changed(owner, null, Point())
             assertTrue(shown.last().isDisposed)
         } finally { actions.close(); windows.close() }
-    }
-
-    private fun paintedAt(component: Component, x: Int, y: Int): Int {
-        component.setSize(300, 50)
-        val image = java.awt.image.BufferedImage(300, 50, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-        image.createGraphics().let { graphics -> try { component.paint(graphics) } finally { graphics.dispose() } }
-        return image.getRGB(x, y)
     }
 
     private fun children(component: Component): List<Component> = listOf(component) +

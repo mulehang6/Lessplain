@@ -19,6 +19,7 @@ import com.lessplain.storage.TutorialReferenceTarget
 import com.lessplain.storage.graphMaterialReferences
 import com.lessplain.storage.materialReferences
 import com.lessplain.tutorial.TutorialEditorView
+import com.lessplain.tutorial.CatalogItem
 import com.lessplain.tutorial.TutorialLibrary
 import com.lessplain.tutorial.TutorialPanelHost
 import com.lessplain.tutorial.TutorialReadingState
@@ -167,11 +168,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
 
     private fun syncTutorial(scope: GraphReferenceTarget) {
         if (syncingSplitStep || !service.panelDisplay.split || service.panelDisplay.graphPage != PanelPage.CANVAS || syncedGraph == scope) return
-        val links = loaded?.references.orEmpty()
-        val target = links.asSequence().filter { it.graph == scope || it.graph == GraphReferenceTarget(scope.recordId) }
-            .filter { it.tutorial.kind != TutorialReferenceKind.FOLDER }
-            .sortedWith(compareBy({ it.graph != scope }, { it.tutorial.kind != TutorialReferenceKind.STEP }))
-            .map { it.tutorial }.firstOrNull { tutorials.referenceTitle(it) != null }
+        val target = primaryTutorialReference(loaded?.references.orEmpty(), scope) { tutorials.referenceTitle(it) != null }
         if (target == null) {
             syncedGraph = null
             return
@@ -179,19 +176,8 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         syncedGraph = scope
         syncingSplitStep = true
         try {
-            val current = tutorialPanel?.view
-            if (current?.id == target.id) {
-                if (target.kind == TutorialReferenceKind.STEP) {
-                    if (current.stepMode) current.steps.select(target.stepId)
-                    else {
-                        current.showDetail(current.steps.find(target.stepId))
-                        tutorialLibrary().selectReference(target)
-                    }
-                }
-            } else {
-                if (service.panelTutorialId != null) service.showTutorialPage(activate = false)
-                tutorialLibrary().selectReference(target)
-            }
+            if (service.panelTutorialId != null) service.showTutorialPage(activate = false)
+            tutorialLibrary().selectReference(target)
         } finally { syncingSplitStep = false }
     }
 
@@ -200,12 +186,13 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         reverseSync?.close()
         val step = TutorialReferenceTarget(TutorialReferenceKind.STEP, id, stepId)
         val file = TutorialReferenceTarget(TutorialReferenceKind.FILE, id)
+        val folders = (library?.ancestorFolders(id) ?: tutorials.catalog.folderAncestors(id))
+            .map { TutorialReferenceTarget(TutorialReferenceKind.FOLDER, it) }
         val visibleTargets = canvas?.referenceNodes?.values.orEmpty().toSet()
         reverseSync = service.readBackground({
-            val links = service.repository.materialReferences(step) + service.repository.materialReferences(file)
-            val target = links.asSequence().filter { it.graph.nodeId != null }
-                .sortedWith(compareBy({ it.tutorial != step }, { it.graph !in visibleTargets }))
-                .firstOrNull()?.graph
+            val links = (listOf(file) + folders + step).flatMap(service.repository::materialReferences)
+            val target = links.filter { it.graph.nodeId != null }
+                .minWithOrNull(compareBy({ it.graph !in visibleTargets }, { it.tutorial == step }))?.graph
             target?.let {
                 val record = service.storage.loadRecord(it.recordId)
                 if (service.storage.browse(record.id) == null) {
@@ -246,7 +233,9 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         }
         val links = loaded?.references.orEmpty()
         val scope = selection?.takeIf { it in view.referenceNodes.values } ?: view.referenceScope
-        val targets = links.filter { it.graph == scope }.mapTo(linkedSetOf()) { it.tutorial }
+        val targets = setOfNotNull(scope?.let { selected ->
+            primaryTutorialReference(links, selected) { tutorials.referenceTitle(it) != null }
+        })
         library?.setLinkedTargets(targets)
         val showingDirectory = service.panelTutorialId == null
         val reveal = scope.takeIf { showingDirectory && targets.isNotEmpty() }
@@ -426,6 +415,13 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
     }
 
     override fun currentTutorial(id: String) = tutorialPanel?.takeIf { it.tutorialId == id }?.view
+
+    override fun continueIn(item: CatalogItem, delta: Int) {
+        service.showTutorialPage()
+        updateVisibility()
+        refreshTutorial()
+        tutorialLibrary().continueIn(item, delta)
+    }
 
     override fun releaseTutorial(id: String) {
         if (tutorialPanel?.tutorialId == id) closeTutorial()

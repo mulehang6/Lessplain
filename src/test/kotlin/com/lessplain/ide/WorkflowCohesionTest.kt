@@ -133,14 +133,15 @@ class WorkflowCohesionTest {
                 """{"id":"$tutorial","expectedRevision":0,"simulation":{"id":"play","language":"kotlin","code":"println(1)","scenarios":[{"id":"on","label":"执行","steps":[{"highlightLines":[1],"caption":"打印"}]}]}}""",
             ).jsonObject)
             val results = fixture.graphs.resultInbox.pending()
-            assertEquals(4, results.size)
+            assertEquals(3, results.size, "没有被教程引用的资源不会标为未读")
             val graphResult = results.single { it.questionId == graphQuestion.id }
             val location = assertNotNull(loadResultLocation(fixture.graphs.repository, graphResult, openAnswer = true))
             assertEquals("node", location.nodeId)
             assertEquals("完整答复", location.answer?.answer)
             assertEquals("one", results.single { it.annotationId == questionId }.stepId)
             assertFalse(results.any { it.tutorialId == tutorial && !it.isUpdate })
-            assertEquals(2, results.count { it.tutorialId == tutorial && it.isUpdate && it.annotationId == null })
+            val edit = results.single { it.tutorialId == tutorial && it.isUpdate && it.annotationId == null }
+            assertEquals(setOf("one"), edit.unreadTutorialRows())
             await(fixture) { handoff.items.isEmpty() }
         }
     }

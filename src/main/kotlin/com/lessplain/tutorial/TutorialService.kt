@@ -15,6 +15,7 @@ import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.storage.removeTutorialReferences
+import com.lessplain.storage.removeTutorialFolderReferences
 import com.lessplain.storage.sha256
 import java.awt.datatransfer.StringSelection
 import java.util.concurrent.CopyOnWriteArrayList
@@ -88,7 +89,7 @@ class TutorialService(internal val project: Project) : Disposable {
         return record
     }
 
-    fun edit(id: String, expectedRevision: Int, edits: List<TutorialEdit>): TutorialRecord = edt {
+    fun edit(id: String, expectedRevision: Int, edits: List<TutorialEdit>, toolKey: String? = null): TutorialRecord = edt {
         store.record(id)
         val key = sha256(com.google.gson.Gson().toJson(listOf(id, expectedRevision, edits)))
         store.receipt(key)?.let { return@edt it }
@@ -99,7 +100,7 @@ class TutorialService(internal val project: Project) : Disposable {
         validateTutorial(next, store.resource(id))
         tutorialSourceIds(next).forEach(store::source)
         // 使用一个命令修改同一份 Document，原生撤销与 RangeMarker 跟踪保持有效。
-        store.edit(id, key) {
+        store.edit(id, key, toolKey) {
             WriteCommandAction.runWriteCommandAction(project, "修改教程", null, Runnable {
                 val doc = document(id)
                 try {
@@ -210,22 +211,24 @@ class TutorialService(internal val project: Project) : Disposable {
         }
     }
 
-    internal fun deleteFromTool(id: String, revision: Int) {
+    internal fun deleteFromTool(id: String, revision: Int, pruneEmptyFolders: Boolean = false) {
         edt { beginDeletion(id, revision) }
-        try { deleteTutorialData(id) }
+        try { deleteTutorialData(id, pruneEmptyFolders) }
         finally { changed(id) }
     }
 
-    private fun deleteTutorialData(id: String) {
+    private fun deleteTutorialData(id: String, pruneEmptyFolders: Boolean = false) {
         try {
             store.deleteTutorial(id)
         } finally {
             if (store.isDeleted(id)) {
-                com.lessplain.tutorial.edt { catalog.forgetTutorial(id) }
+                val removedFolders = com.lessplain.tutorial.edt { catalog.forgetTutorial(id, pruneEmptyFolders) }
                 val graphs = project.getService(UnderstandingService::class.java)
                 if (graphs.resultInbox.removeTutorialResults(id)) graphs.notifyChanged()
-                if (!graphs.readOnly) com.lessplain.core.cancellationAwareResult { graphs.repository.removeTutorialReferences(id) }
-                    .onFailure(graphs::storageFailed)
+                if (!graphs.readOnly) com.lessplain.core.cancellationAwareResult {
+                    graphs.repository.removeTutorialReferences(id)
+                    if (removedFolders.isNotEmpty()) graphs.repository.removeTutorialFolderReferences(removedFolders)
+                }.onFailure(graphs::storageFailed)
             }
         }
     }

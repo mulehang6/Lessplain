@@ -39,6 +39,8 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
     fun find(id: String) = points.firstOrNull { it.id == id }
     val answer get() = current?.answerId?.let(service.store::annotation)
     fun canMove(delta: Int) = points.indexOf(current) + delta in points.indices
+    fun adjacentFile(delta: Int): CatalogItem? = if (current == null) null
+        else service.catalog.adjacentFile(service.store.list(), view.id, view.catalogEntryId, delta)
 
     init { prepare() }
 
@@ -54,7 +56,9 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
 
     fun move(delta: Int) {
         if (closed || !view.stepMode) return
-        points.getOrNull(points.indexOf(current) + delta)?.let { select(it.id) }
+        val point = points.getOrNull(points.indexOf(current) + delta)
+        if (point != null) select(point.id)
+        else adjacentFile(delta)?.let { item -> service.attempt { service.navigation.continueIn(item, delta) } }
     }
 
     fun select(id: String) {
@@ -66,8 +70,7 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
         view.refreshSteps()
         if (followSource) follow(force = true)
         view.onStepSelected?.invoke(point.id)
-        service.navigation.markViewed(view.id)
-        point.answerId?.let { service.navigation.markViewed(view.id, it) }
+        service.navigation.markViewed(view.id, point.answerId, point.id)
     }
 
     fun active(value: Boolean) { active = value; if (value && pendingEntry) { pendingEntry = false; follow() } }

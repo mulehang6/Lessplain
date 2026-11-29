@@ -20,7 +20,7 @@ import javax.swing.JScrollPane
 internal class TutorialReferenceBadges : JPanel(FlowLayout(FlowLayout.TRAILING, JBUI.scale(4), 0)) {
     internal val direct = JLabel(ReferenceCheckIcon).apply { accessibleContext.accessibleName = "已引用" }
     internal val descendants = JLabel()
-    private val unreadMark = JLabel(com.lessplain.ui.UnreadDotIcon).apply { toolTipText = "有未读" }
+    private val unreadMark = JLabel(com.lessplain.ui.UnreadDotIcon)
 
     init {
         isOpaque = false
@@ -29,9 +29,12 @@ internal class TutorialReferenceBadges : JPanel(FlowLayout(FlowLayout.TRAILING, 
         add(descendants)
     }
 
-    fun update(linked: Boolean, hiddenCount: Int, font: Font, foreground: Color, unread: Boolean = false) {
-        isVisible = linked || hiddenCount > 0 || unread
-        unreadMark.isVisible = unread
+    fun update(linked: Boolean, hiddenCount: Int, font: Font, foreground: Color, unread: Boolean = false, hiddenUnread: Int = 0) {
+        isVisible = linked || hiddenCount > 0 || unread || hiddenUnread > 0
+        unreadMark.isVisible = unread || hiddenUnread > 0
+        unreadMark.text = if (hiddenUnread > 0) "$hiddenUnread 项未读" else ""
+        unreadMark.font = font
+        unreadMark.foreground = foreground
         direct.isVisible = linked
         descendants.isVisible = hiddenCount > 0
         descendants.text = "内有 ${hiddenCount} 项"

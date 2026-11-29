@@ -9,6 +9,7 @@ internal interface TutorialPanelHost {
     fun showTutorial(id: String, reading: TutorialReadingState?): TutorialEditorView
     fun currentTutorial(id: String): TutorialEditorView?
     fun revealReference(target: TutorialReferenceTarget)
+    fun continueIn(item: CatalogItem, delta: Int)
     fun releaseTutorial(id: String)
 }
 
@@ -27,6 +28,11 @@ internal class TutorialNavigation(private val service: TutorialService) {
 
     fun showCatalog() = edt { graphs.showTutorialPage() }
 
+    fun continueIn(item: CatalogItem, delta: Int) = edt {
+        available(requireNotNull(item.tutorialId))
+        panel().continueIn(item, delta)
+    }
+
     fun revealReference(target: TutorialReferenceTarget) = edt {
         panel().revealReference(target)
         ToolWindowManager.getInstance(service.project).getToolWindow("Understanding")?.activate(null)
@@ -35,14 +41,17 @@ internal class TutorialNavigation(private val service: TutorialService) {
     fun openResult(result: com.lessplain.ide.PendingResult) = edt {
         val id = requireNotNull(result.tutorialId)
         available(id)
+        val unread = graphs.resultInbox.pending().firstOrNull { it.key == result.key } ?: result
         val annotation = result.annotationId?.let(service.store::annotation)
         val points = tutorialReadingSteps(service.document(id).text, service.store.annotations(id))
         val point = points.firstOrNull { it.answerId != null && it.answerId == result.annotationId }
-            ?: result.stepId?.let { step -> points.firstOrNull { it.id == step } }
+            ?: points.firstOrNull { it.id in unread.unreadTutorialRows() }
         openDetail(id, point)
         if (annotation != null && point?.answerId != annotation.id) currentView(id)?.openStepQuestion(annotation)
-        graphs.resultInbox.markViewed(result.key)
-        graphs.notifyChanged()
+        if (unread.unreadStepIds == null || (point == null && !unread.unreadFile)) {
+            graphs.resultInbox.markViewed(result.key)
+            graphs.notifyChanged()
+        }
     }
 
     private fun currentView(id: String): TutorialEditorView? {
@@ -53,31 +62,31 @@ internal class TutorialNavigation(private val service: TutorialService) {
 
     /** 从目录进入正文细读，始终使用既有编辑、分栏和预览布局。 */
     fun openDetail(id: String, point: TutorialStep?) = edt {
-        openInPanel(id)
+        openInPanel(id, markFile = point == null)
         currentView(id)?.showDetail(point)
-        point?.answerId?.let { markViewed(id, it) }
+        if (point != null) markViewed(id, point.answerId, point.id)
     }
 
-    internal fun markViewed(id: String, answerId: String? = null) {
-        if (graphs.resultInbox.markTutorialViewed(id, answerId)) graphs.notifyChanged()
+    internal fun markViewed(id: String, answerId: String? = null, stepId: String? = null) {
+        if (graphs.resultInbox.markTutorialViewed(id, answerId, stepId)) graphs.notifyChanged()
     }
 
-    fun openInPanel(id: String): Unit = edt {
+    fun openInPanel(id: String, markFile: Boolean = true): Unit = edt {
         available(id)
         if (editorFile(id) != null) {
-            openInEditor(id)
+            openInEditor(id, markFile)
         } else {
             val view = panel().showTutorial(id, null)
             view.enterStep()
-            markViewed(id)
+            if (markFile) markViewed(id)
         }
     }
 
-    fun openInEditor(id: String): Array<com.intellij.openapi.fileEditor.FileEditor> = edt {
+    fun openInEditor(id: String, markFile: Boolean = true): Array<com.intellij.openapi.fileEditor.FileEditor> = edt {
         available(id)
         val existing = editorFile(id)
         if (existing != null) {
-            return@edt manager.openFile(existing, true).also { markViewed(id) }
+            return@edt manager.openFile(existing, true).also { if (markFile) markViewed(id) }
         }
         val source = host?.currentTutorial(id)
         val file = service.editorFile(id).apply { reading = source?.captureReading() }
@@ -89,7 +98,7 @@ internal class TutorialNavigation(private val service: TutorialService) {
                 host?.releaseTutorial(id)
                 graphs.showTutorialPage()
             } else opened.view.enterStep()
-            markViewed(id)
+            if (markFile) markViewed(id)
             editors
         } catch (failure: Exception) {
             if (manager.isFileOpen(file)) manager.closeFile(file)

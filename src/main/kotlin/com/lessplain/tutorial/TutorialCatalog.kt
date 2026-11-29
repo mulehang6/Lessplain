@@ -24,6 +24,51 @@ internal class TutorialCatalog(private val read: () -> String?, private val writ
 
     fun snapshot(): List<CatalogItem> = items.toList()
 
+    fun unfiled(records: List<TutorialRecord>): List<CatalogItem> {
+        val placed = items.mapNotNullTo(hashSetOf()) { it.tutorialId }
+        return records.filterNot { it.id in placed }.sortedByDescending { it.createdAt }
+            .map { CatalogItem("unfiled:${it.id}", null, it.title, it.id) }
+    }
+
+    /** 与目录的文件顺序一致，包括收起的子目录和根层的未归档教程。 */
+    fun adjacentFile(records: List<TutorialRecord>, id: String, entryId: String?, delta: Int): CatalogItem? {
+        val currentIds = records.mapTo(hashSetOf()) { it.id }
+        val children = items.groupBy { it.parentId }
+        val ordered = buildList {
+            fun append(parent: String?) {
+                for (item in children[parent].orEmpty()) {
+                    if (item.tutorialId == null) append(item.id)
+                    else if (item.tutorialId in currentIds) add(item)
+                }
+            }
+            append(null)
+            addAll(unfiled(records))
+        }
+        val current = ordered.indexOfFirst { it.id == entryId && it.tutorialId == id }
+            .takeIf { it >= 0 } ?: ordered.indexOfFirst { it.tutorialId == id }
+        if (current < 0) return null
+        return if (delta < 0) ordered.subList(0, current).lastOrNull { it.tutorialId != id }
+        else ordered.subList(current + 1, ordered.size).firstOrNull { it.tutorialId != id }
+    }
+
+    fun folderAt(path: List<String>): CatalogItem? {
+        var parent: CatalogItem? = null
+        for (name in path) {
+            parent = items.firstOrNull { it.tutorialId == null && it.parentId == parent?.id && it.title == name.trim() }
+                ?: return null
+        }
+        return parent
+    }
+
+    /** 使用教程在目录中的最近父级，优先从当前入口反查。 */
+    fun folderAncestors(tutorialId: String, entryId: String? = null): List<String> {
+        val byId = items.associateBy { it.id }
+        val entries = items.filter { it.tutorialId == tutorialId }.sortedBy { it.id != entryId }
+        return entries.flatMap { entry ->
+            generateSequence(entry.parentId) { byId[it]?.parentId }.toList()
+        }.distinct()
+    }
+
     fun createFolder(parentId: String?, title: String): CatalogItem {
         val item = CatalogItem(newId("folder"), parentId, title.trim())
         commit(items + item)
@@ -89,9 +134,21 @@ internal class TutorialCatalog(private val read: () -> String?, private val writ
         commit(items + additions)
     }
 
-    fun forgetTutorial(tutorialId: String) {
-        val next = items.filterNot { it.tutorialId == tutorialId }
+    fun forgetTutorial(tutorialId: String, pruneEmptyFolders: Boolean = false): Set<String> {
+        val next = items.filterNot { it.tutorialId == tutorialId }.toMutableList()
+        val pruned = linkedSetOf<String>()
+        if (pruneEmptyFolders) {
+            val candidates = folderAncestors(tutorialId).toMutableSet()
+            while (candidates.isNotEmpty()) {
+                val empty = candidates.filter { id -> next.none { it.parentId == id } }
+                if (empty.isEmpty()) break
+                candidates.removeAll(empty.toSet())
+                pruned.addAll(empty)
+                next.removeAll { it.id in pruned }
+            }
+        }
         if (next.size != items.size) commit(next)
+        return pruned
     }
 
     private fun item(id: String) = items.firstOrNull { it.id == id }

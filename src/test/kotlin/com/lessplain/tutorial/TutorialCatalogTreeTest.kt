@@ -11,7 +11,7 @@ import kotlin.test.*
 
 class TutorialCatalogTreeTest {
     @Test
-    fun `nested catalog renders canonical references and keyboard opens the selected material`() {
+    fun `nested catalog renders canonical references and a file activation stays in the directory`() {
         TutorialMcpFixture("TutorialCatalogTree").use { fixture ->
             fixture.source()
             val context = fixture.call("lessplain_context", buildJsonObject { put("question", "三遍阅读") })["contextId"]!!.jsonPrimitive.content
@@ -44,11 +44,11 @@ class TutorialCatalogTreeTest {
                     click(1)
                     assertEquals(0, opened, "单击只选中，不打开教程")
                     click(2)
-                    assertEquals(1, opened)
+                    assertEquals(0, opened)
                     click(2, panel.tree.preferredSize.height + 50)
-                    assertEquals(1, opened, "双击空白不能打开选中的教程")
+                    assertEquals(0, opened, "双击空白不能打开选中的教程")
                     panel.openSelection()
-                    assertEquals(2, opened)
+                    assertEquals(0, opened)
                     assertEquals(1, fixture.tutorials.store.list().size)
                     catalog.rename((catalog.snapshot().first { it.title == "基础" }).id, "入门")
                     panel.refresh(fixture.tutorials.store.list())

@@ -12,7 +12,10 @@ import javax.swing.plaf.basic.BasicTreeUI
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.TreeCellRenderer
 
-internal data class CatalogRowPresentation(val title: String, val icon: Icon?, val linked: Boolean, val hiddenCount: Int = 0, val unread: Boolean = false)
+internal data class CatalogRowPresentation(
+    val title: String, val icon: Icon?, val linked: Boolean, val hiddenCount: Int = 0,
+    val unread: Boolean = false, val hiddenUnread: Int = 0,
+)
 
 /** 在原生树缩进之后铺满剩余宽度，给右侧标记留位置，标题由 JLabel 省略。 */
 internal class TutorialCatalogRowRenderer(
@@ -43,7 +46,14 @@ internal class TutorialCatalogRowRenderer(
         title.icon = state.icon
         title.font = tree.font
         title.foreground = color
-        markers.update(state.linked, state.hiddenCount, tree.font, color, state.unread)
+        markers.update(state.linked, state.hiddenCount, tree.font, color, state.unread, state.hiddenUnread)
+        val status = when {
+            state.unread && state.hiddenUnread > 0 -> "，未读，另有 ${state.hiddenUnread} 项下级未读"
+            state.unread -> "，未读"
+            state.hiddenUnread > 0 -> "，${state.hiddenUnread} 项下级未读"
+            else -> ""
+        }
+        getAccessibleContext().accessibleName = state.title + status
         val ui = tree.ui as? BasicTreeUI
         val indent = if (ui == null) JBUI.scale(18) else ui.leftChildIndent + ui.rightChildIndent
         val depth = (value as? DefaultMutableTreeNode)?.level ?: 0

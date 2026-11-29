@@ -225,10 +225,10 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
         uniqueIds(listOf(value.id), "id")
         val state = resource(tutorialId)
         val old = state.diagrams.find { it.id == value.id }
-        if (old?.graph == value.graph) { rememberToolReply(receiptKey, old); if (receiptKey != null) persistContent(tutorialId); return old }
+        if (old?.graph == value.graph) { rememberToolReply(receiptKey, old, TutorialUnreadScope()); if (receiptKey != null) persistContent(tutorialId); return old }
         checkRevision(old?.revision ?: 0, expected)
         val saved = value.copy(revision = expected + 1)
-        rememberToolReply(receiptKey, saved)
+        rememberToolReply(receiptKey, saved, receiptKey?.let { tutorialUnreadResource(record(tutorialId).markdown, "diagram", value.id) })
         saveResources(tutorialId, state.copy(diagrams = state.diagrams.filterNot { it.id == value.id } + saved))
         return saved
     }
@@ -239,10 +239,10 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
         validateSimulation(value)
         val state = resource(tutorialId)
         val old = state.simulations.find { it.id == value.id }
-        if (old != null && old.copy(revision = 0) == value.copy(revision = 0)) { rememberToolReply(receiptKey, old); if (receiptKey != null) persistContent(tutorialId); return old }
+        if (old != null && old.copy(revision = 0) == value.copy(revision = 0)) { rememberToolReply(receiptKey, old, TutorialUnreadScope()); if (receiptKey != null) persistContent(tutorialId); return old }
         checkRevision(old?.revision ?: 0, expected)
         val saved = value.copy(revision = expected + 1)
-        rememberToolReply(receiptKey, saved)
+        rememberToolReply(receiptKey, saved, receiptKey?.let { tutorialUnreadResource(record(tutorialId).markdown, "simulation", value.id) })
         saveResources(tutorialId, state.copy(simulations = state.simulations.filterNot { it.id == value.id } + saved))
         return saved
     }
@@ -293,7 +293,7 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
     }
 
     /** Document 的多处替换在一次事务中归并，失败时不发布半份模型或回执。 */
-    @Synchronized internal fun edit(id: String, key: String, action: () -> Unit): TutorialRecord {
+    @Synchronized internal fun edit(id: String, key: String, toolKey: String? = null, action: () -> Unit): TutorialRecord {
         writable(); editable(id)
         check(editing == null)
         val before = record(id)
@@ -301,7 +301,9 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
         editing = id
         try {
             action()
-            receipts[key] = record(id)
+            val updated = record(id)
+            receipts[key] = updated
+            rememberToolReply(toolKey, updated, toolKey?.let { tutorialUnreadEdit(before.markdown, updated.markdown) })
         } catch (failure: Throwable) {
             records[id] = before
             annotations.entries.removeIf { it.value.materialId == id }
@@ -317,8 +319,8 @@ class TutorialStore(private val root: Path, private val cleanupDeleted: (Path, S
         persist(root.resolve(id).resolve("content.json"), contentState(id))
     }
 
-    private fun rememberToolReply(key: String?, value: Any) {
-        if (key != null) toolReceipts[key] = gson.toJson(mapOf("ok" to true, "data" to value))
+    private fun rememberToolReply(key: String?, value: Any, unread: TutorialUnreadScope? = null) {
+        if (key != null) toolReceipts[key] = gson.toJson(mapOf("ok" to true, "data" to value, "unread" to unread))
     }
 
     private fun contentState(id: String) = TutorialContentState(record(id), annotations(id), receipts.filterValues { it.id == id },

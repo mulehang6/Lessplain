@@ -3,7 +3,11 @@ package com.lessplain.tutorial
 import com.lessplain.ide.uiRead
 
 /** 目录树持有一个无独立界面的讲解会话，复用规范 Document、定位和气泡生命周期。 */
-internal class TutorialCatalogReading(private val service: TutorialService, private val changed: (String, String) -> Unit) : AutoCloseable {
+internal class TutorialCatalogReading(
+    private val service: TutorialService,
+    private val selectedEntry: (String) -> String?,
+    private val changed: (String, String, String?) -> Unit,
+) : AutoCloseable {
     private var view: TutorialReadingSession? = null
     private val follow = com.intellij.ui.components.JBCheckBox("跟随源码", true).apply {
         addActionListener { view?.steps?.setFollowing(isSelected) }
@@ -19,11 +23,24 @@ internal class TutorialCatalogReading(private val service: TutorialService, priv
     fun select(id: String, step: String) = uiRead {
         if (view?.id != id) {
             close()
-            view = TutorialReadingSession(service, id, { point -> changed(id, point) }, ::updateNotice, controls)
+            view = TutorialReadingSession(service, id, { point -> changed(id, point, view?.catalogEntryId) }, ::updateNotice, controls)
         }
+        view?.catalogEntryId = selectedEntry(id)
         follow.isSelected = view!!.steps.followSource
         locate.isEnabled = true
         view?.steps?.select(step)
+    }
+
+    fun continueIn(item: CatalogItem, delta: Int) {
+        val id = requireNotNull(item.tutorialId)
+        val points = tutorialReadingSteps(service.document(id).text, service.store.annotations(id))
+        val point = if (delta < 0) points.lastOrNull() else points.firstOrNull()
+        if (point == null) {
+            detail(id)
+        } else {
+            select(id, point.id)
+            view?.steps?.takeUnless { it.followSource }?.locate()
+        }
     }
 
     fun detail(id: String, step: String? = null) = uiRead {

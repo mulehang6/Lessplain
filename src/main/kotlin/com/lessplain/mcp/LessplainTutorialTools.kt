@@ -20,8 +20,10 @@ class LessplainTutorialTools : LessplainAnnotationSupport() {
     ): McpToolCallResult = writeResult("tutorial_create",
         listOf(contextId, title, markdown, diagrams, simulations).let { if (folderPath.isEmpty()) it else it + listOf(folderPath) },
         afterCommit = { key, reply ->
-            val id = reply.getValue("data").jsonObject.getValue("tutorial").jsonObject.getValue("id").jsonPrimitive.content
-            tutorialResultSaved(key, id, false)
+            val record = reply.getValue("data").jsonObject.getValue("tutorial").jsonObject
+            val id = record.getValue("id").jsonPrimitive.content
+            val steps = tutorialSteps(record.getValue("markdown").jsonPrimitive.content).mapTo(linkedSetOf()) { it.id }
+            tutorialResultSaved(key, id, false, unreadStepIds = steps, unreadFile = steps.isEmpty())
         }) { requestKey ->
         tutorialRequire(folderPath.all { it.isNotBlank() }, "EMPTY_TITLE", "folderPath", "目录名称不能为空")
         val service = tutorial()
@@ -105,10 +107,20 @@ class LessplainTutorialTools : LessplainAnnotationSupport() {
             return answerTutorial(answer)
         }
         if (id.isNullOrBlank() || expectedRevision == null) return invalid("id", "更新教程或资源需要 id 和 expectedRevision")
-        val notify: suspend (String, kotlinx.serialization.json.JsonObject) -> Unit = { key, _ -> tutorialResultSaved(key, id, true) }
+        val notify: suspend (String, kotlinx.serialization.json.JsonObject) -> Unit = { key, reply ->
+            val scope = reply["unread"]?.let { gson.fromJson(it.toString(), TutorialUnreadScope::class.java) }
+            if (scope == null || scope.file || scope.stepIds.isNotEmpty()) {
+                tutorialResultSaved(key, id, true, unreadStepIds = scope?.stepIds, unreadFile = scope?.file == true)
+            }
+            if (scope != null && scope.removedStepIds.isNotEmpty()) {
+                val graphs = graph()
+                val current = tutorialSteps(tutorial().store.record(id).markdown).map { it.id }.toSet()
+                if (graphs.resultInbox.removeTutorialSteps(id, scope.removedStepIds - current)) graphs.notifyChanged()
+            }
+        }
         return when {
-            edits != null -> writeResult("tutorial_edit", listOf(id, expectedRevision, edits), targetId = id, afterCommit = notify) {
-                tutorial().edit(id, expectedRevision, edits)
+            edits != null -> writeResult("tutorial_edit", listOf(id, expectedRevision, edits), targetId = id, afterCommit = notify) { key ->
+                tutorial().edit(id, expectedRevision, edits, key)
             }
             diagram != null -> writeResult("diagram_save", listOf(id, diagram.id, expectedRevision, diagram.graph), targetId = id, afterCommit = notify) { key ->
                 val service = tutorial()
@@ -127,9 +139,13 @@ class LessplainTutorialTools : LessplainAnnotationSupport() {
 
     @McpTool(name = "lessplain_tutorial_delete")
     @McpDescription("按教程 ID 和当前正文版本删除教程及专属资源、批注。只在用户明确要求时调用。")
-    suspend fun delete(id: String, expectedRevision: Int): McpToolCallResult = result {
+    suspend fun delete(
+        id: String,
+        expectedRevision: Int,
+        @McpDescription("同时清理此次删除后为空的祖先目录，默认保留目录。") pruneEmptyFolders: Boolean = false,
+    ): McpToolCallResult = result {
         tutorialRequire(id.startsWith("tut_") && expectedRevision > 0, "INVALID_INPUT", "id", "需要教程 ID 和当前正文版本")
-        tutorial().deleteFromTool(id, expectedRevision)
+        tutorial().deleteFromTool(id, expectedRevision, pruneEmptyFolders)
         mapOf("id" to id, "deleted" to true)
     }
 }

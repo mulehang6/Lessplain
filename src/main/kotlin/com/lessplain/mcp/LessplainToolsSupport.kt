@@ -40,24 +40,24 @@ abstract class LessplainToolsSupport : McpToolset {
                 val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除")
                 val saved = Json.parseToJsonElement(reply) as JsonObject
                 if (saved["ok"].toString() == "true") afterCommit(key, saved)
-                return@resultEnvelope saved
+                return@resultEnvelope JsonObject(saved - "unread")
             }
             val value = action(key)
             store.flush()
-            val saved = success(value)
-            store.saveToolReceipt(key, saved.toString())
+            store.saveToolReceipt(key, store.toolReceipt(key) ?: success(value).toString())
             store.flush()
             val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除，无法完成答复")
             val committed = Json.parseToJsonElement(reply) as JsonObject
             if (committed["ok"].toString() == "true") afterCommit(key, committed)
-            committed
+            JsonObject(committed - "unread")
         })
     }
-    protected suspend fun tutorialResultSaved(key: String, id: String, isUpdate: Boolean, annotationId: String? = null, stepId: String? = null) {
+    protected suspend fun tutorialResultSaved(key: String, id: String, isUpdate: Boolean, annotationId: String? = null, stepId: String? = null,
+                                             unreadStepIds: Set<String>? = null, unreadFile: Boolean = false) {
         graph().registerResult(com.lessplain.ide.PendingResult(
             "tutorial:$key", null, null, System.currentTimeMillis(), isUpdate = isUpdate,
             targetKind = com.lessplain.ide.ResultTargetKind.TUTORIAL, tutorialId = id,
-            annotationId = annotationId, stepId = stepId,
+            annotationId = annotationId, stepId = stepId, unreadStepIds = unreadStepIds, unreadFile = unreadFile,
         ))
     }
 

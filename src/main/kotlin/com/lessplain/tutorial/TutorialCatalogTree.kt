@@ -57,7 +57,7 @@ internal class TutorialCatalogTree(
 
         override fun getPathBackground(path: TreePath, row: Int): Color? =
             if (path == hoveredPath) RenderingUtil.getHoverBackground(this) else null
-    }.apply { isRootVisible = false; showsRootHandles = true }
+    }.apply { isRootVisible = false; showsRootHandles = true; toggleClickCount = 0 }
     private val hoverListener = object : MouseAdapter() {
         override fun mouseEntered(event: MouseEvent) = mouseMoved(event)
         override fun mouseMoved(event: MouseEvent) = hover(TreeUtil.getPathForLocation(tree, event.x, event.y))
@@ -65,10 +65,27 @@ internal class TutorialCatalogTree(
     }
     internal val scroll = JBScrollPane(tree).apply { horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER }
     private var linkedTargets: Set<TutorialReferenceTarget> = emptySet()
-    private var unread = emptyList<com.lessplain.ide.PendingResult>()
+    private var unread = emptyMap<String, Set<String?>>()
+    private val hiddenUnread = mutableMapOf<DefaultMutableTreeNode, Int>()
 
     fun setUnread(results: List<com.lessplain.ide.PendingResult>) {
-        if (unread != results) { unread = results; tree.repaint() }
+        val next = results.filter { it.tutorialId != null }.groupBy { requireNotNull(it.tutorialId) }
+            .mapValues { (_, items) -> items.flatMapTo(linkedSetOf()) { it.unreadTutorialRows() } }
+        if (unread == next) return
+        unread = next
+        updateUnreadCounts()
+        tree.repaint()
+    }
+
+    private fun Row.isUnread(): Boolean = record?.let { point?.id in unread[it.id].orEmpty() } == true
+
+    private fun updateUnreadCounts() {
+        hiddenUnread.clear()
+        for (node in root.postorderEnumeration().asSequence().filterIsInstance<DefaultMutableTreeNode>()) {
+            val count = hiddenUnread[node] ?: 0
+            val parent = node.parent as? DefaultMutableTreeNode ?: continue
+            hiddenUnread[parent] = (hiddenUnread[parent] ?: 0) + count + if ((node.userObject as? Row)?.isUnread() == true) 1 else 0
+        }
     }
     private val descendantReferences = mutableMapOf<DefaultMutableTreeNode, MutableMap<TutorialReferenceTarget, String>>()
     private val fileReferences = mutableMapOf<String, Collection<String>>()
@@ -76,20 +93,31 @@ internal class TutorialCatalogTree(
     private var refreshing = false
     private var restoringViewport = false
     private var closed = false
+    private var searching = false
     private var restoreGeneration = 0
     var onStepSelected: (String, String) -> Unit = { _, _ -> }
-    private val reading = TutorialCatalogReading(service) { id, step ->
+    private val reading = TutorialCatalogReading(service, { id -> selected()?.item?.takeIf { it.tutorialId == id }?.id }) { id, step, entryId ->
         val node = root.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>().firstOrNull {
             val row = it.userObject as? Row
-            row?.record?.id == id && row.point?.id == step
+            row?.record?.id == id && row.point?.id == step && (entryId == null || row.item.id == entryId)
         }
         if (node != null) {
+            restoreGeneration++
+            restoringViewport = false
             refreshing = true
             try { tree.selectionPath = TreePath(node.path); tree.scrollPathToVisible(TreePath(node.path)) }
             finally { refreshing = false }
-            session.save(session.state.copy(selected = (node.userObject as Row).key))
+            if (!searching) session.save(session.state.copy(selected = (node.userObject as Row).key))
         }
         onStepSelected(id, step)
+    }
+
+    fun installToolbar(actions: JPanel, search: javax.swing.JComponent) {
+        add(JPanel(BorderLayout()).apply {
+            add(search, BorderLayout.NORTH)
+            add(reading.controls, BorderLayout.CENTER)
+            add(actions, BorderLayout.EAST)
+        }, BorderLayout.SOUTH)
     }
 
     init {
@@ -112,8 +140,7 @@ internal class TutorialCatalogTree(
             }
             CatalogRowPresentation(row?.toString().orEmpty(), icon, node?.isLinked() == true,
                 if (expanded) 0 else descendantReferences[node]?.size ?: 0,
-                unread.any { result -> row?.record?.id == result.tutorialId &&
-                    (row?.point == null || row.point.id == "answer:${result.annotationId}" || row.point.id == result.stepId) })
+                row?.isUnread() == true, if (expanded) 0 else hiddenUnread[node] ?: 0)
         }
         tree.cellRenderer = renderer
         val resize = object : java.awt.event.ComponentAdapter() {
@@ -141,8 +168,8 @@ internal class TutorialCatalogTree(
         tree.addTreeSelectionListener {
             if (refreshing || closed) return@addTreeSelectionListener
             val row = selected()
-            session.save(session.state.copy(selected = row?.key))
-            if (pick == null && java.awt.EventQueue.getCurrentEvent() is java.awt.event.KeyEvent) {
+            if (!searching) session.save(session.state.copy(selected = row?.key))
+            if (pick == null && (java.awt.EventQueue.getCurrentEvent() as? java.awt.event.KeyEvent)?.component === tree) {
                 row?.point?.let { point -> service.attempt { reading.select(requireNotNull(row.record).id, point.id) } }
             }
         }
@@ -157,13 +184,17 @@ internal class TutorialCatalogTree(
             override fun mouseClicked(event: MouseEvent) {
                 if (pick == null && event.button == MouseEvent.BUTTON1 && event.clickCount == 1) {
                     val row = tree.getPathForLocation(event.x, event.y)?.lastPathComponent?.let { (it as? DefaultMutableTreeNode)?.userObject as? Row }
-                    if (row?.point != null) service.attempt { reading.select(row.record!!.id, row.point.id) }
+                    row?.record?.let { record ->
+                        if (row.point != null) service.attempt { reading.select(record.id, row.point.id) }
+                        else service.navigation.markViewed(record.id)
+                    }
                 }
                 if (event.button == MouseEvent.BUTTON1 && event.clickCount == 2) {
                     val path = tree.getPathForLocation(event.x, event.y) ?: return
                     val row = (path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row ?: return
                     if (pick != null) pick.invoke(row.referenceTarget())
-                    else if (row.record != null) open(row)
+                    else if (row.point != null) open(row)
+                    else toggle(path)
                 }
             }
         })
@@ -180,7 +211,7 @@ internal class TutorialCatalogTree(
     private fun catalogContentWidth(): Int =
         (scroll.viewport.width.takeIf { it > 0 } ?: tree.width) - scrollbarGutterWidth(scroll)
 
-    private fun contextMenu(): List<NativeMenuItem> {
+    internal fun contextMenu(): List<NativeMenuItem> {
         val row = selected()
         val target = row?.referenceTarget()
         if (pick != null) return if (target in linkedTargets && removeReference != null && target != null)
@@ -190,7 +221,7 @@ internal class TutorialCatalogTree(
         }
         if (row?.point != null) return listOfNotNull(reference)
         val record = row?.record
-        if (record != null) return tutorialFileMenu(service, row.item, record, reference)
+        if (record != null) return tutorialFileMenu(service, row.item, record, reference) { open(row) }
         val folder = row?.item
         val parentId = folder?.id
         val writable = !service.store.readOnly
@@ -259,8 +290,12 @@ internal class TutorialCatalogTree(
     fun openSelection() {
         val row = selected() ?: return
         if (pick != null) pick.invoke(row.referenceTarget())
-        else if (row.record != null) open(row)
-        else tree.selectionPath?.let { if (tree.isExpanded(it)) tree.collapsePath(it) else tree.expandPath(it) }
+        else if (row.point != null) open(row)
+        else tree.selectionPath?.let(::toggle)
+    }
+
+    private fun toggle(path: TreePath) {
+        if (tree.isExpanded(path)) tree.collapsePath(path) else tree.expandPath(path)
     }
 
     fun revealReference(target: TutorialReferenceTarget) {
@@ -272,9 +307,24 @@ internal class TutorialCatalogTree(
     }
 
     fun selectReference(target: TutorialReferenceTarget) {
-        revealReference(target)
-        if (target.kind == TutorialReferenceKind.STEP) service.attempt { reading.select(target.id, target.stepId) }
-        else reading.close()
+        val path = firstReferencePath(setOf(target)) ?: return
+        reading.close()
+        val wasRefreshing = refreshing
+        refreshing = true
+        try {
+            revealReference(target)
+            if (target.kind != TutorialReferenceKind.STEP) tree.expandPath(path)
+        } finally {
+            refreshing = wasRefreshing
+        }
+        if (!searching) {
+            val selected = (path.lastPathComponent as DefaultMutableTreeNode).userObject as Row
+            val state = session.state
+            session.save(state.copy(selected = selected.key, expanded = state.expanded +
+                path.path.filterIsInstance<DefaultMutableTreeNode>().filter { tree.isExpanded(TreePath(it.path)) }
+                    .mapNotNull { (it.userObject as? Row)?.key }))
+            saveViewport()
+        }
     }
 
     /** 展开通往首条引用的路径，保留当前选中的讲解步骤。 */
@@ -286,9 +336,11 @@ internal class TutorialCatalogTree(
         saveViewport()
     }
 
-    private fun firstReferencePath(targets: Set<TutorialReferenceTarget>): TreePath? =
+    private fun firstReferencePath(targets: Set<TutorialReferenceTarget>, entryId: String? = null): TreePath? =
         root.preorderEnumeration().asSequence().filterIsInstance<DefaultMutableTreeNode>()
-            .firstOrNull { (it.userObject as? Row)?.referenceTarget() in targets }?.let { TreePath(it.path) }
+            .firstOrNull { node ->
+                (node.userObject as? Row)?.let { it.referenceTarget() in targets && (entryId == null || it.item.id == entryId) } == true
+            }?.let { TreePath(it.path) }
 
     fun selectedReferences(): Set<TutorialReferenceTarget>? =
         (tree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode)?.preorderEnumeration()?.asSequence()
@@ -300,46 +352,67 @@ internal class TutorialCatalogTree(
 
     private fun selected() = (tree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row
 
+    fun ancestorFolders(tutorialId: String): List<String> =
+        catalog.folderAncestors(tutorialId, selected()?.item?.id)
+
+    fun continueIn(item: CatalogItem, delta: Int) {
+        val target = TutorialReferenceTarget(TutorialReferenceKind.FILE, requireNotNull(item.tutorialId))
+        firstReferencePath(setOf(target), item.id)?.let { tree.selectionPath = it }
+        reading.continueIn(item, delta)
+    }
+
     private fun open(row: Row) {
         val record = row.record ?: return
         service.attempt {
             saveViewport()
-            val result = unread.filter { it.tutorialId == record.id }.maxByOrNull { it.createdAt }
-            if (row.point == null && result != null) {
-                reading.close()
-                service.navigation.openResult(result)
-            } else reading.detail(record.id, row.point?.id)
+            reading.detail(record.id, row.point?.id)
             opened()
         }
     }
 
     private fun change(action: () -> Unit) = service.attempt { action(); service.changed("catalog") }
 
-    fun refresh(records: List<TutorialRecord>) {
+    fun refresh(records: List<TutorialRecord>, query: String = "") {
         if (closed) return
         if (tree.isShowing) saveViewport()
         hover(null)
         refreshing = true
-        val state = session.state.copy(selected = selected()?.key ?: session.state.selected)
+        val state = session.state
+        val previousSelection = selected()?.key
+        searching = query.isNotBlank()
         val byId = records.associateBy { it.id }
         val items = catalog.snapshot()
-        val referenced = items.mapNotNull { it.tutorialId }.toSet()
         root.removeAllChildren()
-        fun append(parent: DefaultMutableTreeNode, parentId: String?) {
-            for (item in items.filter { it.parentId == parentId }) {
-                if (item.tutorialId != null && item.tutorialId !in byId) continue
-                val node = DefaultMutableTreeNode(Row(item, item.tutorialId?.let(byId::get)))
-                parent.add(node)
-                if (item.tutorialId == null) append(node, item.id) else appendOutline(node)
+        val reveal = mutableListOf<DefaultMutableTreeNode>()
+        val children = items.groupBy { it.parentId }
+        fun append(parent: DefaultMutableTreeNode, parentId: String?, filter: String) {
+            for (item in children[parentId].orEmpty()) {
+                if (item.tutorialId != null) {
+                    byId[item.tutorialId]?.let { appendFile(parent, item, it, filter, reveal) }
+                    continue
+                }
+                val matches = filter.isNotBlank() && item.title.contains(filter, ignoreCase = true)
+                val node = DefaultMutableTreeNode(Row(item, null))
+                append(node, item.id, if (matches) "" else filter)
+                if (filter.isBlank() || matches || node.childCount > 0) parent.add(node)
+                if (matches) reveal += node
             }
         }
-        append(root, null)
-        records.filterNot { it.id in referenced }.sortedByDescending { it.createdAt }.forEach {
-            root.add(DefaultMutableTreeNode(Row(CatalogItem("unfiled:${it.id}", null, it.title, it.id), it)).also(::appendOutline))
+        append(root, null, query)
+        catalog.unfiled(records).forEach {
+            appendFile(root, it, byId.getValue(requireNotNull(it.tutorialId)), query, reveal)
         }
         updateReferenceMarks()
+        updateUnreadCounts()
         (tree.model as DefaultTreeModel).reload()
         val nodes = root.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>()
+        if (searching) {
+            reveal.forEach { tree.makeVisible(TreePath(it.path)) }
+            tree.selectionPath = nodes.firstOrNull { (it.userObject as? Row)?.key == previousSelection }
+                ?.let { TreePath(it.path) }?.takeIf(tree::isVisible)
+            refreshing = false
+            return
+        }
         val valid = nodes.mapNotNull { (it.userObject as? Row)?.key }.toSet()
         tree.expandsSelectedPaths = false
         for (node in nodes) {
@@ -368,22 +441,29 @@ internal class TutorialCatalogTree(
         TreeUtil.repaintPath(tree, path)
     }
 
-    private fun appendOutline(file: DefaultMutableTreeNode) {
-        val row = file.userObject as Row
-        val record = row.record ?: return
-        val entries = tutorialOutline(record.markdown, service.store.annotations(record.id))
-        val nodes = entries.associate { it.id to DefaultMutableTreeNode(Row(row.item, record, it)) }
-        entries.forEach { entry -> (nodes[entry.parent] ?: file).add(nodes.getValue(entry.id)) }
+    private fun appendFile(parent: DefaultMutableTreeNode, item: CatalogItem, record: TutorialRecord, query: String,
+                           reveal: MutableList<DefaultMutableTreeNode>) {
+        val annotations = service.store.annotations(record.id)
+        val entries = tutorialOutline(record.markdown, annotations)
+        val matches = matchingTutorialOutline(record, entries, annotations, query)
+        if (matches?.isEmpty() == true && !record.markdown.substring(0, tutorialSteps(record.markdown).firstOrNull()?.markerStart
+                ?: record.markdown.length).contains(query, ignoreCase = true)) return
+        val file = DefaultMutableTreeNode(Row(item, record))
+        parent.add(file)
+        val included = entries.filter { matches == null || it.id in matches }
+        val nodes = included.associate { it.id to DefaultMutableTreeNode(Row(item, record, it)) }
+        included.forEach { entry -> (nodes[entry.parent] ?: file).add(nodes.getValue(entry.id)) }
+        if (query.isNotBlank()) reveal.addAll(if (matches == null) listOf(file) else listOf(file) + nodes.values)
     }
 
     private fun expansion(path: TreePath, expanded: Boolean) {
-        if (refreshing || closed) return
+        if (refreshing || closed || searching) return
         val id = ((path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row)?.key ?: return
         session.save(session.state.copy(expanded = if (expanded) session.state.expanded + id else session.state.expanded - id))
     }
 
     fun saveViewport() {
-        if (closed || refreshing || restoringViewport || tree.rowCount == 0 || scroll.viewport.extentSize.height <= 0) return
+        if (closed || refreshing || restoringViewport || searching || tree.rowCount == 0 || scroll.viewport.extentSize.height <= 0) return
         val y = scroll.viewport.viewPosition.y
         val path = tree.getClosestPathForLocation(0, y) ?: return
         val id = ((path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? Row)?.key ?: return
@@ -392,11 +472,11 @@ internal class TutorialCatalogTree(
     }
 
     fun restoreViewport() {
-        if (closed) return
+        if (closed || searching) return
         restoringViewport = true
         val generation = ++restoreGeneration
         SwingUtilities.invokeLater {
-            if (closed || generation != restoreGeneration) return@invokeLater
+            if (closed || searching || generation != restoreGeneration) return@invokeLater
             val state = session.state
             val node = root.preorderEnumeration().toList().filterIsInstance<DefaultMutableTreeNode>().firstOrNull { (it.userObject as? Row)?.key == state.top }
             val bounds = node?.let { tree.getPathBounds(TreePath(it.path)) }
