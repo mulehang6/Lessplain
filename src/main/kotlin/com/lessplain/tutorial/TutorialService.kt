@@ -26,6 +26,7 @@ class TutorialService(internal val project: Project) : Disposable {
     internal val catalogSession = TutorialCatalogSession(project)
     internal val catalogClipboard = TutorialCatalogClipboard(this)
     internal val navigation = TutorialNavigation(this)
+    internal val resourcePopups = TutorialResourcePopups()
     internal var sourceBubble: TutorialSourceBubble? = null
     internal var activeStepReader: TutorialStepReader? = null
     private var disposed = false
@@ -50,7 +51,12 @@ class TutorialService(internal val project: Project) : Disposable {
         return AutoCloseable { listeners -= listener }
     }
     fun changed(id: String) {
-        if (!disposed && !project.isDisposed) SwingUtilities.invokeLater { if (!disposed && !project.isDisposed) listeners.forEach { it(id) } }
+        if (!disposed && !project.isDisposed) SwingUtilities.invokeLater {
+            if (!disposed && !project.isDisposed) {
+                if (id.startsWith("tut_")) resourcePopups.refresh(id, if (store.isUnavailable(id)) null else store.resource(id))
+                listeners.forEach { it(id) }
+            }
+        }
     }
 
     fun document(id: String): Document {
@@ -226,6 +232,7 @@ class TutorialService(internal val project: Project) : Disposable {
 
     private fun beginDeletion(id: String, revision: Int?) {
         if (!store.beginDeletion(id, revision)) return
+        resourcePopups.refresh(id, null)
         documents[id]?.setReadOnly(true)
         views[id]?.toList()?.forEach(AutoCloseable::close)
         val manager = FileEditorManager.getInstance(project)
@@ -241,7 +248,7 @@ class TutorialService(internal val project: Project) : Disposable {
         }
     }
 
-    override fun dispose() { disposed = true; confirmedWrites.close(); deletion.close(); views.values.flatMap { it.toList() }.forEach(AutoCloseable::close); views.clear(); sources.close(); listeners.clear(); store.close() }
+    override fun dispose() { disposed = true; confirmedWrites.close(); deletion.close(); resourcePopups.close(); views.values.flatMap { it.toList() }.forEach(AutoCloseable::close); views.clear(); sources.close(); listeners.clear(); store.close() }
 }
 
 /** MCP 后台协程与编辑器共用同一个串行 UI 入口。 */

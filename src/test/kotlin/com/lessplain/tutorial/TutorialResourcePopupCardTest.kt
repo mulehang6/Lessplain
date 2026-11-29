@@ -123,6 +123,41 @@ class TutorialResourcePopupCardTest {
         }
     }
 
+    @Test fun `project resource outlives its card and a replacement card toggles the same window`() {
+        TutorialMcpFixture("TutorialPinnedResource").use { fixture ->
+            fixture.onEdt { uiRead {
+                val popups = fixture.tutorials.resourcePopups
+                val initial = TutorialSimulation("timing", "kotlin", "println(1)", emptyList())
+                val views = mutableListOf<TestResourceView>()
+                val windows = mutableListOf<JBPopup>()
+                fun card(value: TutorialSimulation) = TutorialResourcePopupCard("模拟", AllIcons.Actions.Execute, value, "例子",
+                    fallbackTitle = { it.id }, summary = { "" },
+                    createView = { TestResourceView(it.revision).also(views::add) },
+                    refreshView = { view, resource -> view.value = resource.revision },
+                    present = { popup, _ -> windows += popup },
+                    slot = popups.simulation("tut_lesson", initial.id),
+                )
+                val first = card(initial)
+                first.button.doClick(0)
+                first.close()
+                assertEquals(0, views.single().closeCount)
+                val updated = initial.copy(revision = 2)
+                popups.refresh("tut_lesson", TutorialResourceState(simulations = listOf(updated)))
+                assertEquals(2, views.single().value)
+                val next = card(updated)
+                try {
+                    assertContains(next.button.accessibleContext.accessibleName, "收起模拟")
+                    next.button.doClick(0)
+                    assertTrue(windows.single().isDisposed)
+                    next.button.doClick(0)
+                    popups.refresh("tut_lesson", TutorialResourceState())
+                    assertTrue(windows.all { it.isDisposed })
+                    assertTrue(views.all { it.closeCount == 1 })
+                } finally { next.close() }
+            } }
+        }
+    }
+
     private fun slots(preview: TutorialPreviewPane) = preview.model.parts.mapNotNull { part ->
         StyleConstants.getComponent(preview.styledDocument.getCharacterElement(part.from).attributes)
     }

@@ -31,7 +31,9 @@ import javax.swing.SwingConstants
 import javax.swing.text.View
 
 /** 模拟与原生工具栏共处一个边框内，播放和布局切换只更新本组件。 */
-internal class TutorialSimulationView(private val editor: Editor, val playback: SimulationPlayback) : RoundedPanel(), AutoCloseable, Scrollable {
+internal class TutorialSimulationView(editor: Editor, val playback: SimulationPlayback) : RoundedPanel(), AutoCloseable, Scrollable {
+    private val project = editor.project
+    private val scheme = editor.colorsScheme
     val code = JTextPane().apply { isEditable = false }
     val terminal = JTextPane().apply { isEditable = false }
     private val codeFrame = textFrame("示例代码", code)
@@ -57,7 +59,7 @@ internal class TutorialSimulationView(private val editor: Editor, val playback: 
             val anchor = event.inputEvent?.component as? javax.swing.JComponent ?: toolbar.component
             showNativeMenu(anchor, playback.resource.scenarios.mapIndexed { index, scenario ->
                 NativeMenuItem(scenario.label) { playback.select(index); updateStep() }
-            }, Point(0, anchor.height), project = editor.project)
+            }, Point(0, anchor.height), project = project)
         },
         control("切换横排／上下排", AllIcons.Actions.SplitHorizontally, { playback.hasTerminal }) { useStackedLayout(!stacked) },
     )
@@ -95,13 +97,13 @@ internal class TutorialSimulationView(private val editor: Editor, val playback: 
             animation.reset()
             code.text = value.code
         }
-        val font = editor.colorsScheme.getFont(EditorFontType.PLAIN)
+        val font = scheme.getFont(EditorFontType.PLAIN)
         listOf(code, terminal).forEach { pane ->
             pane.font = font
-            pane.foreground = editor.colorsScheme.defaultForeground
-            pane.background = editor.colorsScheme.defaultBackground
+            pane.foreground = scheme.defaultForeground
+            pane.background = scheme.defaultBackground
         }
-        styleTutorialCode(code.styledDocument, 0, value.code, value.language, editor)
+        styleTutorialCode(code.styledDocument, 0, value.code, value.language, project, scheme)
         updateStep()
     }
 

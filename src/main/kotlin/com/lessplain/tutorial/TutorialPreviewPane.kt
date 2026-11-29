@@ -157,7 +157,7 @@ internal class TutorialPreviewPane(
                     }
                 }, false)
             }
-            if (block.kind == "code") styleTutorialCode(styledDocument, part.from, part.mapped.text, block.language, appearance)
+            if (block.kind == "code") styleTutorialCode(styledDocument, part.from, part.mapped.text, block.language, appearance.project, appearance.colorsScheme)
         }
         caretPosition = model.visibleAt(oldCaret).coerceAtMost(document.length)
         if (selection != null) select(model.visibleAt(selection.first), model.visibleAt(selection.last + 1))
@@ -173,6 +173,7 @@ internal class TutorialPreviewPane(
                     createView = { TutorialDiagramView(service, tutorialId, it) },
                     refreshView = TutorialDiagramView::refresh,
                     focus = { it.canvas },
+                      slot = service.resourcePopups.diagram(tutorialId, value.id),
                 )
             }.also { it.refresh(value, block.resourceTitle) }
         }
@@ -186,6 +187,7 @@ internal class TutorialPreviewPane(
                     refreshView = TutorialSimulationView::refresh,
                     content = { JBScrollPane(it).apply { horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER } },
                     focus = { it.code },
+                      slot = service.resourcePopups.simulation(tutorialId, value.id),
                 )
             }.also { it.refresh(value, block.resourceTitle) }
         }

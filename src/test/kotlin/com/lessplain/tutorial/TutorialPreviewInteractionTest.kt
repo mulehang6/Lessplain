@@ -76,7 +76,7 @@ class TutorialPreviewInteractionTest {
         try {
             val code = "val message = \"中文😀\"; println(message)"
             val text = JTextPane().apply { this.text = code; font = view.editor.colorsScheme.getFont(com.intellij.openapi.editor.colors.EditorFontType.PLAIN) }
-            styleTutorialCode(text.styledDocument, 0, code, "kotlin", view.editor)
+            styleTutorialCode(text.styledDocument, 0, code, "kotlin", view.editor.project, view.editor.colorsScheme)
             assertTrue(text.styledDocument.defaultRootElement.getElement(0).elementCount > 4)
             val shapes = mutableListOf<Rectangle>()
             text.highlighter.addHighlight(0, code.length, TutorialRangePainter { _, bounds -> shapes += bounds })

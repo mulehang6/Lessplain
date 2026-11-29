@@ -1,8 +1,9 @@
 package com.lessplain.tutorial
 
-import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.colors.EditorColorsScheme
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.fileTypes.SyntaxHighlighterFactory
+import com.intellij.openapi.project.Project
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.Rectangle
@@ -11,13 +12,14 @@ import javax.swing.text.StyleConstants
 import javax.swing.text.StyledDocument
 
 /** 使用 IDE 当前配色，整段词法分析保留多行 token 的上下文。 */
-internal fun styleTutorialCode(document: StyledDocument, start: Int, code: String, language: String, editor: Editor) {
+internal fun styleTutorialCode(document: StyledDocument, start: Int, code: String, language: String,
+                               project: Project?, scheme: EditorColorsScheme) {
     val type = FileTypeManager.getInstance().getFileTypeByExtension(if (language == "kotlin") "kt" else language)
-    val highlighter = SyntaxHighlighterFactory.getSyntaxHighlighter(type, editor.project, null) ?: return
+    val highlighter = SyntaxHighlighterFactory.getSyntaxHighlighter(type, project, null) ?: return
     val lexer = highlighter.highlightingLexer
     lexer.start(code)
     while (lexer.tokenType != null) {
-        val color = highlighter.getTokenHighlights(requireNotNull(lexer.tokenType)).mapNotNull { editor.colorsScheme.getAttributes(it)?.foregroundColor }.lastOrNull()
+        val color = highlighter.getTokenHighlights(requireNotNull(lexer.tokenType)).mapNotNull { scheme.getAttributes(it)?.foregroundColor }.lastOrNull()
         if (color != null) document.setCharacterAttributes(start + lexer.tokenStart, lexer.tokenEnd - lexer.tokenStart, SimpleAttributeSet().apply { StyleConstants.setForeground(this, color) }, false)
         lexer.advance()
     }

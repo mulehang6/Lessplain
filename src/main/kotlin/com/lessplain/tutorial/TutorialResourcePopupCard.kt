@@ -1,10 +1,7 @@
 package com.lessplain.tutorial
 
 import com.intellij.openapi.ui.popup.JBPopup
-import com.intellij.openapi.ui.popup.JBPopupListener
-import com.intellij.openapi.ui.popup.LightweightWindowEvent
 import com.intellij.openapi.ui.popup.util.PopupUtil
-import com.intellij.openapi.util.Disposer
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.lessplain.ui.RoundedPanel
@@ -33,10 +30,8 @@ internal class TutorialResourcePopupCard<T, V>(
     private val content: (V) -> JComponent = { it },
     private val focus: (V) -> JComponent = { it },
     private val present: (JBPopup, JComponent) -> Unit = { popup, card -> popup.showUnderneathOf(card) },
+    private val slot: TutorialPopupSlot<T> = TutorialPopupSlot(),
 ) : RoundedPanel(), AutoCloseable where V : JComponent, V : AutoCloseable {
-    private class Open<V>(val popup: JBPopup, val view: V)
-
-    private var open: Open<V>? = null
     private var closed = false
     private val displayTitle get() = title.lineSequence().joinToString(" ").trim().ifBlank { fallbackTitle(resource) }
     private val titleLabel = JLabel("", icon, JLabel.LEADING).apply { putClientProperty("html.disable", true) }
@@ -53,6 +48,7 @@ internal class TutorialResourcePopupCard<T, V>(
             override fun actionPerformed(event: ActionEvent) = doClick(0)
         })
     }
+    private val attachment = slot.attach(::updateLabel)
 
     init {
         add(button, BorderLayout.CENTER)
@@ -62,7 +58,8 @@ internal class TutorialResourcePopupCard<T, V>(
     fun refresh(next: T, title: String = this.title) {
         resource = next
         this.title = title
-        open?.let { refreshView(it.view, next); it.popup.setCaption(popupTitle()) }
+        slot.refresh(next)
+        slot.caption(popupTitle())
         updateLabel()
     }
 
@@ -70,7 +67,7 @@ internal class TutorialResourcePopupCard<T, V>(
 
     private fun updateLabel() {
         titleLabel.text = "$displayTitle  ·  ${summary(resource)}"
-        toggleLabel.text = if (open == null) "打开$kind" else "收起$kind"
+        toggleLabel.text = if (slot.isOpen) "收起$kind" else "打开$kind"
         toggleLabel.foreground = UIUtil.getLabelDisabledForeground()
         button.accessibleContext.accessibleName = "${toggleLabel.text}：${titleLabel.text}"
         button.toolTipText = titleLabel.text
@@ -78,8 +75,8 @@ internal class TutorialResourcePopupCard<T, V>(
 
     private fun toggle() {
         if (closed) return
-        if (open != null) {
-            closePopup()
+        if (slot.isOpen) {
+            slot.close()
             return
         }
         val view = createView(resource)
@@ -88,42 +85,22 @@ internal class TutorialResourcePopupCard<T, V>(
             add(content(view), BorderLayout.CENTER)
         }
         val popup = try {
-            nativePopupBuilder(host, focus(view), popupTitle(), cancelOnOutside = true)
+            nativePopupBuilder(host, focus(view), popupTitle(), cancelOnOutside = false)
                 .setResizable(true).setLocateWithinScreenBounds(true)
-                .setCancelOnWindowDeactivation(false).createPopup()
+                .setBelongsToGlobalPopupStack(false).setMayBeParent(true).createPopup()
         } catch (failure: Throwable) {
             view.close()
             throw failure
         }
-        val entry = Open(popup, view)
-        open = entry
         PopupUtil.setPopupToggleComponent(popup, button)
-        popup.addListener(object : JBPopupListener {
-            override fun onClosed(event: LightweightWindowEvent) = release(entry)
-        })
-        Disposer.register(popup) { release(entry) }
-        updateLabel()
-        try { present(popup, button) } catch (failure: Throwable) { closePopup(); throw failure }
-    }
-
-    private fun release(entry: Open<V>) {
-        if (open !== entry) return
-        open = null
-        try { entry.view.close() } finally { updateLabel() }
-    }
-
-    private fun closePopup() {
-        val entry = open ?: return
-        try {
-            entry.popup.cancel()
-            if (!entry.popup.isDisposed) Disposer.dispose(entry.popup)
-        } finally {
-            release(entry)
-        }
+        val refresh = refreshView
+        slot.open(popup, resource, { refresh(view, it) }, view::close)
+        try { present(popup, button) } catch (failure: Throwable) { slot.close(); throw failure }
     }
 
     override fun close() {
+        if (closed) return
         closed = true
-        closePopup()
+        attachment.close()
     }
 }
