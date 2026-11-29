@@ -26,6 +26,7 @@
         <fileEditorProvider implementation="com.lessplain.diagram.UnderstandingFileEditorProvider"/>
         <fileEditorProvider implementation="com.lessplain.tutorial.TutorialEditorProvider"/>
         <editorTabTitleProvider implementation="com.lessplain.diagram.UnderstandingTabTitleProvider"/>
+        <iw.actionProvider implementation="com.lessplain.ide.SourceMaterialWidgetProvider"/>
         <toolWindow id="Understanding" factoryClass="com.lessplain.MyToolWindowFactory"
                     icon="AllIcons.Toolwindows.ToolWindowPalette"/>
         <notificationGroup id="code.comprehension.results" displayType="BALLOON"/>
@@ -62,6 +63,9 @@
                 text="提问" description="将所选代码的问题添加到当前源码节点" icon="AllIcons.General.QuestionDialog">
             <add-to-group group-id="Floating.CodeToolbar" anchor="first"/>
             <add-to-group group-id="EditorPopupMenu" anchor="first"/>
+        </action>
+        <action id="Lessplain.ShowEditorMaterials" class="com.lessplain.ui.ShowEditorMaterialsAction" text="查看 Lessplain 关联材料">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
     </actions>
 </idea-plugin>
