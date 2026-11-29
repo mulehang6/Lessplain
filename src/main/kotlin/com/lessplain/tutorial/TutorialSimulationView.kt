@@ -21,14 +21,17 @@ import com.lessplain.ui.showNativeMenu
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.Point
+import java.awt.Rectangle
 import javax.swing.Icon
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JTextPane
+import javax.swing.Scrollable
+import javax.swing.SwingConstants
 import javax.swing.text.View
 
 /** 模拟与原生工具栏共处一个边框内，播放和布局切换只更新本组件。 */
-internal class TutorialSimulationView(private val editor: Editor, val playback: SimulationPlayback) : RoundedPanel(), AutoCloseable {
+internal class TutorialSimulationView(private val editor: Editor, val playback: SimulationPlayback) : RoundedPanel(), AutoCloseable, Scrollable {
     val code = JTextPane().apply { isEditable = false }
     val terminal = JTextPane().apply { isEditable = false }
     private val codeFrame = textFrame("示例代码", code)
@@ -155,6 +158,16 @@ internal class TutorialSimulationView(private val editor: Editor, val playback: 
         val terminalHeight = if (playback.hasTerminal) measure(terminalFrame, terminal, if (stacked) contentWidth else contentWidth - codeWidth - gap) else 0
         val bodyHeight = if (stacked && playback.hasTerminal) codeHeight + gap + terminalHeight else maxOf(codeHeight, terminalHeight)
         return Dimension(available, insets.top + insets.bottom + header.preferredSize.height + gap + bodyHeight)
+    }
+
+    override fun getPreferredScrollableViewportSize() = preferredSize
+    override fun getScrollableTracksViewportWidth() = true
+    override fun getScrollableTracksViewportHeight() = false
+    override fun getScrollableUnitIncrement(visibleRect: Rectangle, orientation: Int, direction: Int) =
+        code.getFontMetrics(code.font).height
+    override fun getScrollableBlockIncrement(visibleRect: Rectangle, orientation: Int, direction: Int): Int {
+        val extent = if (orientation == SwingConstants.VERTICAL) visibleRect.height else visibleRect.width
+        return extent.coerceAtLeast(1)
     }
 
     private fun measure(frame: RoundedPanel, pane: JTextPane, width: Int): Int {

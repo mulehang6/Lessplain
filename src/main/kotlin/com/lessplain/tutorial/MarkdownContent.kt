@@ -10,7 +10,16 @@ internal data class MappedText(val text: String, val offsets: List<Int>, val sty
 }
 
 internal data class TextStyle(val start: Int, val end: Int, val kind: String, val href: String? = null)
-internal data class MarkdownContent(val start: Int, val end: Int, val kind: String, val text: MappedText, val language: String = "", val resourceId: String = "", val sourceId: String? = null)
+internal data class MarkdownContent(
+    val start: Int,
+    val end: Int,
+    val kind: String,
+    val text: MappedText,
+    val language: String = "",
+    val resourceId: String = "",
+    val sourceId: String? = null,
+    val resourceTitle: String = "",
+)
 
 /** 使用平台 GFM 解析器确定块边界，再生成保留源范围的有限预览模型。 */
 internal fun parseMarkdown(markdown: String): List<MarkdownContent> {
@@ -29,7 +38,8 @@ internal fun parseMarkdown(markdown: String): List<MarkdownContent> {
         when {
             !code && raw.trimStart().startsWith("<!-- lessplain:step") ->
                 listOf(MarkdownContent(start, end, "step", mappedPlain(raw, start)))
-            resource != null -> listOf(MarkdownContent(start, end, resource.kind, mappedPlain(raw, start), resourceId = resource.id))
+            resource != null -> listOf(MarkdownContent(start, end, resource.kind, mappedPlain(raw, start),
+                resourceId = resource.id, resourceTitle = resource.title))
             code -> listOf(markdownCode(raw, start, end, node.type == MarkdownElementTypes.CODE_FENCE))
             node.type.toString().contains("TABLE") && references.isEmpty() -> listOf(MarkdownContent(start, end, "table", mappedPlain(raw, start)))
             else -> {
@@ -45,7 +55,8 @@ internal fun parseMarkdown(markdown: String): List<MarkdownContent> {
                     references.forEach { image ->
                         textUntil(image.start - start)
                         add(MarkdownContent(image.start, image.end,
-                            image.kind, mappedPlain(markdown.substring(image.start, image.end), image.start), resourceId = image.id))
+                            image.kind, mappedPlain(markdown.substring(image.start, image.end), image.start),
+                            resourceId = image.id, resourceTitle = image.title))
                         cursor = image.end - start
                     }
                     textUntil(raw.length)

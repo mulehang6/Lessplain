@@ -37,7 +37,7 @@ internal class TutorialSourceBubble(
     private var measured = Dimension(1, 1)
     private var measuredViewportWidth = -1
     private val lifetime = Disposer.newDisposable("Lessplain source bubble")
-    internal val preview = TutorialPreviewPane(view.document, service, view.id, target).apply {
+    internal val preview = TutorialPreviewPane(view.document, service, view.id, target, inlineResources = false).apply {
         hideHeadings = true
         margin = JBUI.insets(10, 12)
         caret = object : javax.swing.text.DefaultCaret() {

@@ -11,6 +11,7 @@ class MarkdownResourcesTest : MarkdownParsingTest() {
         val blocks = parseMarkdown(markdown)
         val resources = blocks.filter { it.kind in listOf("diagram", "simulation") }
         assertEquals(listOf("delivery", "cold_flow"), resources.map { it.resourceId })
+        assertEquals(listOf("图", "模拟"), resources.map { it.resourceTitle })
         assertEquals(listOf(image, simulation), resources.map { markdown.substring(it.start, it.end) })
         assertTrue(blocks.any { it.kind == "heading1" })
     }
@@ -33,8 +34,17 @@ class MarkdownResourcesTest : MarkdownParsingTest() {
         val markdown = "` 未闭合 ![图\\]例](lessplain://diagram/delivery)"
         val reference = resourceReferences(markdown, 8).single()
         assertEquals("delivery", reference.id)
+        assertEquals("图]例", reference.title)
         assertEquals(8 + markdown.indexOf('!'), reference.start)
         assertEquals(8 + markdown.length, reference.end)
+    }
+
+    @Test fun `standalone resource titles unescape punctuation and keep source offsets`() {
+        val markdown = """![状态\(State\)图\]😀](lessplain://diagram/delivery)"""
+        val block = parseMarkdown(markdown).single()
+        assertEquals("状态(State)图]😀", block.resourceTitle)
+        assertEquals(markdown, markdown.substring(block.start, block.end))
+        assertEquals("", parseMarkdown("![](lessplain://simulation/cold)").single().resourceTitle)
     }
     @Test fun `indented code and indented fences never become resource components`() {
         val image = "![图](lessplain://diagram/delivery)"

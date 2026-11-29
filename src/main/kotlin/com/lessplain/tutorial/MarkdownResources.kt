@@ -1,10 +1,11 @@
 package com.lessplain.tutorial
 
-internal data class MarkdownResource(val start: Int, val end: Int, val kind: String, val id: String)
+internal data class MarkdownResource(val start: Int, val end: Int, val kind: String, val id: String, val title: String)
 
 /** 块级解析后识别教程专用图片引用；转义内容与代码跨度保持为普通 Markdown。 */
 internal fun resourceReferences(raw: String, sourceStart: Int): List<MarkdownResource> {
-    val pattern = Regex("!\\[(?:[^]\\\\]|\\\\.)*]\\(lessplain://(diagram|simulation)/([A-Za-z0-9_.-]+)\\)")
+    val pattern = Regex("""!\[((?:[^\]\\]|\\.)*)]\(lessplain://(diagram|simulation)/([A-Za-z0-9_.-]+)\)""")
+    val escapedPunctuation = Regex("""\\(\p{Punct})""")
     return buildList {
         var cursor = 0
         while (cursor < raw.length) {
@@ -22,8 +23,9 @@ internal fun resourceReferences(raw: String, sourceStart: Int): List<MarkdownRes
                 '!' -> {
                     val match = pattern.matchAt(raw, cursor)
                     if (match == null) cursor++ else {
-                        add(MarkdownResource(sourceStart + cursor, sourceStart + match.range.last + 1,
-                            match.groupValues[1], match.groupValues[2]))
+                        val (alt, kind, id) = match.destructured
+                        val title = escapedPunctuation.replace(alt) { it.groupValues[1] }
+                        add(MarkdownResource(sourceStart + cursor, sourceStart + match.range.last + 1, kind, id, title))
                         cursor = match.range.last + 1
                     }
                 }

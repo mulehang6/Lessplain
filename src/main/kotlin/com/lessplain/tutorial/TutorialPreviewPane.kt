@@ -1,14 +1,20 @@
 package com.lessplain.tutorial
 
+import com.intellij.icons.AllIcons
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.colors.EditorFontType
+import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import com.lessplain.diagram.GraphControlIcon
+import com.lessplain.diagram.GraphControlIconKind
 import java.awt.Dimension
 import java.awt.Point
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JTextPane
+import javax.swing.ScrollPaneConstants
 import javax.swing.text.ComponentView
 import javax.swing.text.SimpleAttributeSet
 import javax.swing.text.StyleConstants
@@ -19,7 +25,13 @@ import javax.swing.text.View
 import javax.swing.text.ViewFactory
 
 /** 单一只读文本流提供跨段落选择，资源使用真实组件，不拦截文本命中。 */
-internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.Document, private val service: TutorialService, private val tutorialId: String, private val appearance: Editor) : JTextPane(), AutoCloseable {
+internal class TutorialPreviewPane(
+    sourceDocument: Document,
+    private val service: TutorialService,
+    private val tutorialId: String,
+    private val appearance: Editor,
+    private val inlineResources: Boolean = true,
+) : JTextPane(), AutoCloseable {
     var model = TutorialPreviewModel("")
         private set
     private var markdown: String? = null
@@ -29,6 +41,8 @@ internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.D
     private var renderedRange: IntRange? = null
     private val diagrams = mutableMapOf<String, TutorialDiagramView>()
     private val simulations = mutableMapOf<String, TutorialSimulationView>()
+    private val diagramCards = mutableMapOf<String, TutorialResourcePopupCard<TutorialDiagram, TutorialDiagramView>>()
+    private val simulationCards = mutableMapOf<String, TutorialResourcePopupCard<TutorialSimulation, TutorialSimulationView>>()
     private val slots = mutableMapOf<String, ResourceSlot>()
     var rebuilding = false
         private set
@@ -71,10 +85,14 @@ internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.D
         val installed = slots.keys.map { it.substringBefore('#') }.toSet()
         if (next != markdown || key != fontKey || sourceRange != renderedRange || available.intersect(referenced) != installed) {
             rebuilding = true
-            try { rebuild(next, key, reading) } finally { rebuilding = false }
+            try { rebuild(next, key, reading, resources, available) } finally { rebuilding = false }
         }
-        resources.diagrams.forEach { value -> diagrams.filterKeys { it.substringBefore('#') == "diagram/${value.id}" }.values.forEach { it.refresh(value) } }
-        resources.simulations.forEach { value -> simulations.filterKeys { it.substringBefore('#') == "simulation/${value.id}" }.values.forEach { it.refresh(value) } }
+        val diagramsById = resources.diagrams.associateBy { "diagram/${it.id}" }
+        val simulationsById = resources.simulations.associateBy { "simulation/${it.id}" }
+        diagrams.forEach { (key, view) -> diagramsById[key.substringBefore('#')]?.let(view::refresh) }
+        simulations.forEach { (key, view) -> simulationsById[key.substringBefore('#')]?.let(view::refresh) }
+        diagramCards.forEach { (key, card) -> diagramsById[key.substringBefore('#')]?.let { card.refresh(it) } }
+        simulationCards.forEach { (key, card) -> simulationsById[key.substringBefore('#')]?.let { card.refresh(it) } }
         highlighter.removeAllHighlights()
         val annotations = if (supplementalMarkdown == null) service.store.annotations(tutorialId).filterNot { it.orphaned } else emptyList()
         annotationInkRuns(annotations).forEach { run ->
@@ -85,7 +103,7 @@ internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.D
         return reading.top
     }
 
-    private fun rebuild(next: String, key: String, reading: PreviewPosition) {
+    private fun rebuild(next: String, key: String, reading: PreviewPosition, resources: TutorialResourceState, available: Set<String>) {
         val selection = reading.selection
         val oldCaret = reading.caret
         model = TutorialPreviewModel(next, sourceRange, !hideHeadings); markdown = next; fontKey = key; renderedRange = sourceRange
@@ -94,9 +112,7 @@ internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.D
             val id = "${it.block.kind}/${it.block.resourceId}"
             "$id#${occurrences.merge(id, 1, Int::plus)}"
         }
-        slots.keys.filterNot { it in resourceKeys.values }.toList().forEach { slots.remove(it) }
-        diagrams.keys.filterNot { it in resourceKeys.values }.toList().forEach { diagrams.remove(it)?.close() }
-        simulations.keys.filterNot { it in resourceKeys.values }.toList().forEach { simulations.remove(it)?.close() }
+        keepResources(resourceKeys.values.filterTo(hashSetOf()) { it.substringBefore('#') in available })
         text = model.text
         val ui = UIUtil.getLabelFont()
         val scale = appearance.colorsScheme.editorFontSize.toFloat() / com.intellij.openapi.editor.colors.EditorColorsManager.getInstance().globalScheme.editorFontSize.coerceAtLeast(1)
@@ -125,7 +141,7 @@ internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.D
                 }
                 block.kind in setOf("diagram", "simulation") -> {
                     val occurrence = resourceKeys.getValue(part)
-                    val child = resource(block, occurrence) ?: return@forEach
+                    val child = resource(block, occurrence, resources) ?: return@forEach
                     val slot = slots.getOrPut(occurrence) { ResourceSlot(child) }
                     StyleConstants.setComponent(attrs, slot)
                 }
@@ -147,12 +163,41 @@ internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.D
         if (selection != null) select(model.visibleAt(selection.first), model.visibleAt(selection.last + 1))
     }
 
-    private fun resource(block: MarkdownContent, occurrence: String): JComponent? {
-        val state = service.store.resource(tutorialId)
-        return when (block.kind) {
-            "diagram" -> state.diagrams.find { it.id == block.resourceId }?.let { value -> diagrams.getOrPut(occurrence) { TutorialDiagramView(service, tutorialId, value) } }
-            "simulation" -> state.simulations.find { it.id == block.resourceId }?.let { value -> simulations.getOrPut(occurrence) { TutorialSimulationView(appearance, SimulationPlayback(value)) } }
-            else -> null
+    private fun resource(block: MarkdownContent, occurrence: String, state: TutorialResourceState): JComponent? = when (block.kind) {
+        "diagram" -> state.diagrams.find { it.id == block.resourceId }?.let { value ->
+            if (inlineResources) diagrams.getOrPut(occurrence) { TutorialDiagramView(service, tutorialId, value) }
+            else diagramCards.getOrPut(occurrence) {
+                TutorialResourcePopupCard("插图", GraphControlIcon(GraphControlIconKind.ARRANGE), value, block.resourceTitle,
+                    fallbackTitle = { it.graph.clusters.firstOrNull()?.label.orEmpty().ifBlank { it.id } },
+                    summary = { "${it.graph.nodes.size} 个节点" },
+                    createView = { TutorialDiagramView(service, tutorialId, it) },
+                    refreshView = TutorialDiagramView::refresh,
+                    focus = { it.canvas },
+                )
+            }.also { it.refresh(value, block.resourceTitle) }
+        }
+        "simulation" -> state.simulations.find { it.id == block.resourceId }?.let { value ->
+            if (inlineResources) simulations.getOrPut(occurrence) { createSimulation(value) }
+            else simulationCards.getOrPut(occurrence) {
+                TutorialResourcePopupCard("模拟", AllIcons.Actions.Execute, value, block.resourceTitle,
+                    fallbackTitle = { it.scenarios.firstOrNull()?.label.orEmpty().ifBlank { it.id } },
+                    summary = { "${it.scenarios.size} 个情境" },
+                    createView = ::createSimulation,
+                    refreshView = TutorialSimulationView::refresh,
+                    content = { JBScrollPane(it).apply { horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER } },
+                    focus = { it.code },
+                )
+            }.also { it.refresh(value, block.resourceTitle) }
+        }
+        else -> null
+    }
+
+    private fun createSimulation(value: TutorialSimulation) = TutorialSimulationView(appearance, SimulationPlayback(value))
+
+    private fun keepResources(keys: Set<String>) {
+        slots.keys.retainAll(keys)
+        for (views in listOf(diagrams, simulations, diagramCards, simulationCards)) {
+            views.keys.filterNot(keys::contains).forEach { key -> views.remove(key)?.close() }
         }
     }
     fun sourceAt(point: Point) = model.sourceAt(viewToModel2D(point))
@@ -190,7 +235,10 @@ internal class TutorialPreviewPane(sourceDocument: com.intellij.openapi.editor.D
         if (href.startsWith("lessplain://source/")) service.attempt { service.sources.reveal(href.substringAfterLast('/')) }
         else com.intellij.ide.BrowserUtil.browse(href)
     }
-    override fun close() { tracking.close(); diagrams.values.forEach { it.close() }; diagrams.clear(); simulations.values.forEach { it.close() }; simulations.clear(); slots.clear() }
+    override fun close() {
+        tracking.close()
+        keepResources(emptySet())
+    }
 
     private inner class ResourceSlot(private val child: JComponent) : JPanel(java.awt.BorderLayout()) {
         init {
