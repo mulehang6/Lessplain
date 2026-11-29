@@ -30,10 +30,14 @@
 {"path":"src/Runner.kt","context":"if (ready) {\n    execute()\n}","focus":"if (ready) {\n    execute()\n}"}
 ~~~
 
-保存配套节点教程后主动调用 `lessplain_link` 绑定来源节点，默认省略 `stepId` 关联整篇文件。共用前置省略 `nodeId` 关联整张图；传 `stepId` 可指定一步。重复调用保留一条关系。文件夹引用和移除引用在 IDE 里操作。
+为每个节点保存一个配套入口。绑定单篇教程传 `tutorialId`，绑定现有目录传 `folderPath`，两者二选一。目录路径从外到内，目录绑定不得传 `stepId`。用户要求直达文件中的一步时才传 `stepId`。省略 `nodeId` 可绑定整图。相同引用重复调用只保留一条。
 
 ~~~json
 {"graphId":"graph_run","nodeId":"run","tutorialId":"tut_flow"}
+~~~
+
+~~~json
+{"graphId":"graph_run","nodeId":"run","folderPath":["执行入口","执行节点细讲"]}
 ~~~
 
 ## 理解图
@@ -64,7 +68,9 @@
 
 正文通过 `edits:[{find,replace}]` 定点改写，按顺序执行，每个 `find` 在当前正文必须唯一。插图和模拟各有版本，新增传 `expectedRevision:0`，更新传对应资源的版本。更新单项资源时用所属教程的 `id`，资源 ID 放进 `diagram` 或 `simulation`。用户移动或改名后的目录不因创建重试改变。
 
-图的配套教程默认用 `folderPath:["<图标题>"]`，子图用 `["<根图标题>","<子图标题>"]`。目录按提交顺序追加，按流程顺序保存节点文件。
+图的配套教程默认用 `folderPath:["<图标题>"]`，子图用 `["<根图标题>","<子图标题>"]`。确需拆成多篇时再追加一层节点专属目录，按阅读顺序保存该节点的文件。
+
+批量替换用户明确授权删除的旧教程时，可在逐篇删除请求传 `pruneEmptyFolders:true`，收起本次删除后没有条目的祖先目录。
 
 ~~~json
 {"id":"tut_flow","expectedRevision":0,"diagram":{"id":"delivery","graph":{"nodes":[{"id":"producer","label":"生产者"}],"edges":[]}}}
