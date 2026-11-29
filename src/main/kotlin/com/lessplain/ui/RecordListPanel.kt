@@ -20,7 +20,8 @@ import javax.swing.ListCellRenderer
 import javax.swing.ScrollPaneConstants
 import javax.swing.ToolTipManager
 
-internal data class RecordListItem(val key: String, val title: String, val recordId: String?, val pending: PendingResult? = null)
+internal data class RecordListItem(val key: String, val title: String, val recordId: String?, val pending: PendingResult? = null,
+    val summary: com.lessplain.storage.UnderstandingHistorySummary? = null)
 
 /** 历史和最近共用准确命中的原生列表；右键菜单是唯一删除入口。 */
 internal class RecordListPanel(private val service: UnderstandingService, allowDeletion: Boolean = true, private val choose: (RecordListItem) -> Unit) : JPanel(BorderLayout()), AutoCloseable {
@@ -46,7 +47,14 @@ internal class RecordListPanel(private val service: UnderstandingService, allowD
             ListSelectionPanel(owner.background, owner.selectionBackground.takeIf { active }, JBUI.insets(2, 2)).apply {
                 layout = BorderLayout()
                 border = JBUI.Borders.empty(8, 12)
-                if (value.pending != null) add(JLabel(UnreadDotIcon).apply { toolTipText = "有未读" }, BorderLayout.EAST)
+                add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, JBUI.scale(6), 0)).apply {
+                    isOpaque = false
+                    if (value.pending != null) add(JLabel(UnreadDotIcon).apply { toolTipText = "有未读" })
+                    value.summary?.let { summary ->
+                        if (summary.pending > 0) add(JLabel("待答 ${summary.pending}"))
+                        if (summary.tutorials > 0) add(JLabel("教程 ${summary.tutorials}"))
+                    }
+                }, BorderLayout.EAST)
                 add(JLabel(value.title).apply { putClientProperty("html.disable", true); font = UIUtil.getLabelFont(); foreground = if (active) owner.selectionForeground else owner.foreground })
             }
         }
@@ -76,7 +84,9 @@ internal class RecordListPanel(private val service: UnderstandingService, allowD
         ToolTipManager.sharedInstance().registerComponent(list)
         add(JBScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply { border = JBUI.Borders.empty(); viewportBorder = JBUI.Borders.empty() })
     }
-    fun records(values: List<UnderstandingRecord>, unread: Map<String, PendingResult> = emptyMap()) = items(values.map { RecordListItem(it.id, it.displayTitle ?: it.question, it.id, unread[it.id]) })
+    fun records(values: List<UnderstandingRecord>, unread: Map<String, PendingResult> = emptyMap(),
+        summaries: Map<String, com.lessplain.storage.UnderstandingHistorySummary> = emptyMap()) =
+        items(values.map { RecordListItem(it.id, it.displayTitle ?: it.question, it.id, unread[it.id], summaries[it.id]) })
     fun items(values: List<RecordListItem>) {
         val selected = list.selectedValue?.key
         val index = list.selectedIndex

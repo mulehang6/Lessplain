@@ -127,6 +127,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             if (historyVisible) PanelPage.HISTORY else PanelPage.CANVAS,
             service.panelRecordId, service.panelRootRecordId, service.panelLayers.toList(),
             if (historyVisible) historySearch else "", historyPage,
+            history.filterFilePath.takeIf { historyVisible },
         )
         if (request != next) {
             request = next
