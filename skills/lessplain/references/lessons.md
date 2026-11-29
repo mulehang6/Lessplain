@@ -6,8 +6,8 @@
 
 1. lessplain_context 获取 contextId 和 sourceId。
 2. 读源码，围绕用户当前知识缺口组织文字、代码、表格和必要插图。
-3. lessplain_tutorial_create 一次提交 title、markdown、diagrams、simulations。整个提交先校验。
-4. 核对返回 ID 和 revision，用户可从书本入口打开。
+3. lessplain_tutorial_create 一次提交 title、markdown、diagrams、simulations。配套图的教程用图标题作首次目录，按流程建文件。
+4. 核对返回 ID 和 revision。按下文建立图与教程的关联，读回确认每个必要讲解点都有稳定 ID 和正确的源码引用。
 
 Markdown 资源引用：
 
@@ -15,7 +15,13 @@ Markdown 资源引用：
 - 插图：![事件传递](lessplain://diagram/delivery)
 - 模拟：![情境对比](lessplain://simulation/cold_flow)
 
-diagram/simulation 的 ID 只在所属教程内有效。引用必须有对应资源；source ID 必须由插件解析。
+diagram/simulation 的 ID 只在所属教程内有效。图片方括号填写能独立读懂的标题，气泡用它显示单行入口。插图和模拟点开后都在浮窗操作，再点入口可收起。正文细读直接展示资源。引用需有对应资源，source ID 由插件解析。
+
+## 图配套教程
+
+- 根图按 `folderPath: ["<图标题>"]` 建目录。追问子图用 `["<根图标题>", "<子图标题>"]`。目录按创建顺序追加文件，按流程顺序为需要细讲的节点各建一份。占位节点和一句即可说清的透传节点可以略过。
+- 跨节点共用的前提写入 `00-共享前置`，用独立 step 组织。保存后用 `lessplain_link(graphId, tutorialId)` 关联整张图。节点文件保存后用 `lessplain_link(graphId, tutorialId, nodeId)` 关联来源节点。只有明确要直达一步时传 stepId。
+- 无图的专题教程用独立目录，例如 `["协程与取消", "第一遍"]`。已有教程先读回并更新原文。
 
 ## 分遍阅读
 
@@ -29,16 +35,23 @@ diagram/simulation 的 ID 只在所属教程内有效。引用必须有对应资
 
 例如 `val source = window.findConversationOrNull(id) ?: return failure(...)`，先核实并说明 window 所代表的对象及其在当前操作中的职责，接着交代查找目标与找不到时的结果。读者只缺对象背景时，补这段背景即可，无需展开查找函数的完整实现。示例中的具体类型与职责要由项目源码核实，不能照搬到其他工程。
 
-已有教程先查阅并更新原文。新教程可用 folderPath:["Agent 完整流程","第一遍"] 建议首次目录位置，后续由用户整理。用户可以在 IDE 里手动引用图节点。
+## 前置知识的表达
 
-用户要求把教程与图串起来时，让导读关联承担概览的整张图，具体步骤关联对应节点。用图辨认流程位置，再用教程解释眼前代码和可以亲手验证的现象。
+| 读者需要理解什么 | 写在哪儿 |
+| --- | --- |
+| 局部协作、生命周期或状态流转 | 在当前教程 step 内用 `![可读图题](lessplain://diagram/id)`。图节点可关联真实源码。 |
+| 项目对象、接口或配置从哪里来 | 用声明处的前置 step 交代职责，再切到目标代码；按需查阅的声明用 `lessplain://source/...` 链接。 |
+| 条件、状态或参数的差异 | 用 2–3 列短表格，单元格保留关键词。 |
+| 语法糖或变换规则 | 用 2–5 行代码对照输入与结果。 |
+| 静读难以理解的异步或短路顺序 | 用有标题的预设模拟，代码控制在 6–8 短行以内；只在输出能解释差异时编排 stdout。 |
+| 一个术语或眼前代码的单一用途 | 用几句结论和一个具体例子。 |
 
 ## 源码联动的逐点讲解
 
-每个步骤解决一个理解问题。代码解释点的正文在对应高亮下方显示气泡；背景、类比和总结独立成无 source 的点，只在教程页阅读。讲到另一个需对照的字段或表达式时安排新的代码点，并解析其精确 focus，不让读者自行 Ctrl+F。关系本身需要整个代码块时可以高亮完整块。每点使用独立一行的稳定标记，紧接空行和正文：
+每个步骤解决一个理解问题。把必要前提放进 step，确保从目录或气泡逐步阅读时能看到。代码步骤的气泡显示在高亮下方；无 source 的背景、类比或总结同样在邻近源码旁显示。进入函数体时为关键调用、分支或表达式解析自己的 focus，图节点的签名锚点只负责概览定位。关系本身需要整个代码块时可高亮完整块。每步使用独立一行的稳定标记，接空行和正文。
 
 ~~~markdown
-<!-- lessplain:step window_background -->
+<!-- lessplain:step window_background source=src_type_declaration -->
 
 ## window 从哪里来
 
@@ -47,6 +60,8 @@ window 是控制器创建时传入的 [ChatWindowState](lessplain://source/src_t
 <!-- lessplain:step window_state source=src_window -->
 
 这里读取 window 保存的当前会话状态，用于后续查找会话。
+
+![窗口与会话的关系](lessplain://diagram/window_session)
 
 <!-- lessplain:step missing_conversation source=src_failure_expression -->
 

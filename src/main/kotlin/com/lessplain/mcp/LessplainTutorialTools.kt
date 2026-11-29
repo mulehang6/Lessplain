@@ -9,14 +9,14 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class LessplainTutorialTools : LessplainAnnotationSupport() {
     @McpTool(name = "lessplain_tutorial_create")
-    @McpDescription("原子校验并创建 Markdown 教程及全部插图/教学模拟。资源引用使用 lessplain://diagram/id、lessplain://simulation/id；源码链接使用 lessplain://source/sourceId。")
+    @McpDescription("原子校验并创建 Markdown 教程及全部插图和教学模拟。为 lessplain://diagram/id、lessplain://simulation/id 的图片引用填写可读标题，供源码气泡的浮窗入口使用。源码链接使用 lessplain://source/sourceId。")
     suspend fun tutorialCreate(
         @McpDescription("冻结上下文的 contextId。") contextId: String,
         @McpDescription("教程标题。") title: String,
         @McpDescription("完整的 Markdown 正文。") markdown: String,
         @McpDescription("正文引用的插图。") diagrams: List<TutorialDiagram> = emptyList(),
         @McpDescription("正文引用的预设教学模拟。") simulations: List<TutorialSimulation> = emptyList(),
-        @McpDescription("首次放置的目录名称，从外到内，留空使用默认目录。") folderPath: List<String> = emptyList(),
+        @McpDescription("首次放置的目录名称，从外到内。图的配套教程默认使用图标题，追问子图依次使用根图标题、子图标题。") folderPath: List<String> = emptyList(),
     ): McpToolCallResult = writeResult("tutorial_create",
         listOf(contextId, title, markdown, diagrams, simulations).let { if (folderPath.isEmpty()) it else it + listOf(folderPath) },
         afterCommit = { key, reply ->

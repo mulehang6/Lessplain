@@ -14,7 +14,7 @@ import com.lessplain.storage.sha256
 
 class LessplainGraphTools : LessplainAnnotationSupport() {
     @McpTool(name = "lessplain_graph_create")
-    @McpDescription("创建理解图，省略 parentId 为根图。节点 sourceId 对应完整函数、调用或逻辑块，从上下文或 source_resolve 获取。")
+    @McpDescription("创建理解图，省略 parentId 为根图。函数节点的 sourceId 只关注函数签名；调用与逻辑块节点关注完整片段。使用 source_resolve 取引用，同文件重名时扩大 context 消歧，focus 保持签名。")
     suspend fun graphCreate(
         @McpDescription("冻结上下文的 contextId。") contextId: String,
         @McpDescription("显示在图和历史记录中的标题。") title: String,
@@ -59,7 +59,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     suspend fun update(
         @McpDescription("修订图的 ID。") id: String? = null,
         @McpDescription("修订图使用的当前版本。") expectedRevision: Int? = null,
-        @McpDescription("修订后的完整图，源码引用应覆盖节点所述完整代码块。") graph: TutorialGraph? = null,
+        @McpDescription("修订后的完整图。函数节点只锚定签名，调用或逻辑块节点锚定完整片段。") graph: TutorialGraph? = null,
         @McpDescription("回答图侧问题，包含 questionId 和 markdown，可附 materialId。") answer: LessplainAnswerInput? = null,
         @McpDescription("明确指定要消费的缺陷反馈 ID。") feedbackIds: List<String>? = null,
     ): McpToolCallResult {

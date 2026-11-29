@@ -47,7 +47,7 @@ class LessplainQueryTools : LessplainToolsSupport() {
     }
 
     @McpTool(name = "lessplain_link")
-    @McpDescription("关联现有图与教程。省略 nodeId 关联整张图，省略 stepId 关联整篇教程。用户明确要求关联或从已有材料生成另一类材料时使用。")
+    @McpDescription("关联现有图与教程。保存配套节点教程后，主动传 graphId、nodeId、tutorialId 建立分屏联动；共用前置省略 nodeId 关联整张图。指定 stepId 可定位教程的一步。")
     suspend fun link(
         @McpDescription("现有理解图 ID。") graphId: String,
         @McpDescription("现有教程 ID。") tutorialId: String,

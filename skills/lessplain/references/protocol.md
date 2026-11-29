@@ -12,16 +12,28 @@
 | `lessplain_source_resolve` | `path`、`context`、`focus` | `sourceId` 和精确原文 |
 | `lessplain_link` | `graphId`、`tutorialId`，可选 `nodeId`、`stepId` | 两端的 ID |
 
-`path` 相对于 IDE 当前的工程根目录。`context` 是在文件里唯一出现的连续原文，`focus` 是在其中唯一出现的实际关注范围。图的函数节点用函数声明到函数体结束的完整原文，调用节点用含参数的完整调用，逻辑节点用完整代码块。可令 `context` 与 `focus` 都等于该块，文件中重复时再加大 `context`。教程的 `focus` 可以是单独字段或表达式。
+`path` 相对于 IDE 当前的工程根目录。`context` 必须是文件中唯一出现的连续原文，`focus` 必须在其中唯一出现。图的函数节点只关注签名，截止到函数体之前；同文件重名时扩大 `context`，`focus` 仍保留签名。调用节点关注含参数的完整调用，分支和逻辑节点关注完整代码块。教程步骤按讲解需要选字段、表达式或代码块。
 
 ~~~json
-{"path":"src/Runner.kt","context":"fun run() {\n    prepare()\n    execute()\n}","focus":"fun run() {\n    prepare()\n    execute()\n}"}
+{"path":"src/Runner.kt","context":"fun run(input: Input): Result","focus":"fun run(input: Input): Result"}
 ~~~
 
-省略 `nodeId` 关联整张图，省略 `stepId` 关联整篇教程。重复调用保留一条关系。只在用户明确要求关联或从已有材料生成另一类材料时调用。文件夹引用和移除引用在 IDE 里操作。
+同文件另有一处相同签名时，带上外层类声明定位这一处。
 
 ~~~json
-{"graphId":"graph_run","tutorialId":"tut_flow","stepId":"start"}
+{"path":"src/Runners.java","context":"class SafeRunner {\n    public Result run(Input input) {","focus":"public Result run(Input input)"}
+~~~
+
+逻辑节点的 focus 则覆盖整个分支。
+
+~~~json
+{"path":"src/Runner.kt","context":"if (ready) {\n    execute()\n}","focus":"if (ready) {\n    execute()\n}"}
+~~~
+
+保存配套节点教程后主动调用 `lessplain_link` 绑定来源节点，默认省略 `stepId` 关联整篇文件。共用前置省略 `nodeId` 关联整张图；传 `stepId` 可指定一步。重复调用保留一条关系。文件夹引用和移除引用在 IDE 里操作。
+
+~~~json
+{"graphId":"graph_run","nodeId":"run","tutorialId":"tut_flow"}
 ~~~
 
 ## 理解图
@@ -38,7 +50,7 @@
 读取图详情、教程列表和教程详情时，`sources` 中失效的源码条目会附加 `sourceIssue` 字符串，说明片段变化或定位失败的原因。正常条目省略该字段。旧的 `path`、`context` 和 `focus` 保留，可用来核对并重新绑定。仅修改文件中无关的位置时，仍能定位的引用不受影响。
 
 ~~~json
-{"contextId":"ctx_run","title":"执行入口","graph":{"nodes":[{"id":"run","label":"准备并执行","sourceId":"src_run_full"}],"edges":[],"clusters":[{"id":"main","label":"主流程","nodeIds":["run"]}]}}
+{"contextId":"ctx_run","title":"执行入口","graph":{"nodes":[{"id":"run","label":"准备并执行","sourceId":"src_run_signature"}],"edges":[],"clusters":[{"id":"main","label":"主流程","nodeIds":["run"]}]}}
 ~~~
 
 ## 教程
@@ -52,6 +64,8 @@
 
 正文通过 `edits:[{find,replace}]` 定点改写，按顺序执行，每个 `find` 在当前正文必须唯一。插图和模拟各有版本，新增传 `expectedRevision:0`，更新传对应资源的版本。更新单项资源时用所属教程的 `id`，资源 ID 放进 `diagram` 或 `simulation`。用户移动或改名后的目录不因创建重试改变。
 
+图的配套教程默认用 `folderPath:["<图标题>"]`，子图用 `["<根图标题>","<子图标题>"]`。目录按提交顺序追加，按流程顺序保存节点文件。
+
 ~~~json
 {"id":"tut_flow","expectedRevision":0,"diagram":{"id":"delivery","graph":{"nodes":[{"id":"producer","label":"生产者"}],"edges":[]}}}
 ~~~
@@ -60,7 +74,7 @@
 {"id":"tut_flow","expectedRevision":0,"simulation":{"id":"cold","language":"kotlin","code":"println(1)","scenarios":[{"id":"on","label":"打印","steps":[{"highlightLines":[1],"caption":"输出","stdout":"1\n"}]}]}}
 ~~~
 
-Markdown 用 `lessplain://source/sourceId` 链接真实源码，用 `lessplain://diagram/id` 和 `lessplain://simulation/id` 引用同篇教程的资源。步骤标记独占一行，后接空行和正文。标记的 ID 在教程内唯一，移动和修订时保留。背景步骤可省略 `source`。代码围栏可用 `kotlin source=src_ID`，点击时完整选中关联范围。
+Markdown 用 `lessplain://source/sourceId` 链接真实源码，用 `![事件传递](lessplain://diagram/id)` 和 `![冷热流对照](lessplain://simulation/id)` 引用同篇教程的资源。方括号里的标题用于源码气泡的单行浮窗入口。步骤标记独占一行，后接空行和正文。标记的 ID 在教程内唯一，移动和修订时保留。背景步骤可省略 `source`。代码围栏可用 `kotlin source=src_ID`，点击时完整选中关联范围。
 
 ~~~markdown
 <!-- lessplain:step start source=src_collect -->
@@ -80,4 +94,4 @@ Markdown 用 `lessplain://source/sourceId` 链接真实源码，用 `lessplain:/
 
 收到 `REVISION_CONFLICT` 时读回最新版本再处理。遇到 `AMBIGUOUS_SOURCE` 或 `AMBIGUOUS_FOCUS` 时修正原文范围。相同写入参数可重试。只有用户明确要求删除时才调用删除工具，成功后相同请求可以重试；旧创建或更新请求不能复活已删除内容。`PERSISTENCE_FAILED` 表示写入尚未可靠保存，`CLEANUP_PENDING` 表示教程已删除，剩余清理可在重试或重新打开项目时完成。
 
-保存图后由用户从图历史或通知打开。教程从书本入口打开。图与教程的双向引用可以在 IDE 管理，也可按用户请求调用链接工具添加。
+保存图后可从图历史或通知打开，教程可从目录或通知打开。图与教程的引用也可在 IDE 管理。
