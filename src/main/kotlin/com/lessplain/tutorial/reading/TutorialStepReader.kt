@@ -22,6 +22,8 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
     private var presentedId: String? = null
     private var currentId = reading.stepId
     private var points = emptyList<TutorialStep>()
+    private var preparedMarkdown: String? = null
+    private var preparedAnnotations = emptyList<TutorialAnnotation>()
     private var active = false
     private var pendingEntry = false
     private var closed = false
@@ -54,12 +56,19 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
 
     fun prepare() {
         if (closed) return
-        val oldIndex = points.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        points = tutorialReadingSteps(view.document.text, service.store.annotations(view.id))
-        if (points.none { it.id == currentId }) currentId = points.getOrNull(oldIndex.coerceAtMost((points.size - 1).coerceAtLeast(0)))?.id
-        if (currentSource != current?.sourceId || presentedId != null && presentedId != current?.id) stopFollowing()
-        currentSource = current?.sourceId
-        if (!view.stepMode) stopFollowing() else current?.let { bubble?.refresh(it) }
+        val markdown = view.document.text
+        val annotations = service.store.annotations(view.id)
+        if (markdown != preparedMarkdown || annotations != preparedAnnotations) {
+            val oldIndex = points.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+            points = tutorialReadingSteps(markdown, annotations)
+            preparedMarkdown = markdown
+            preparedAnnotations = annotations
+            if (points.none { it.id == currentId }) currentId = points.getOrNull(oldIndex.coerceAtMost(points.lastIndex))?.id
+        }
+        val point = current
+        if (currentSource != point?.sourceId || presentedId != null && presentedId != point?.id) stopFollowing()
+        currentSource = point?.sourceId
+        if (!view.stepMode) stopFollowing() else point?.let { bubble?.refresh(it) }
     }
 
     fun move(delta: Int) {

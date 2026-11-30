@@ -93,6 +93,7 @@ internal class TutorialCatalogTree(
     private val descendantReferences = mutableMapOf<DefaultMutableTreeNode, MutableMap<TutorialReferenceTarget, String>>()
     private val fileReferences = mutableMapOf<String, Collection<String>>()
     private val catalog get() = service.catalog
+    private val search = TutorialCatalogSearch(service.store::annotations)
     private var refreshing = false
     private var restoringViewport = false
     private var closed = false
@@ -384,6 +385,7 @@ internal class TutorialCatalogTree(
         val previousSelection = selected()?.key
         searching = query.isNotBlank()
         val byId = records.associateBy { it.id }
+        search.refresh(records)
         val items = catalog.snapshot()
         root.removeAllChildren()
         val reveal = mutableListOf<DefaultMutableTreeNode>()
@@ -446,7 +448,7 @@ internal class TutorialCatalogTree(
 
     private fun appendFile(parent: DefaultMutableTreeNode, item: CatalogItem, record: TutorialRecord, query: String,
                            reveal: MutableList<DefaultMutableTreeNode>) {
-        val (entries, matches) = searchTutorialOutline(record, service.store.annotations(record.id), query) ?: return
+        val (entries, matches) = search.find(record, query) ?: return
         val file = DefaultMutableTreeNode(Row(item, record))
         parent.add(file)
         val included = entries.filter { matches == null || it.id in matches }
