@@ -3,31 +3,31 @@ package com.lessplain
 import com.lessplain.core.StaticExplorer
 import com.lessplain.core.StepResult
 import com.lessplain.core.UnderstandingCore
+import com.lessplain.core.graph.FollowUpLayer
+import com.lessplain.core.graph.graphHierarchyEntries
+import com.lessplain.ide.source.EvidenceStatus
+import com.lessplain.ide.source.LocationStatus
+import com.lessplain.ide.source.matchAnchorText
+import com.lessplain.ide.source.symbolMatches
+import com.lessplain.model.BrowseState
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
-import com.lessplain.model.BrowseState
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingInputException
 import com.lessplain.model.validate
-import com.lessplain.ide.matchAnchorText
-import com.lessplain.ide.LocationStatus
-import com.lessplain.ide.EvidenceStatus
-import com.lessplain.ide.symbolMatches
-import com.lessplain.storage.sha256
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.ui.FollowUpLayer
-import com.lessplain.ui.graphHierarchyEntries
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.nio.file.Path
+import com.lessplain.storage.sha256
 import java.nio.file.Files
+import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class UnderstandingCoreTest {
     @TempDir lateinit var root: Path

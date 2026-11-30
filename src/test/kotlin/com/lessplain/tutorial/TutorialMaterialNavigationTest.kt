@@ -6,8 +6,9 @@ import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.storage.deleteRootRecord
 import com.lessplain.storage.sha256
-import org.junit.jupiter.api.Test
+import com.lessplain.tutorial.annotation.TutorialAnnotationPanel
 import kotlin.test.*
+import org.junit.jupiter.api.Test
 
 class TutorialMaterialNavigationTest {
     @Test fun `deleted tutorial updates only the external reference while preserving answer and draft input`() {

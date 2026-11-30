@@ -113,9 +113,9 @@ class TutorialMcpTest {
             assertEquals("fun run(): Flow<Event> = TODO()", tutorials.store.source(restoredSourceId).focus)
             assertEquals(0, tutorials.store.source(restoredSourceId).start)
             onEdt { uiRead {
-                val animation = com.lessplain.ide.SourceScrollAnimation()
+                val animation = com.lessplain.ide.source.SourceScrollAnimation()
                 try {
-                    com.lessplain.ide.navigateToSource(project, focusedAnchor, animation)
+                    com.lessplain.ide.source.navigateToSource(project, focusedAnchor, animation)
                     assertNull(FileEditorManager.getInstance(project).selectedTextEditor!!.selectionModel.selectedText)
                 } finally { animation.dispose() }
             } }

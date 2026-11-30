@@ -3,14 +3,14 @@ package com.lessplain.mcp
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
-import com.lessplain.tutorial.*
-
 import com.lessplain.model.ClusterUpdate
 import com.lessplain.model.UNDERSTANDING_SCHEMA_REVISION
 import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.storage.getRecordVersion
 import com.lessplain.storage.recordsPage
 import com.lessplain.storage.sha256
+import com.lessplain.tutorial.*
+import com.lessplain.tutorial.editor.toUnderstanding
 
 class LessplainGraphTools : LessplainAnnotationSupport() {
     @McpTool(name = "lessplain_graph_create")
@@ -20,7 +20,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
         @McpDescription("显示在图和历史记录中的标题。") title: String,
         @McpDescription("完整的节点、关系及可选证据和分组。") graph: TutorialGraph,
         @McpDescription("父理解图 ID，省略时创建根图。") parentId: String? = null,
-    ): McpToolCallResult = writeResult("graph_create", listOf(contextId, title, graph, parentId), useTutorialReceipt = false) {
+    ): McpToolCallResult = durableResult {
         val tutorials = tutorial(); val graphs = graph()
         val request = sha256(gson.toJson(listOf("graph_create", contextId, title, graph, parentId)))
         val record = graphs.repository.replayGraphRequest(request) ?: run {
@@ -89,7 +89,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     }
 
     private suspend fun revise(id: String, expectedRevision: Int, graph: TutorialGraph): McpToolCallResult =
-        writeResult("graph_revise", listOf(id, expectedRevision, graph), useTutorialReceipt = false) {
+        durableResult {
         val tutorials = tutorial(); val graphs = graph()
         val repository = graphs.repository
         val request = sha256(gson.toJson(listOf("graph_revise", id, expectedRevision, graph)))

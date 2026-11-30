@@ -20,7 +20,7 @@ class UpstreamRoutesTest {
         ).let { it.copy(nodes = it.nodes.map { node -> if (node.id == "merge") node.copy(flowRoles = listOf("start")) else node }) }
         val routes = UpstreamRoutes(graph)
         assertEquals(listOf("a", "b"), routes.entryNodeIds)
-        assertFalse(routes.isEntry("merge"))
+        assertFalse(routes.entryNodeIds.contains("merge"))
         assertEquals(setOf("a-m", "b-m", "m-t", "m-t-alt", "a-other", "structural"), routes.edgesTo("target"))
     }
 

@@ -4,11 +4,12 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.lessplain.ide.uiRead
-import org.junit.jupiter.api.Test
+import com.lessplain.tutorial.editor.prepareTutorialEditor
 import javax.swing.SwingUtilities
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.Test
 
 /** 普通 Swing 事件不保证持有平台模型锁，教程入口必须自行建立可升级的读域。 */
 class TutorialOpeningThreadingTest {

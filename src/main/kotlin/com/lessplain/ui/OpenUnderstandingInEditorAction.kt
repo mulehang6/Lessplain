@@ -7,7 +7,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.project.Project
 import com.lessplain.diagram.openRecordInEditor
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.ide.PanelPage
+import com.lessplain.ide.canvas.PanelPage
 
 /** 从工具窗口标题栏打开选中记录。 */
 internal class OpenUnderstandingInEditorAction(

@@ -1,5 +1,6 @@
 package com.lessplain.tutorial
 
+import com.lessplain.tutorial.markdown.sourceIds
 import kotlinx.serialization.Serializable
 
 /** 工具 DTO 与磁盘模型共用有限结构，避免 JSON 字符串及递归 schema。 */

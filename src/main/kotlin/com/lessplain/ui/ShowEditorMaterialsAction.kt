@@ -17,11 +17,11 @@ import com.intellij.openapi.util.Key
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
-import com.lessplain.ide.ResolvedMaterialHit
-import com.lessplain.ide.SourceMaterialIndex
-import com.lessplain.ide.SourceSweepAnimation
-import com.lessplain.ide.SourceSweepRenderer
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.ide.inlay.SourceSweepAnimation
+import com.lessplain.ide.inlay.SourceSweepRenderer
+import com.lessplain.ide.source.ResolvedMaterialHit
+import com.lessplain.ide.source.SourceMaterialIndex
 import com.lessplain.ide.uiRead
 import com.lessplain.storage.GraphReferenceTarget
 import com.lessplain.storage.TutorialReferenceTarget

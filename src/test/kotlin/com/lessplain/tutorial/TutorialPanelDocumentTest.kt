@@ -1,9 +1,9 @@
 package com.lessplain.tutorial
 
-import com.lessplain.ui.TutorialPanel
+import com.lessplain.ui.materials.TutorialPanel
+import kotlin.test.*
 import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
-import kotlin.test.*
 
 class TutorialPanelDocumentTest {
     @Test

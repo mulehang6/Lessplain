@@ -1,18 +1,19 @@
 package com.lessplain.mcp
 
 import com.google.gson.Gson
-import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolCallResultContent
+import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.projectOrNull
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.ide.commitSourceDocuments
-import com.lessplain.ide.resolveSourceInReadAction
-import com.lessplain.ide.sourceEvidenceMessage
+import com.lessplain.ide.source.commitSourceDocuments
+import com.lessplain.ide.source.resolveSourceInReadAction
+import com.lessplain.ide.source.sourceEvidenceMessage
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.tutorial.*
+import com.lessplain.tutorial.markdown.sourceIds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
@@ -26,37 +27,36 @@ abstract class LessplainToolsSupport : McpToolset {
     protected suspend fun project() = requireNotNull(currentCoroutineContext().projectOrNull) { "没有活动项目" }
     protected suspend fun tutorial() = project().getService(TutorialService::class.java)
     protected suspend fun graph() = project().getService(UnderstandingService::class.java)
-    protected suspend fun writeResult(operation: String, arguments: Any, useTutorialReceipt: Boolean = true, targetId: String? = null,
+    protected suspend fun writeResult(operation: String, arguments: Any, targetId: String? = null,
         afterCommit: suspend (String, JsonObject) -> Unit = { _, _ -> },
         action: suspend (String) -> Any?): McpToolCallResult {
-        // 图库拥有事务内回执和删除墓碑，不能由教程缓存绕过它们。
-        if (!useTutorialReceipt) return durableResult { action("") }
         return response(resultEnvelope {
             val store = tutorial().store
             val key = com.lessplain.storage.sha256(gson.toJson(listOf(operation, arguments)))
+            suspend fun publish(reply: String): JsonObject {
+                val committed = Json.parseToJsonElement(reply) as JsonObject
+                if (committed["ok"].toString() == "true") afterCommit(key, committed)
+                return JsonObject(committed - "unread")
+            }
             store.registerToolWrite(key, targetId)
             store.toolReceipt(key)?.let {
                 store.flush()
                 val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除")
-                val saved = Json.parseToJsonElement(reply) as JsonObject
-                if (saved["ok"].toString() == "true") afterCommit(key, saved)
-                return@resultEnvelope JsonObject(saved - "unread")
+                return@resultEnvelope publish(reply)
             }
             val value = action(key)
             store.flush()
             store.saveToolReceipt(key, store.toolReceipt(key) ?: success(value).toString())
             store.flush()
             val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除，无法完成答复")
-            val committed = Json.parseToJsonElement(reply) as JsonObject
-            if (committed["ok"].toString() == "true") afterCommit(key, committed)
-            JsonObject(committed - "unread")
+            publish(reply)
         })
     }
     protected suspend fun tutorialResultSaved(key: String, id: String, isUpdate: Boolean, annotationId: String? = null, stepId: String? = null,
                                              unreadStepIds: Set<String>? = null, unreadFile: Boolean = false) {
-        graph().registerResult(com.lessplain.ide.PendingResult(
+        graph().registerResult(com.lessplain.ide.results.PendingResult(
             "tutorial:$key", null, null, System.currentTimeMillis(), isUpdate = isUpdate,
-            targetKind = com.lessplain.ide.ResultTargetKind.TUTORIAL, tutorialId = id,
+            targetKind = com.lessplain.ide.results.ResultTargetKind.TUTORIAL, tutorialId = id,
             annotationId = annotationId, stepId = stepId, unreadStepIds = unreadStepIds, unreadFile = unreadFile,
         ))
     }

@@ -1,23 +1,23 @@
 package com.lessplain
 
 import com.lessplain.core.UnderstandingCore
-import com.lessplain.ide.LocationStatus
-import com.lessplain.ide.matchAnchorText
+import com.lessplain.ide.source.LocationStatus
+import com.lessplain.ide.source.matchAnchorText
 import com.lessplain.model.BrowseState
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.model.UnderstandingInputException
+import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.sha256
 import com.lessplain.storage.updateDisplayTitle
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class UnderstandingRevisionTest {
     @TempDir lateinit var root: Path

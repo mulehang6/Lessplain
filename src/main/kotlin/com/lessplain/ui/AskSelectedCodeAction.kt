@@ -7,8 +7,8 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.project.DumbAware
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.ide.captureEditorAnchor
-import com.lessplain.ide.selectedSourceBinding
+import com.lessplain.ide.source.captureEditorAnchor
+import com.lessplain.ide.source.selectedSourceBinding
 
 /** 浮动工具栏与编辑器右键共用入口，只接收动作事件中的具体编辑器。 */
 class AskSelectedCodeAction : AnAction("提问", "将所选代码的问题添加到当前源码节点", AllIcons.General.QuestionDialog), DumbAware {

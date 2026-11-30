@@ -20,7 +20,7 @@ import javax.swing.JScrollPane
 internal class TutorialReferenceBadges : JPanel(FlowLayout(FlowLayout.TRAILING, JBUI.scale(4), 0)) {
     internal val direct = JLabel(ReferenceCheckIcon).apply { accessibleContext.accessibleName = "已引用" }
     internal val descendants = JLabel()
-    private val unreadMark = JLabel(com.lessplain.ui.UnreadDotIcon)
+    private val unreadMark = JLabel(com.lessplain.ui.components.UnreadDotIcon)
 
     init {
         isOpaque = false

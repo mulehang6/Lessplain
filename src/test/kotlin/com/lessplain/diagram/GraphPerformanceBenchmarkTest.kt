@@ -1,16 +1,21 @@
 package com.lessplain.diagram
 
+import com.lessplain.diagram.geometry.LayoutDirection
+import com.lessplain.diagram.geometry.UnderstandingGraphLayout
+import com.lessplain.diagram.layout.layoutUnderstandingGraph
+import com.lessplain.diagram.render.DiagramCanvasPainter
+import com.lessplain.diagram.render.DiagramPaintState
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
-import java.util.concurrent.TimeUnit
 
 /** 使用 -PgraphBenchmark 运行，耗时只记录，不用作断言。 */
 @Tag("benchmark")
@@ -40,7 +45,7 @@ class GraphPerformanceBenchmarkTest {
                 val state = DiagramPaintState(result, 1000, 700, 1.0,
                     middle.centerX, middle.centerY, "n${size / 2}", null, null,
                     emptyMap(), emptyMap(), emptySet(), emptySet(), emptySet(), emptySet(),
-                    0f, null, false, 0f, 32)
+                    0f, null, false, 0f)
                 repeat(5) { image.createGraphics().let { g -> DiagramCanvasPainter.paint(g, state); g.dispose() } }
                 val paintSamples = mutableListOf<Double>()
                 repeat(30) {

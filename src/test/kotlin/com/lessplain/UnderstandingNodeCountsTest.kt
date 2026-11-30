@@ -8,7 +8,8 @@ import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.cancelPendingQuestion
 import com.lessplain.storage.consumeReadFeedback
 import com.lessplain.storage.nodeQuestionCounts
-import com.lessplain.storage.pendingNoteBatch
+import com.lessplain.storage.PendingNoteItem
+import com.lessplain.storage.projectPendingQuestions
 import com.lessplain.storage.pendingQuestionsForNode
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -45,7 +46,10 @@ class UnderstandingNodeCountsTest {
                     counts.pending[NodeQuestionKey(record.id, node.id)] ?: 0)
             }
             repository.cancelPendingQuestion(second.id)
-            val feedback = repository.pendingNoteBatch(root.id).items.filter { it.context.recordId == root.id }
+            val feedback = repository.projectPendingQuestions().mapNotNull { item ->
+                val context = repository.getContext(requireNotNull(item.contextId))
+                if (context.recordId == root.id) PendingNoteItem(item.id, item.questionText, context) else null
+            }
             repository.write { db -> repository.consumeReadFeedback(db, feedback) }
             val updated = repository.nodeQuestionCounts(listOf(root.id, child.id))
             assertEquals(mapOf(NodeQuestionKey(child.id, "n") to 1), updated.pending)

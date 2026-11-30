@@ -8,6 +8,8 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import com.intellij.util.ui.JBUI
+import com.lessplain.tutorial.reading.ReaderPreferences
+import com.lessplain.tutorial.reading.ReaderPreferencesStore
 import java.awt.BorderLayout
 import java.awt.GridLayout
 import javax.swing.JComponent

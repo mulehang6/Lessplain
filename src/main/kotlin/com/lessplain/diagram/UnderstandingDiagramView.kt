@@ -2,13 +2,26 @@ package com.lessplain.diagram
 
 import com.intellij.openapi.Disposable
 import com.lessplain.core.StaticExplorer
+import com.lessplain.diagram.controls.DiagramHeader
+import com.lessplain.diagram.controls.DiagramHierarchyItem
+import com.lessplain.diagram.controls.DiagramSourceStatus
+import com.lessplain.diagram.controls.UnderstandingDiagramControls
+import com.lessplain.diagram.interaction.*
+import com.lessplain.diagram.layout.DiagramLayoutCoordinator
+import com.lessplain.diagram.geometry.LayoutDirection
+import com.lessplain.diagram.geometry.PlacedCluster
+import com.lessplain.diagram.geometry.UnderstandingGraphLayout
+import com.lessplain.diagram.layout.layoutUnderstandingClusters
+import com.lessplain.diagram.layout.layoutUnderstandingGraph
+import com.lessplain.diagram.layout.positionUnderstandingNodes
+import com.lessplain.diagram.render.DiagramNodeAction
+import com.lessplain.ide.canvas.GraphLayoutPreference
+import com.lessplain.ide.canvas.GraphNodePosition
 import com.lessplain.model.BrowseState
+import com.lessplain.model.DiagramCluster
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.model.branchNodeIds
-import com.lessplain.ide.GraphNodePosition
-import com.lessplain.ide.GraphLayoutPreference
-import com.lessplain.ui.CanvasUiFonts
-import com.lessplain.ui.UnderstandingUiStyle
+import com.lessplain.ui.components.CanvasUiFonts
 import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.event.MouseEvent
@@ -378,77 +391,54 @@ internal class UnderstandingDiagram(
         super.doLayout()
     }
 
-    fun onNodeSelected(callback: (String) -> Unit): AutoCloseable {
-        callbacks.add(callback)
-        return AutoCloseable { callbacks.remove(callback) }
+    fun onNodeSelected(callback: (String) -> Unit): AutoCloseable = callbacks.subscribe(callback)
+
+    fun onQuestionBadgeClicked(callback: (String) -> Unit): AutoCloseable = questionCallbacks.subscribe(callback)
+
+    fun onClusterSelected(callback: (String) -> Unit): AutoCloseable = clusterCallbacks.subscribe(callback)
+
+    fun onCopyNodeContext(callback: (String) -> Unit): AutoCloseable = copyCallbacks.subscribe(callback)
+
+    fun onAddNodeNote(callback: (String) -> Unit): AutoCloseable = addNoteCallbacks.subscribe(callback)
+
+    fun onNoteBadgeClicked(callback: (String, java.awt.Component, java.awt.Point) -> Unit): AutoCloseable = noteCallbacks.subscribe(callback)
+
+    fun onRenameNode(callback: (String) -> Unit): AutoCloseable = renameNodeCallbacks.subscribe(callback)
+
+    fun onEdgeLabelEdit(callback: (String) -> Unit): AutoCloseable = edgeLabelCallbacks.subscribe(callback)
+
+    fun onClusterTitleEdit(callback: (String) -> Unit): AutoCloseable = titleCallbacks.subscribe(callback)
+
+    private fun <T> MutableSet<T>.subscribe(callback: T): AutoCloseable {
+        add(callback)
+        return AutoCloseable { remove(callback) }
     }
 
-    fun onQuestionBadgeClicked(callback: (String) -> Unit): AutoCloseable {
-        questionCallbacks.add(callback)
-        return AutoCloseable { questionCallbacks.remove(callback) }
-    }
+    private var referencedNodeIds = emptySet<String>()
 
-    fun onClusterSelected(callback: (String) -> Unit): AutoCloseable {
-        clusterCallbacks.add(callback)
-        return AutoCloseable { clusterCallbacks.remove(callback) }
-    }
+    internal fun referencedNodes(): Set<String> = referencedNodeIds
 
-    fun onCopyNodeContext(callback: (String) -> Unit): AutoCloseable {
-        copyCallbacks.add(callback)
-        return AutoCloseable { copyCallbacks.remove(callback) }
-    }
-
-    fun onAddNodeNote(callback: (String) -> Unit): AutoCloseable {
-        addNoteCallbacks += callback
-        return AutoCloseable { addNoteCallbacks -= callback }
-    }
-
-    fun onNoteBadgeClicked(callback: (String, java.awt.Component, java.awt.Point) -> Unit): AutoCloseable {
-        noteCallbacks += callback
-        return AutoCloseable { noteCallbacks -= callback }
-    }
-
-    fun onRenameNode(callback: (String) -> Unit): AutoCloseable {
-        renameNodeCallbacks += callback
-        return AutoCloseable { renameNodeCallbacks -= callback }
-    }
-
-    fun onEdgeLabelEdit(callback: (String) -> Unit): AutoCloseable {
-        edgeLabelCallbacks += callback
-        return AutoCloseable { edgeLabelCallbacks -= callback }
-    }
-
-    fun onClusterTitleEdit(callback: (String) -> Unit): AutoCloseable {
-        titleCallbacks += callback
-        return AutoCloseable { titleCallbacks -= callback }
+    internal fun setReferencedNodes(ids: Set<String>) {
+        referencedNodeIds = ids
+        repaint()
     }
 
     fun setPendingNoteCounts(counts: Map<String, Int>) {
-        val ids = record.graph.nodes.mapTo(hashSetOf()) { it.id }
-        pendingNoteCounts = counts.filter { (id, count) -> id in ids && count > 0 }
+        pendingNoteCounts = validNodeCounts(counts)
         repaint()
     }
 
     fun setQuestionCounts(counts: Map<String, Int>) {
-        val ids = record.graph.nodes.mapTo(hashSetOf()) { it.id }
-        questionCounts = counts.filter { (id, count) -> id in ids && count > 0 }
+        questionCounts = validNodeCounts(counts)
         repaint()
     }
 
+    private fun validNodeCounts(counts: Map<String, Int>): Map<String, Int> =
+        counts.filter { (id, count) -> id in nodeIds && count > 0 }
+
     override fun paintComponent(graphics: Graphics) {
         super.paintComponent(graphics)
-        DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, width, height,
-            zoom, centerX, centerY, currentNodeId, hoveredNodeId, hoveredAction, questionCounts,
-            pendingNoteCounts,
-            startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
-            animateFlow, flowPhase, controls.height, overlays.titles, branchIds, draftNoteNodes,
-            routeChoice.edgeIds, routeChoice.focusedEdgeId, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes()))
-        if (!layoutReady || layoutFailure != null) {
-            val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
-            graphics.font = DiagramTextMetrics.font()
-            graphics.color = if (layoutFailure != null) UnderstandingUiStyle.failure else UnderstandingUiStyle.muted
-            graphics.drawString(message, 18, height - 22)
-        }
+        paintDiagram(graphics, choicePhase)
         hasPainted = true
     }
 

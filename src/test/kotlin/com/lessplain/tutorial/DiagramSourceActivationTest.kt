@@ -4,17 +4,17 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.lessplain.core.StaticExplorer
-import com.lessplain.diagram.bindDiagramSourceNavigation
-import com.lessplain.diagram.selectUnderstandingNode
+import com.lessplain.diagram.binding.bindDiagramSourceNavigation
+import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.diagram.createUnderstandingDiagram
-import com.lessplain.ide.GraphLayerKey
+import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.uiRead
 import com.lessplain.model.*
 import com.lessplain.storage.sha256
-import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
+import org.junit.jupiter.api.Test
 
 /** 真实编辑器标签与导航绑定回归；不创建 IDE 窗口。 */
 class DiagramSourceActivationTest {

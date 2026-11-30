@@ -5,7 +5,7 @@
 普通 test 默认排除性能基准。使用 JDK 21，在插件目录显式执行：
 
 ```powershell
-.\gradlew.bat test -PgraphBenchmark --tests 'com.lessplain.diagram.GraphPerformanceBenchmarkTest' --tests 'com.lessplain.diagram.ClusterLayoutBenchmarkTest' --offline
+.\gradlew.bat test -PgraphBenchmark --tests '*GraphPerformanceBenchmarkTest' --tests '*ClusterLayoutBenchmarkTest' --offline
 ```
 
 原始输出为 `build/reports/graph-benchmark.txt` 和 `build/reports/cluster-layout-benchmark.txt`。基准分别覆盖合成规模图与分组样例，不用于证明源码语义或实际界面体验。

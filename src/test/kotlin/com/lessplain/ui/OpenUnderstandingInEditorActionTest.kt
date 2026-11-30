@@ -4,7 +4,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.lessplain.diagram.UnderstandingVirtualFile
-import com.lessplain.ide.PanelPage
+import com.lessplain.ide.canvas.PanelPage
 import com.lessplain.ide.uiRead
 import com.lessplain.model.BrowseState
 import com.lessplain.model.GraphNode
@@ -12,8 +12,8 @@ import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.storage.sha256
 import com.lessplain.tutorial.TutorialMcpFixture
-import org.junit.jupiter.api.Test
 import kotlin.test.*
+import org.junit.jupiter.api.Test
 
 class OpenUnderstandingInEditorActionTest {
     @Test fun `title action uses panel record even with no global selection or another editor selection`() {

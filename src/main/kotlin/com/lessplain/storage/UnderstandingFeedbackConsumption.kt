@@ -1,7 +1,11 @@
 package com.lessplain.storage
 
+import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.requireInput
 import java.sql.Connection
+
+/** 已读取的反馈及其固定来源，用来校验删除时内容仍一致。 */
+internal data class PendingNoteItem(val questionId: String, val question: String, val context: UnderstandingContext)
 
 /** 在调用方事务内清理反馈，使删除与工具回执一同提交或回滚。 */
 internal fun UnderstandingRepository.consumeReadFeedback(db: Connection, items: List<PendingNoteItem>) {

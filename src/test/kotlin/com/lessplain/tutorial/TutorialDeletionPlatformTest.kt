@@ -2,10 +2,12 @@ package com.lessplain.tutorial
 
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.lessplain.ide.uiRead
-import kotlinx.serialization.json.*
-import org.junit.jupiter.api.Test
+import com.lessplain.tutorial.editor.TutorialEditorView
+import com.lessplain.tutorial.editor.prepareTutorialEditor
 import java.nio.file.Files
 import kotlin.test.*
+import kotlinx.serialization.json.*
+import org.junit.jupiter.api.Test
 
 class TutorialDeletionPlatformTest {
     @Test fun `MCP retries cannot recreate deleted tutorial or replay old edits resources and answers`() {

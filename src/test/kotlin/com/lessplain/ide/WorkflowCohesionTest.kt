@@ -11,6 +11,11 @@ import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.EditorKind
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ide.CopyPasteManager
+import com.lessplain.ide.results.UnifiedPendingHandoff
+import com.lessplain.ide.results.formatUnifiedPending
+import com.lessplain.ide.results.loadResultLocation
+import com.lessplain.ide.source.SourceMaterialIndex
+import com.lessplain.ide.source.nextMaterialHit
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
@@ -22,14 +27,9 @@ import com.lessplain.storage.addMaterialReference
 import com.lessplain.storage.historyRows
 import com.lessplain.storage.sha256
 import com.lessplain.tutorial.TutorialMcpFixture
-import com.lessplain.tutorial.TutorialReadingSession
+import com.lessplain.tutorial.reading.TutorialReadingSession
 import com.lessplain.ui.AskSelectedCodeAction
 import com.lessplain.ui.ShowEditorMaterialsAction
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import org.junit.jupiter.api.Test
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.util.concurrent.TimeUnit
@@ -39,6 +39,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Test
 
 class WorkflowCohesionTest {
     @Test fun `source widget and context menu read the latest sorted offset snapshots`() {

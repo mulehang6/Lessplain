@@ -4,6 +4,11 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
 import com.lessplain.tutorial.*
+import com.lessplain.tutorial.annotation.isEmptyDraft
+import com.lessplain.tutorial.markdown.sourceIds
+import com.lessplain.tutorial.persistence.TutorialUnreadScope
+import com.lessplain.tutorial.reading.TUTORIAL_STALE_SOURCE_MESSAGE
+import com.lessplain.tutorial.markdown.tutorialSteps
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 

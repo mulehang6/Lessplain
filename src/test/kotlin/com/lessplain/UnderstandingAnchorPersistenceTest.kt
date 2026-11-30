@@ -1,21 +1,21 @@
 package com.lessplain
 
 import com.lessplain.core.UnderstandingCore
-import com.lessplain.ide.AnchorSourceSnapshot
-import com.lessplain.ide.validateGraphAnchors
+import com.lessplain.ide.source.AnchorSourceSnapshot
+import com.lessplain.ide.source.validateGraphAnchors
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingInputException
 import com.lessplain.storage.UnderstandingRepository
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class UnderstandingAnchorPersistenceTest {
     @Test

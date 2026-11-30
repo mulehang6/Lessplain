@@ -6,25 +6,31 @@ import com.intellij.ui.OnePixelSplitter
 import com.intellij.util.ui.JBUI
 import com.lessplain.core.LatestBackgroundRead
 import com.lessplain.core.cancellationAwareResult
-import com.lessplain.diagram.setReferencedNodes
-import com.lessplain.ide.GraphLayerKey
-import com.lessplain.ide.PanelCanvasRoute
-import com.lessplain.ide.PanelPage
+import com.lessplain.core.graph.FollowUpLayer
+import com.lessplain.core.graph.QuestionCanvas
+import com.lessplain.core.graph.buildQuestionCanvas
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.ide.canvas.GraphLayerKey
+import com.lessplain.ide.canvas.PanelCanvasRoute
+import com.lessplain.ide.canvas.PanelPage
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.GraphReferenceTarget
 import com.lessplain.storage.MaterialReference
-import com.lessplain.storage.TutorialReferenceKind
 import com.lessplain.storage.TutorialReferenceTarget
 import com.lessplain.storage.graphMaterialReferences
-import com.lessplain.storage.materialReferences
-import com.lessplain.tutorial.TutorialEditorView
-import com.lessplain.tutorial.CatalogItem
-import com.lessplain.tutorial.TutorialLibrary
-import com.lessplain.tutorial.TutorialPanelHost
 import com.lessplain.tutorial.TutorialReadingState
 import com.lessplain.tutorial.TutorialService
-import com.lessplain.tutorial.referenceTitle
+import com.lessplain.tutorial.catalog.CatalogItem
+import com.lessplain.tutorial.catalog.TutorialLibrary
+import com.lessplain.tutorial.editor.TutorialEditorView
+import com.lessplain.tutorial.editor.TutorialPanelHost
+import com.lessplain.ui.canvas.PanelCanvasView
+import com.lessplain.ui.canvas.UnderstandingPanelData
+import com.lessplain.ui.canvas.UnderstandingPanelRequest
+import com.lessplain.ui.canvas.readUnderstandingPanelData
+import com.lessplain.ui.components.UnderstandingUiMetrics
+import com.lessplain.ui.history.HistoryPanel
+import com.lessplain.ui.materials.TutorialPanel
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.Component
@@ -84,10 +90,9 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
     private val tutorials = service.project.getService(TutorialService::class.java)
     private val tutorialHost = tutorials.navigation.attach(this)
     private var library: TutorialLibrary? = null
-    private var revealedReferenceScope: GraphReferenceTarget? = null
-    private var syncedGraph: GraphReferenceTarget? = null
-    private var syncingSplitStep = false
-    private var reverseSync: AutoCloseable? = null
+    private val splitReferences = GraphTutorialSplitBinding(
+        service, tutorials, { canvas }, { library }, ::tutorialLibrary, { loaded?.references.orEmpty() },
+    )
     private val tutorialSubscription = tutorials.onChanged {
         if (service.panelTutorialId?.let(tutorials.store::isUnavailable) == true) {
             closeTutorial()
@@ -97,13 +102,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
     private val loader = LatestBackgroundRead<PreparedPanel>(service::readBackground, ::publish)
     private val subscription = service.onChanged(::refresh)
     private val selectionSubscription = service.onSelectionChanged { recordId, nodeId ->
-        val scope = GraphReferenceTarget(recordId, nodeId)
-        if (!syncingSplitStep) {
-            reverseSync?.close()
-            reverseSync = null
-            syncTutorial(scope)
-        }
-        refreshSplitReferences(scope)
+        splitReferences.graphSelectionChanged(GraphReferenceTarget(recordId, nodeId))
     }
 
     init {
@@ -120,7 +119,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         updateVisibility()
         if (tutorialContent.isVisible) refreshTutorial()
         if (!content.isVisible) {
-            refreshSplitReferences()
+            splitReferences.refresh()
             return
         }
         val historyVisible = service.panelDisplay.graphPage == PanelPage.HISTORY || service.panelRecordId == null
@@ -139,19 +138,18 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             } else if (canvasKey?.get(0) != (next.layers.lastOrNull()?.recordId ?: next.activeRecordId) ||
                 canvasKey?.get(2) != next.layers.lastOrNull()?.nodeId) showMessage("正在加载…")
         }
-        refreshSplitReferences()
+        splitReferences.refresh()
         val split = service.panelDisplay.split
         val pending = service.resultInbox.pending()
         loader.request {
             val data = readUnderstandingPanelData(service.repository, next, pending)
-            (data.history + listOfNotNull(data.selected, data.displayed)).forEach(service.storage::remember)
+            (data.history.records + listOfNotNull(data.selected, data.displayed)).forEach(service.storage::remember)
             data.hierarchy.flatMap { it.layers }.distinctBy { it.recordId }.forEach { service.storage.loadRecord(it.recordId) }
             data.hierarchyRootId?.let { service.storage.loadRecord(it) }
             data.displayed?.let { service.storage.rememberBrowse(it.id, data.initialBrowse ?: service.storage.loadBrowse(it.id)) }
             val questionCanvas = next.layers.lastOrNull()?.let { layer ->
                 data.displayed?.let { record ->
-                    buildQuestionCanvas(service, record, layer.nodeId,
-                        questionsForNode(service, record, layer.nodeId), record.revision).also { canvas ->
+                    buildQuestionCanvas(service.repository, record, layer.nodeId).also { canvas ->
                         canvas.sources.values.forEach { service.storage.remember(it.record) }
                     }
                 }
@@ -164,93 +162,6 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                 .getOrDefault(emptyList()) else emptyList()
             PreparedPanel(next, data, questionCanvas, references)
         }
-    }
-
-    private fun syncTutorial(scope: GraphReferenceTarget) {
-        if (syncingSplitStep || !service.panelDisplay.split || service.panelDisplay.graphPage != PanelPage.CANVAS || syncedGraph == scope) return
-        val target = primaryTutorialReference(loaded?.references.orEmpty(), scope) { tutorials.referenceTitle(it) != null }
-        if (target == null) {
-            syncedGraph = null
-            return
-        }
-        syncedGraph = scope
-        syncingSplitStep = true
-        try {
-            if (service.panelTutorialId != null) service.showTutorialPage(activate = false)
-            tutorialLibrary().selectReference(target)
-        } finally { syncingSplitStep = false }
-    }
-
-    private fun syncGraph(id: String, stepId: String) {
-        if (syncingSplitStep || !service.panelDisplay.split) return
-        reverseSync?.close()
-        val step = TutorialReferenceTarget(TutorialReferenceKind.STEP, id, stepId)
-        val file = TutorialReferenceTarget(TutorialReferenceKind.FILE, id)
-        val folders = (library?.ancestorFolders(id) ?: tutorials.catalog.folderAncestors(id))
-            .map { TutorialReferenceTarget(TutorialReferenceKind.FOLDER, it) }
-        val visibleTargets = canvas?.referenceNodes?.values.orEmpty().toSet()
-        reverseSync = service.readBackground({
-            val links = (listOf(file) + folders + step).flatMap(service.repository::materialReferences)
-            val target = links.filter { it.graph.nodeId != null }
-                .minWithOrNull(compareBy({ it.graph !in visibleTargets }, { it.tutorial == step }))?.graph
-            target?.let {
-                val record = service.storage.loadRecord(it.recordId)
-                if (service.storage.browse(record.id) == null) {
-                    service.storage.rememberBrowse(record.id, service.storage.loadBrowse(record.id))
-                }
-                it to record
-            }
-        }) { result ->
-            reverseSync = null
-            if (!disposed && service.panelDisplay.split) {
-                result.onSuccess { destination ->
-                    destination?.let { (target, record) -> selectLinkedGraph(target, record) }
-                }.onFailure(service::storageFailed)
-            }
-        }
-    }
-
-    private fun selectLinkedGraph(target: GraphReferenceTarget, record: UnderstandingRecord) {
-        if (record.id == service.activeRecordId && target.nodeId == service.activeNodeId) return
-        syncedGraph = target
-        syncingSplitStep = true
-        try {
-            if (service.panelDisplay.graphPage == PanelPage.CANVAS && target in canvas?.referenceNodes?.values.orEmpty()) {
-                service.select(record, target.nodeId, navigateSource = false)
-            } else service.showRoot(record, target.nodeId, activatePane = false)
-        } finally { syncingSplitStep = false }
-    }
-
-    /** 同步引用标记和目录可见位置。 */
-    private fun refreshSplitReferences(selection: GraphReferenceTarget? = null) {
-        val view = canvas
-        if (!service.panelDisplay.split || service.panelDisplay.graphPage != PanelPage.CANVAS || view?.isVisible != true) {
-            library?.setLinkedTargets(emptySet())
-            view?.diagram?.setReferencedNodes(emptySet())
-            revealedReferenceScope = null
-            syncedGraph = null
-            return
-        }
-        val links = loaded?.references.orEmpty()
-        val scope = selection?.takeIf { it in view.referenceNodes.values } ?: view.referenceScope
-        val targets = setOfNotNull(scope?.let { selected ->
-            primaryTutorialReference(links, selected) { tutorials.referenceTitle(it) != null }
-        })
-        library?.setLinkedTargets(targets)
-        val showingDirectory = service.panelTutorialId == null
-        val reveal = scope.takeIf { showingDirectory && targets.isNotEmpty() }
-        val shouldReveal = reveal != null && reveal != revealedReferenceScope
-        revealedReferenceScope = reveal
-        if (shouldReveal) library?.scrollToFirstReference(targets)
-
-        val selected = if (showingDirectory) library?.selectedReferences()
-            else service.panelTutorialId?.let { setOf(TutorialReferenceTarget(TutorialReferenceKind.FILE, it)) }
-        val graphTargets = links.filter { link ->
-            selected == null || link.tutorial in selected ||
-                link.tutorial.kind == TutorialReferenceKind.STEP &&
-                TutorialReferenceTarget(TutorialReferenceKind.FILE, link.tutorial.id) in selected
-        }.mapTo(hashSetOf()) { it.graph }
-        view.diagram.setReferencedNodes(view.referenceNodes.filterValues { it in graphTargets }.keys)
     }
 
     private fun updateVisibility() {
@@ -287,7 +198,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             loaded = prepared
             val data = prepared.data
             if (prepared.request.page == PanelPage.HISTORY) {
-                if (data.history.isEmpty() && historyPage > 0) {
+                if (data.history.records.isEmpty() && historyPage > 0) {
                     historyPage--
                     refresh()
                 } else updateHistory(Result.success(data))
@@ -318,8 +229,8 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             canvas?.update(data.hierarchy, prepared.request.layers, service.panelFocusQuestionId,
                 service.canReturnToPrevious, service.returnLabel, ::navigateTo, service::returnToPrevious)
             cards.show(content, "canvas")
-            canvas?.referenceScope?.let(::syncTutorial)
-            refreshSplitReferences()
+            canvas?.referenceScope?.let(splitReferences::syncTutorial)
+            splitReferences.refresh()
             service.panelSession.remember(PanelCanvasRoute(data.hierarchyRootId ?: record.id, prepared.request.layers))
             revalidate()
             repaint()
@@ -327,7 +238,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
     }
 
     private fun updateHistory(result: Result<UnderstandingPanelData>?) {
-        history.update(result, historyPage, {
+        history.update(result?.map { it.history }, historyPage, {
             if (historyPage > 0) { historyPage--; refresh() }
         }, { historyPage++; refresh() })
         cards.show(content, "history")
@@ -377,7 +288,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         val view = displayTutorial(id, reading)
         service.showTutorialPage(id)
         updateVisibility()
-        refreshSplitReferences()
+        splitReferences.refresh()
         return view
     }
 
@@ -392,7 +303,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         library?.saveViewport()
         closeTutorial()
         tutorialPanel = next
-        next.view.onStepSelected = { syncGraph(id, it) }
+        next.view.onStepSelected = { splitReferences.syncGraph(id, it) }
         tutorialContent.add(next, "tutorialPanel")
         tutorialCards.show(tutorialContent, "tutorialPanel")
         return next.view
@@ -400,8 +311,8 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
 
     private fun tutorialLibrary(): TutorialLibrary = library ?: TutorialLibrary(service.project).also {
         library = it
-        it.onReferenceSelectionChanged = { refreshSplitReferences() }
-        it.onStepSelected = ::syncGraph
+        it.onReferenceSelectionChanged = { splitReferences.refresh() }
+        it.onStepSelected = splitReferences::syncGraph
         tutorialContent.add(it, "tutorials")
     }
 
@@ -410,7 +321,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         service.showTutorialPage()
         updateVisibility()
         refreshTutorial()
-        refreshSplitReferences()
+        splitReferences.refresh()
         tutorialLibrary().selectReference(target)
     }
 
@@ -440,7 +351,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         service.panelDisplay.save()
         subscription.close()
         selectionSubscription.close()
-        reverseSync?.close()
+        splitReferences.close()
         focusManager.removePropertyChangeListener("permanentFocusOwner", focusListener)
         tutorialSubscription.close()
         tutorialHost.close()

@@ -8,10 +8,12 @@ import com.lessplain.storage.questionsPage
 import com.lessplain.storage.readQuestion
 import com.lessplain.storage.sha256
 import com.lessplain.tutorial.*
+import com.lessplain.tutorial.annotation.isEmptyDraft
+import com.lessplain.tutorial.markdown.sourceIds
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 @Serializable
 data class LessplainAnswerInput(val questionId: String, val markdown: String, val materialId: String? = null)

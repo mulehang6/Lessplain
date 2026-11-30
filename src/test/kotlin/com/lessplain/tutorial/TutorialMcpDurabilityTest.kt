@@ -6,10 +6,13 @@ import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.storage.sha256
-import kotlinx.serialization.json.*
-import org.junit.jupiter.api.Test
+import com.lessplain.tutorial.editor.toUnderstanding
+import com.lessplain.tutorial.markdown.sourceIds
+import com.lessplain.tutorial.persistence.TutorialStore
 import java.nio.file.Files
 import kotlin.test.*
+import kotlinx.serialization.json.*
+import org.junit.jupiter.api.Test
 
 class TutorialMcpDurabilityTest {
     @Test fun `returned sources contexts graph references and annotation contexts survive immediate reopen`() {

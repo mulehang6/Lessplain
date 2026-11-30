@@ -2,9 +2,8 @@ package com.lessplain.ui
 
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.OnePixelSplitter
-import com.lessplain.diagram.referencedNodes
-import com.lessplain.diagram.selectUnderstandingNode
-import com.lessplain.ide.PanelPage
+import com.lessplain.diagram.interaction.selectUnderstandingNode
+import com.lessplain.ide.canvas.PanelPage
 import com.lessplain.ide.uiRead
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
@@ -17,8 +16,8 @@ import com.lessplain.tutorial.TutorialContext
 import com.lessplain.tutorial.TutorialMcpFixture
 import com.lessplain.tutorial.TutorialReferenceBadges
 import com.lessplain.tutorial.TutorialResourceState
-import com.lessplain.tutorial.prepareTutorialEditor
-import org.junit.jupiter.api.Test
+import com.lessplain.tutorial.editor.prepareTutorialEditor
+import com.lessplain.ui.canvas.PanelCanvasView
 import java.awt.Component
 import java.awt.Container
 import java.util.concurrent.TimeUnit
@@ -27,6 +26,7 @@ import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.TreePath
 import kotlin.test.*
+import org.junit.jupiter.api.Test
 
 class UnderstandingPanelTest {
     @Test fun `native panel keeps the search document through actual asynchronous refreshes`() {
@@ -246,6 +246,35 @@ class UnderstandingPanelTest {
                 }
                 await(fixture) { panel.canvas?.diagram?.referencedNodes()?.isEmpty() == true && !marked(path("第二步")) }
             } finally { fixture.onEdt { Disposer.dispose(panel) } }
+        }
+    }
+
+    @Test fun `reopening split discards graph navigation from the previous split`() {
+        TutorialMcpFixture("LessplainSplitReopen").use { fixture ->
+            val graph = sourceGraph(fixture)
+            val initial = fixture.graphs.core.present(4, "initial", "当前图", graph, "root")
+            val destination = fixture.graphs.core.present(4, "destination", "引用图", graph, "root")
+            val target = GraphReferenceTarget(destination.id, "n")
+            fixture.onEdt { uiRead {
+                val service = fixture.graphs
+                service.showRoot(initial, "n")
+                service.panelDisplay.ensureSplit()
+                lateinit var publish: (Result<Pair<GraphReferenceTarget, com.lessplain.model.UnderstandingRecord>?>) -> Unit
+                GraphTutorialSplitBinding(
+                    service, fixture.tutorials, { null }, { null }, { error("不应打开目录") }, { emptyList() },
+                    readLinkedGraph = { _, complete -> publish = complete; AutoCloseable {} },
+                ).use { binding ->
+                    binding.syncGraph("tutorial", "step")
+                    service.panelDisplay.toggleSplit()
+                    service.panelDisplay.toggleSplit()
+                    publish(Result.success(target to destination))
+                    assertEquals(initial.id, service.panelRecordId)
+
+                    binding.syncGraph("tutorial", "step")
+                    publish(Result.success(target to destination))
+                    assertEquals(destination.id, service.panelRecordId)
+                }
+            } }
         }
     }
 

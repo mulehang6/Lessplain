@@ -8,7 +8,7 @@ import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.cancelPendingQuestion
 import com.lessplain.storage.deleteRootRecord
 import com.lessplain.storage.editPendingQuestion
-import com.lessplain.storage.pendingNoteBatch
+import com.lessplain.storage.projectPendingQuestions
 import com.lessplain.storage.pendingQuestionsForNode
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -36,14 +36,11 @@ class PendingNoteBatchTest {
             val c = core.prepareQuestion("更深注释", core.captureContext(nested.id, "n").token).question
             val cancelled = core.prepareQuestion("已取消", context.token).question
             repository.cancelPendingQuestion(cancelled.id)
-            core.prepareQuestion("其他图注释", core.captureContext(second.id, "n").token)
-            val batch = repository.pendingNoteBatch(first.id)
-            assertEquals(first.id, batch.scopeRecordId)
-            assertEquals(listOf(a.id, b.id, c.id), batch.items.map { it.questionId })
-            assertEquals(listOf(a.contextToken, b.contextToken, c.contextToken), batch.items.map { it.context.token })
-            assertEquals(listOf(first.id, child.id, nested.id), batch.records.map { it.id })
-            assertEquals(listOf(b.id, c.id), repository.pendingNoteBatch(child.id).items.map { it.questionId })
-            assertFailsWith<UnderstandingInputException> { repository.pendingNoteBatch("missing") }
+            val other = core.prepareQuestion("其他图注释", core.captureContext(second.id, "n").token).question
+            val items = repository.projectPendingQuestions()
+            assertEquals(listOf(a.id, b.id, c.id, other.id), items.map { it.id })
+            assertEquals(listOf(first.id, first.id, first.id, second.id), items.map { it.graphScopeId })
+            assertEquals(listOf(a.contextToken, b.contextToken, c.contextToken), items.take(3).map { it.contextId })
         }
     }
 
@@ -74,7 +71,7 @@ class PendingNoteBatchTest {
         UnderstandingRepository(root).use { repository ->
             assertEquals(answerId, repository.recordForQuestion(questionId)?.id)
             assertEquals("n", repository.getContext(repository.getQuestion(questionId).contextToken).nodeId)
-            assertTrue(repository.pendingNoteBatch(rootId).items.isEmpty())
+            assertTrue(repository.projectPendingQuestions().isEmpty())
             repository.deleteRootRecord(rootId)
             assertFailsWith<UnderstandingInputException> { repository.getQuestion(questionId) }
         }
@@ -93,8 +90,9 @@ class PendingNoteBatchTest {
             assertFailsWith<UnderstandingInputException> {
                 core.present(4, "invalid", "修改后的第二个", UnderstandingGraph(emptyList(), emptyList()), "child", questionId = b.id)
             }
-            assertEquals(listOf(b.id), repository.pendingNoteBatch(record.id).items.map { it.questionId })
-            assertEquals("修改后的第二个", repository.pendingNoteBatch(record.id).items.single().question)
+            val pending = repository.projectPendingQuestions().single()
+            assertEquals(b.id, pending.id)
+            assertEquals("修改后的第二个", pending.questionText)
             assertEquals(1, noteRowCount(repository, b.id))
             assertEquals(0, noteRowCount(repository, a.id))
         }

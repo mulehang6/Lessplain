@@ -4,8 +4,10 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ui.popup.JBPopup
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.uiRead
+import com.lessplain.tutorial.annotation.TutorialAnnotationWindows
+import com.lessplain.tutorial.annotation.TutorialSelectionActions
+import com.lessplain.tutorial.catalog.TutorialLibrary
 import com.lessplain.ui.UnderstandingPanel
-import org.junit.jupiter.api.Test
 import java.awt.Component
 import java.awt.Container
 import java.awt.Point
@@ -14,6 +16,7 @@ import java.awt.event.MouseEvent
 import javax.swing.JButton
 import javax.swing.JPanel
 import kotlin.test.*
+import org.junit.jupiter.api.Test
 
 class TutorialPopupInteractionTest {
     @Test fun `search shows matching step under its folder and restores the normal expansion`() = fixture { service ->

@@ -10,6 +10,9 @@ import com.lessplain.storage.TutorialReferenceKind
 import com.lessplain.storage.TutorialReferenceTarget
 import com.lessplain.storage.addMaterialReference
 import com.lessplain.tutorial.*
+import com.lessplain.tutorial.markdown.sourceIds
+import com.lessplain.tutorial.reading.ReaderPreferencesStore
+import com.lessplain.tutorial.reading.referenceTitle
 
 class LessplainQueryTools : LessplainToolsSupport() {
     @McpTool(name = "lessplain_context")

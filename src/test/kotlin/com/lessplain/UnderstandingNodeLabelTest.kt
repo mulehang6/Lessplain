@@ -1,20 +1,20 @@
 package com.lessplain
 
 import com.lessplain.core.UnderstandingCore
-import com.lessplain.ide.AnchorSourceSnapshot
-import com.lessplain.ide.validateGraphAnchors
+import com.lessplain.ide.source.AnchorSourceSnapshot
+import com.lessplain.ide.source.validateGraphAnchors
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.model.UnderstandingInputException
+import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.renameNodeLabel
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 /** 人工标签修订不依赖当前源码，仍受图版本约束。 */
 class UnderstandingNodeLabelTest {

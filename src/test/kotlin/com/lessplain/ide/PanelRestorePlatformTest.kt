@@ -3,12 +3,22 @@ package com.lessplain.ide
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.lessplain.core.UnderstandingCore
+import com.lessplain.core.graph.FollowUpLayer
+import com.lessplain.ide.canvas.GraphLayerKey
+import com.lessplain.ide.canvas.GraphViewStateStore
+import com.lessplain.ide.canvas.PanelCanvasRoute
+import com.lessplain.ide.canvas.PanelCanvasSession
+import com.lessplain.ide.canvas.PanelPage
+import com.lessplain.ide.results.PendingResult
+import com.lessplain.ide.results.ResultInbox
 import com.lessplain.model.BrowseState
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.ui.FollowUpLayer
-import org.junit.jupiter.api.Test
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,10 +27,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.nio.file.Path
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import kotlin.test.*
+import org.junit.jupiter.api.Test
 
 class PanelRestorePlatformTest {
     @Test fun `startup restores panel route instead of unread result and manual result can return to previous graph`() {

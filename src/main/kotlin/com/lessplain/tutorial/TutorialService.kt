@@ -14,9 +14,24 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.storage.removeTutorialReferences
 import com.lessplain.storage.removeTutorialFolderReferences
+import com.lessplain.storage.removeTutorialReferences
 import com.lessplain.storage.sha256
+import com.lessplain.tutorial.catalog.TutorialCatalog
+import com.lessplain.tutorial.catalog.TutorialCatalogClipboard
+import com.lessplain.tutorial.catalog.TutorialCatalogSession
+import com.lessplain.tutorial.editor.TutorialNavigation
+import com.lessplain.tutorial.editor.TutorialResourcePopups
+import com.lessplain.tutorial.markdown.editTutorialText
+import com.lessplain.tutorial.markdown.sourceIds
+import com.lessplain.tutorial.markdown.validateTutorial
+import com.lessplain.tutorial.markdown.withTutorialLineSeparators
+import com.lessplain.tutorial.persistence.TutorialStore
+import com.lessplain.tutorial.persistence.newId
+import com.lessplain.tutorial.reading.TutorialSourceBubble
+import com.lessplain.tutorial.reading.TutorialSources
+import com.lessplain.tutorial.reading.TutorialStepReader
+import com.lessplain.tutorial.markdown.tutorialSourceIds
 import java.awt.datatransfer.StringSelection
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.swing.SwingUtilities
@@ -45,7 +60,7 @@ class TutorialService(internal val project: Project) : Disposable {
     private val confirmedWrites = com.lessplain.core.ConfirmedWrites { action ->
         ApplicationManager.getApplication().invokeLater { if (!disposed && !project.isDisposed) action() }
     }
-    private val deletion = com.lessplain.ide.MaterialDeletionConfirmation(project, ::deleteConfirmed)
+    private val deletion = com.lessplain.ide.canvas.MaterialDeletionConfirmation(project, ::deleteConfirmed)
 
     fun onChanged(listener: (String) -> Unit): AutoCloseable {
         listeners += listener
@@ -118,9 +133,9 @@ class TutorialService(internal val project: Project) : Disposable {
         val selection = edt {
             val selected = FileEditorManager.getInstance(project).selectedTextEditor ?: return@edt null
             if (!selected.selectionModel.hasSelection()) return@edt null
-            val anchor = com.lessplain.ide.captureEditorAnchor(project, selected)
+            val anchor = com.lessplain.ide.source.captureEditorAnchor(project, selected)
             if (anchor != null) {
-                val focus = com.lessplain.ide.captureSourceFocus(selected.document.text, anchor.path, selected.selectionModel.selectionStart, selected.selectionModel.selectionEnd, anchor.symbol)
+                val focus = com.lessplain.ide.source.captureSourceFocus(selected.document.text, anchor.path, selected.selectionModel.selectionStart, selected.selectionModel.selectionEnd, anchor.symbol)
                 val source = sources.capture(anchor.path, focus.anchor.text, focus.start, focus.end)
                 focus.anchor to source.id
             } else null
@@ -193,8 +208,6 @@ class TutorialService(internal val project: Project) : Disposable {
         views.getOrPut(id) { linkedSetOf() }.add(view)
         return AutoCloseable { views[id]?.let { it.remove(view); if (it.isEmpty()) views.remove(id) } }
     }
-
-    internal val deleteConfirming: Boolean get() = deletion.isOpen
 
     fun deleteTutorial(id: String) {
         if (store.readOnly || store.isUnavailable(id)) return

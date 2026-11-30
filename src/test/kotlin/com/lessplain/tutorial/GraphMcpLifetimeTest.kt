@@ -1,9 +1,10 @@
 package com.lessplain.tutorial
 
 import com.lessplain.storage.deleteRootRecord
+import com.lessplain.tutorial.persistence.TutorialStore
+import kotlin.test.*
 import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
-import kotlin.test.*
 
 /** 通过真实 MCP 工具反射器检查外层缓存不能绕过图库的删除墓碑。 */
 class GraphMcpLifetimeTest {

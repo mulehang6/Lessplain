@@ -8,6 +8,8 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorKind
 import com.intellij.openapi.editor.markup.InspectionWidgetActionProvider
 import com.intellij.openapi.project.DumbAwareAction
+import com.lessplain.ide.source.SourceMaterialIndex
+import com.lessplain.ide.source.nextMaterialHit
 import com.lessplain.ui.showEditorMaterialCard
 import com.lessplain.ui.showEditorMaterials
 

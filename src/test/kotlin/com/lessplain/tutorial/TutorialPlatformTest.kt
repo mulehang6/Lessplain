@@ -6,11 +6,12 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.lessplain.ide.uiRead
-import org.junit.jupiter.api.Test
+import com.lessplain.tutorial.editor.TutorialEditorView
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
+import org.junit.jupiter.api.Test
 
 /** 不创建 IDE 窗口，验证真实 Document、原生预览、连续选区、滚动和生命周期。 */
 class TutorialPlatformTest {

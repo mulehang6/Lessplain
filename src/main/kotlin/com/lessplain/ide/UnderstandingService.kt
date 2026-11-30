@@ -1,9 +1,6 @@
 package com.lessplain.ide
 
 import com.google.gson.Gson
-import com.intellij.notification.NotificationGroupManager
-import com.intellij.notification.NotificationAction
-import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -13,34 +10,40 @@ import com.intellij.openapi.wm.ToolWindowManager
 import com.lessplain.core.BackgroundTasks
 import com.lessplain.core.StaticExplorer
 import com.lessplain.core.UnderstandingCore
-import com.lessplain.diagram.LoadingUnderstandingFileEditor
 import com.lessplain.diagram.UnderstandingVirtualFile
+import com.lessplain.diagram.editor.LoadingUnderstandingFileEditor
+import com.lessplain.ide.canvas.GraphLayerKey
+import com.lessplain.ide.canvas.GraphViewStateStore
+import com.lessplain.ide.canvas.MaterialDeletionConfirmation
+import com.lessplain.ide.canvas.PanelCanvasRoute
+import com.lessplain.ide.canvas.PanelLocation
+import com.lessplain.ide.canvas.PanelCanvasSession
+import com.lessplain.ide.canvas.PanelDisplay
+import com.lessplain.ide.canvas.PanelDisplayStateStore
+import com.lessplain.ide.canvas.PanelPage
+import com.lessplain.ide.canvas.UnderstandingContentActions
+import com.lessplain.ide.canvas.UnderstandingStorage
+import com.lessplain.ide.canvas.loadPanelCanvas
+import com.lessplain.ide.results.PendingResult
+import com.lessplain.ide.results.ResultInbox
+import com.lessplain.ide.results.ResultNotifications
+import com.lessplain.ide.results.ResultTargetKind
+import com.lessplain.ide.results.loadResultLocation
+import com.lessplain.ide.source.UnderstandingSelection
+import com.lessplain.ide.source.captureEditorAnchor
+import com.lessplain.ide.source.prepareGraphAnchors
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.storage.UnderstandingRepository
+import com.lessplain.model.sourceAnchor
 import com.lessplain.storage.GraphReferenceTarget
+import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.deleteRootRecord
-import com.lessplain.ui.QuestionOriginWindow
-import com.lessplain.ui.FollowUpLayer
-import kotlinx.coroutines.CoroutineScope
-import java.awt.Component
-import java.awt.Point
+import com.lessplain.ui.questions.QuestionOriginWindow
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.swing.SwingUtilities
-import javax.swing.Timer
-
-private data class PanelLocation(
-    val page: PanelPage,
-    val graphPage: PanelPage,
-    val recordId: String?,
-    val nodeId: String?,
-    val layers: List<FollowUpLayer>,
-    val rootRecordId: String?,
-    val focusQuestionId: String?,
-    val tutorialId: String?,
-)
+import kotlinx.coroutines.CoroutineScope
 
 class UnderstandingService(internal val project: Project, coroutineScope: CoroutineScope) : Disposable {
     private val log = Logger.getInstance(UnderstandingService::class.java)
@@ -83,12 +86,11 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal var panelPage: PanelPage
         get() = panelDisplay.activePage
         set(value) { panelDisplay.navigate(value) }
-    internal var panelRecordId: String? = null
     internal val panelSession = PanelCanvasSession(project)
-    internal var panelFocusQuestionId: String? = null
-    internal var panelAnswer: GraphAnswerResult? = null
-    private var previousLocation: PanelLocation? = null
-    private var navigationGeneration = 0L
+    internal var panelRecordId by panelSession::recordId
+    internal var panelFocusQuestionId by panelSession::focusQuestionId
+    internal var panelAnswer by panelSession::answer
+    private var previousLocation by panelSession::previousLocation
     internal val contentActions = UnderstandingContentActions(this, project)
     private val panelOrigins = lazy { QuestionOriginWindow(this, project) }
     private val editorOrigins = lazy { QuestionOriginWindow(this, project) }
@@ -98,22 +100,22 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!disposed && !project.isDisposed) action() }
     }
     private val deletionConfirmation = MaterialDeletionConfirmation(project, ::deleteConfirmedRoot)
-    private val notificationTimer = Timer(180) { notifyPendingResults() }.apply { isRepeats = false }
+    private val notifications = ResultNotifications(project, resultInbox, ::showResult)
 
     init {
         storage.initialize()
-        val restoreGeneration = navigationGeneration
+        val restoreGeneration = panelSession.navigationGeneration
         SwingUtilities.invokeLater {
             if (!disposed && !project.isDisposed) {
-                if (restoreGeneration == navigationGeneration) restorePanelCanvas()
-                if (resultInbox.pending().any { !it.notified }) notificationTimer.restart()
+                if (restoreGeneration == panelSession.navigationGeneration) restorePanelCanvas()
+                if (resultInbox.pending().any { !it.notified }) notifications.schedule()
             }
         }
     }
 
     /** 工具窗口导航状态独立于组件生命周期保留。 */
-    internal var panelLayers: List<FollowUpLayer> = emptyList()
-    internal var panelRootRecordId: String? = null
+    internal var panelLayers by panelSession::layers
+    internal var panelRootRecordId by panelSession::rootRecordId
 
     internal val canReturnToPrevious: Boolean get() = previousLocation != null
     internal val returnLabel: String
@@ -122,12 +124,12 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     internal fun togglePanelSplit() {
         panelDisplay.toggleSplit()
-        if (!panelDisplay.showGraph) navigationGeneration++
+        if (!panelDisplay.showGraph) panelSession.beginNavigation()
         notifyChanged()
     }
 
     internal fun showHistory() {
-        navigationGeneration++
+        panelSession.beginNavigation()
         if (panelPage == PanelPage.HISTORY) return
         panelPage = PanelPage.HISTORY
         panelAnswer = null
@@ -138,7 +140,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal fun showRoot(record: UnderstandingRecord, nodeId: String? = null, activatePane: Boolean = true) {
         storage.remember(record)
         if (storage.record(record.id) == null) return
-        navigationGeneration++
+        panelSession.beginNavigation()
         panelRecordId = record.id
         panelSession.remember(PanelCanvasRoute(record.id))
         panelLayers = emptyList()
@@ -154,13 +156,13 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     }
 
     internal fun openGraphReference(target: GraphReferenceTarget, ensureSplit: Boolean = true) {
-        val request = ++navigationGeneration
+        val request = panelSession.beginNavigation()
         readBackground({
             repository.getRecord(target.recordId).also { record ->
                 require(target.nodeId == null || record.graph.nodes.any { it.id == target.nodeId }) { "图节点已不存在" }
             }
         }) { result ->
-            if (request == navigationGeneration) result.onSuccess { record ->
+            if (request == panelSession.navigationGeneration) result.onSuccess { record ->
                 if (ensureSplit) panelDisplay.ensureSplit()
                 panelDisplay.focus(tutorial = false)
                 showRoot(record, target.nodeId, activatePane = false)
@@ -170,7 +172,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     }
 
     internal fun returnToPrevious() {
-        navigationGeneration++
+        panelSession.beginNavigation()
         val previous = previousLocation ?: return
         previousLocation = null
         panelAnswer = null
@@ -214,24 +216,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal fun registerResult(result: PendingResult) {
         if (disposed || project.isDisposed || !resultInbox.register(result)) return
         notifyChanged()
-        SwingUtilities.invokeLater { if (!disposed && !project.isDisposed) notificationTimer.restart() }
-    }
-
-    private fun notifyPendingResults() {
-        val fresh = resultInbox.pending().filterNot { it.notified }
-        val group = NotificationGroupManager.getInstance().getNotificationGroup("code.comprehension.results")
-        fresh.forEach { result ->
-            val notification = group.createNotification(resultNotificationTitle(listOf(result)), NotificationType.INFORMATION)
-            notification.addAction(NotificationAction.createSimple("查看结果") {
-                if (!disposed && !project.isDisposed) {
-                    showResult(result)
-                    ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.activate(null)
-                    notification.expire()
-                }
-            })
-            notification.notify(project)
-        }
-        if (fresh.isNotEmpty()) resultInbox.markNotified(fresh.mapTo(mutableSetOf()) { it.key })
+        notifications.schedule()
     }
 
     internal fun showResult(result: PendingResult) {
@@ -247,9 +232,9 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 panelRootRecordId, panelFocusQuestionId, panelTutorialId
             )
         panelDisplay.focus(tutorial = false)
-        val request = ++navigationGeneration
+        val request = panelSession.beginNavigation()
         readBackground({ loadResultLocation(repository, result, openAnswer = true)?.also { storage.remember(it.record) } }) { loaded ->
-            if (request != navigationGeneration) return@readBackground
+            if (request != panelSession.navigationGeneration) return@readBackground
             loaded.onFailure { storageFailed(it); contentActions.notifyQuestionCopy("结果无法打开：${it.message}", true) }.onSuccess { destination ->
                 if (destination == null || storage.record(destination.record.id) == null) { contentActions.notifyQuestionCopy("该结果已失效，无法定位", true); return@onSuccess }
                 panelRecordId = destination.record.id
@@ -279,7 +264,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     /** 单页切换时取消图导航，分屏里的教程操作不取消上方的图加载。 */
     internal fun showTutorialPage(id: String? = null, activate: Boolean = true) {
-        if (!panelDisplay.split) navigationGeneration++
+        if (!panelDisplay.split) panelSession.beginNavigation()
         panelTutorialId = id
         panelDisplay.navigate(if (id == null) PanelPage.TUTORIALS else PanelPage.TUTORIAL, activate)
         notifyChanged()
@@ -299,7 +284,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         navigationState: com.lessplain.model.RouteNavigationState? = null,
         activateSource: Boolean = false,
     ) {
-        navigationGeneration++
+        panelSession.beginNavigation()
         selection.select(record, nodeId, navigateSource, staticPath, navigationState, activateSource)
     }
 
@@ -331,9 +316,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         return core.captureContext(record?.id, node?.id, source, staticPath)
     }
 
-    fun showNodeNotes(record: UnderstandingRecord, nodeId: String, component: Component, point: Point) =
-        contentActions.showNodeNotes(record, nodeId, component, point)
-
     internal fun refreshOpenDiagrams(recordId: String) = uiRead {
         val manager = FileEditorManager.getInstance(project)
         storage.record(recordId)?.let { current ->
@@ -350,8 +332,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     fun deleteRoot(recordId: String) {
         if (!readOnly) storage.record(recordId)?.let { deletionConfirmation.show(it.id, it.displayTitle ?: it.question) }
     }
-
-    internal val deleteConfirming: Boolean get() = deletionConfirmation.isOpen
 
     private fun deleteConfirmedRoot(recordId: String) {
         check(!project.isDisposed && !readOnly) { "当前项目不可删除记录" }
@@ -396,11 +376,11 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     private fun restorePanelCanvas() {
         val route = panelSession.load() ?: return
         if (panelRecordId != null || disposed) return
-        val request = navigationGeneration
+        val request = panelSession.navigationGeneration
         readBackground({ loadPanelCanvas(repository, route).onEach { record ->
             storage.remember(record); storage.rememberBrowse(record.id, storage.loadBrowse(record.id))
         } }) { result ->
-            if (request != navigationGeneration || disposed || panelRecordId != null) return@readBackground
+            if (request != panelSession.navigationGeneration || disposed || panelRecordId != null) return@readBackground
             result.onSuccess { records ->
                 if (records.any { storage.record(it.id) == null }) return@onSuccess
                 val displayed = records.last()
@@ -422,7 +402,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     fun copyNodeContext(record: UnderstandingRecord, nodeId: String, copied: () -> Unit = {}): AutoCloseable {
         val node = record.graph.nodes.firstOrNull { it.id == nodeId }
             ?: throw IllegalArgumentException("节点不属于理解记录")
-        val anchor = node.anchor ?: record.graph.evidence.firstOrNull { it.id in node.evidenceIds }?.anchor
+        val anchor = record.graph.sourceAnchor(node)
         val browse = graphStates.get(GraphLayerKey(record.id)).browse ?: storage.browse(record.id)
         val route = StaticExplorer(record.graph, browse?.staticPath.orEmpty(), browse?.nodeId, browse?.navigationState)
         route.synchronizeNode(nodeId)
@@ -476,7 +456,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         tasks.close()
         deletionConfirmation.close()
         contentActions.close()
-        notificationTimer.stop()
+        notifications.close()
         listeners.clear()
         selectionListeners.clear()
         storage.close()
