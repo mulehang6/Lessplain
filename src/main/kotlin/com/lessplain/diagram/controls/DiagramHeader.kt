@@ -1,7 +1,6 @@
 package com.lessplain.diagram.controls
 
 import com.intellij.icons.AllIcons
-import com.intellij.ide.setToolTipText
 import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.geometry.DiagramTextMetrics
@@ -28,7 +27,7 @@ import javax.swing.SwingUtilities
 internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     internal val label = JLabel()
     internal val editButton: JButton = DiagramIconButton(AllIcons.Actions.Edit).apply {
-        setToolTipText(HtmlChunk.text("编辑标题"))
+        toolTipText = HtmlChunk.text("编辑标题").toString()
         accessibleContext.accessibleName = "编辑标题"
         border = JBUI.Borders.empty(2)
         isContentAreaFilled = false
@@ -37,11 +36,12 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         isVisible = false
     }
     internal val questionButton = DiagramIconButton(com.lessplain.ui.questions.QuestionBubbleIcon).apply {
-        setToolTipText(HtmlChunk.text("查看原始提问")); accessibleContext.accessibleName = "查看原始提问"
+        toolTipText = HtmlChunk.text("查看原始提问").toString()
+        accessibleContext.accessibleName = "查看原始提问"
         border = JBUI.Borders.empty(2); isContentAreaFilled = false; isBorderPainted = false; isOpaque = false; isVisible = false
     }
     internal val referenceButton = DiagramIconButton(GraphControlIcon(GraphControlIconKind.REFERENCE)).apply {
-        setToolTipText(HtmlChunk.text("教程引用…"))
+        toolTipText = HtmlChunk.text("教程引用…").toString()
         accessibleContext.accessibleName = "教程引用"
         border = JBUI.Borders.empty(2)
         isContentAreaFilled = false
@@ -103,7 +103,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     init {
         isOpaque = false
         refreshAppearance()
-        label.setToolTipText(HtmlChunk.text(title))
+        label.toolTipText = HtmlChunk.text(title).toString()
         label.accessibleContext.accessibleName = title
         getAccessibleContext().accessibleName = title
         add(label)
@@ -156,7 +156,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
 
     fun bindReference(action: (() -> Unit)?, description: String = "教程引用"): AutoCloseable {
         reference = action
-        referenceButton.setToolTipText(HtmlChunk.text(description))
+        referenceButton.toolTipText = HtmlChunk.text(description).toString()
         referenceButton.accessibleContext.accessibleName = description
         refreshEdit()
         parent?.revalidate()

@@ -1,7 +1,6 @@
 package com.lessplain.diagram.controls
 
 import com.intellij.icons.AllIcons
-import com.intellij.ide.setToolTipText
 import com.intellij.openapi.util.text.HtmlChunk
 import com.lessplain.core.graph.SourceNode
 import com.lessplain.diagram.UnderstandingDiagram
@@ -22,7 +21,7 @@ internal class DiagramSourceStatus : JLabel(AllIcons.General.Warning, SwingConst
     fun showMessage(message: String?) {
         val accessibility = getAccessibleContext()
         if (accessibility.accessibleName == message.orEmpty() && isVisible == (message != null)) return
-        if (message != null) setToolTipText(HtmlChunk.text(message)) else toolTipText = null
+        toolTipText = message?.let { HtmlChunk.text(it).toString() }
         accessibility.accessibleName = message.orEmpty()
         isVisible = message != null
         parent?.revalidate()

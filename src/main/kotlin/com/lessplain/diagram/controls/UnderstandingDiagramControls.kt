@@ -1,6 +1,5 @@
 package com.lessplain.diagram.controls
 
-import com.intellij.ide.setToolTipText
 import com.intellij.openapi.util.text.HtmlChunk
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.interaction.fitContent
@@ -38,7 +37,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
     fun showCountsFailure(failure: Throwable?, retry: (() -> Unit)? = null) {
         retryCounts = retry
         countsRetry.isVisible = failure != null
-        countsRetry.setToolTipText(HtmlChunk.text("批注读取失败：${failure?.message.orEmpty()}；点击重试"))
+        countsRetry.toolTipText = HtmlChunk.text("批注读取失败：${failure?.message.orEmpty()}；点击重试").toString()
         arrangeSide(diagram.width, diagram.height)
         diagram.repaint()
     }
@@ -104,7 +103,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         val label = if (choosing) "取消选路" else "补全来路"
         routeButton.icon = GraphControlIcon(if (choosing) GraphControlIconKind.CANCEL_ROUTE else GraphControlIconKind.COMPLETE_ROUTE)
         routeButton.accessibleContext.accessibleName = label
-        routeButton.setToolTipText(HtmlChunk.text("$label：${notice ?: if (choosing) "点击候选节点选择路线，Esc 取消" else "当前为局部路径，选择来路可补全"}"))
+        routeButton.toolTipText = HtmlChunk.text("$label：${notice ?: if (choosing) "点击候选节点选择路线，Esc 取消" else "当前为局部路径，选择来路可补全"}").toString()
         routeButton.isVisible = visible && action != null
         arrangeSteps(diagram.width, diagram.height)
         diagram.repaint()
@@ -171,7 +170,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
                 val title = cluster.title.replace('\n', ' ')
                 val shortTitle = if (title.length > 36) title.take(36) + "…" else title
                 add(JMenuItem("${index + 1}. $shortTitle").apply {
-                    setToolTipText(HtmlChunk.text(title))
+                    toolTipText = HtmlChunk.text(title).toString()
                     addActionListener { diagram.focusCluster(cluster.id) }
                 })
             }
@@ -188,7 +187,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
     fun dispose() { retryCounts = null; routeAction = null; pendingQuestions.update(0, null); hierarchyPopup.dispose(); behaviorPopup.dispose() }
 
     private fun button(icon: Icon, label: String, action: () -> Unit): JButton = DiagramIconButton(icon).apply {
-        setToolTipText(HtmlChunk.text(label))
+        toolTipText = HtmlChunk.text(label).toString()
         getAccessibleContext().accessibleName = label
         preferredSize = Dimension(BUTTON_SIZE, BUTTON_SIZE)
         addActionListener { action() }

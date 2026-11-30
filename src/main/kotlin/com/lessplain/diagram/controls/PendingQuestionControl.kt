@@ -1,6 +1,5 @@
 package com.lessplain.diagram.controls
 
-import com.intellij.ide.setToolTipText
 import com.intellij.openapi.util.text.HtmlChunk
 import com.lessplain.diagram.render.GraphControlIcon
 import com.lessplain.diagram.render.GraphControlIconKind
@@ -28,7 +27,7 @@ internal class PendingQuestionControl {
         button.icon = PendingQuestionCountIcon(count)
         button.isEnabled = count > 0 && copy != null
         val label = "待发清单（$count）"
-        button.setToolTipText(HtmlChunk.text(if (error == null) label else "$label：$error"))
+        button.toolTipText = HtmlChunk.text(if (error == null) label else "$label：$error").toString()
         button.accessibleContext.accessibleName = label
     }
 }

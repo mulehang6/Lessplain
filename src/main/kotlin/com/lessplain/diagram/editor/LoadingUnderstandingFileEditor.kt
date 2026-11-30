@@ -2,7 +2,6 @@ package com.lessplain.diagram.editor
 
 import com.lessplain.diagram.openExistingEditor
 
-import com.intellij.ide.setToolTipText
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.fileEditor.*
 import com.intellij.openapi.project.Project
@@ -167,7 +166,7 @@ private class UnderstandingEditorContent(
     )
 
     private val backButton = JButton("‹ 返回").apply {
-        setToolTipText(HtmlChunk.text("返回上一级理解图"))
+        toolTipText = HtmlChunk.text("返回上一级理解图").toString()
         addActionListener {
             virtualFile.parentFile?.let { parent ->
                 openExistingEditor(project, parent)
