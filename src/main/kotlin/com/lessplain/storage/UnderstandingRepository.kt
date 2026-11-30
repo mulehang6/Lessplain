@@ -41,7 +41,7 @@ class UnderstandingRepository(
             if (readOnly) {
                 if (!Files.exists(databasePath)) throw IllegalStateException("数据库不存在，无法以只读模式打开")
             } else {
-                migrate()
+                migrateUnderstandingSchema(databasePath, ::connect)
             }
         } catch (failure: Exception) {
             writerLock?.release()
@@ -51,80 +51,6 @@ class UnderstandingRepository(
     }
 
     internal fun connect(): Connection = connections.open()
-
-    private fun migrate() {
-        val existing = Files.exists(databasePath) && Files.size(databasePath) > 0
-        connect().use { db ->
-            val version = db.createStatement().use { statement ->
-                statement.executeQuery("PRAGMA user_version").use { it.next(); it.getInt(1) }
-            }
-            if (version > DATABASE_SCHEMA_VERSION) throw IllegalStateException("数据库版本较新：$version")
-            if (version == DATABASE_SCHEMA_VERSION) return
-            if (existing) {
-                val backup =
-                    databasePath.resolveSibling("understanding.db.before-v$version-${System.currentTimeMillis()}.bak")
-                db.createStatement().use { statement ->
-                    statement.execute("VACUUM INTO '${backup.toAbsolutePath().toString().replace("'", "''")}'")
-                }
-            }
-            db.autoCommit = false
-            try {
-                db.createStatement().use { statement ->
-                    statement.execute("CREATE TABLE IF NOT EXISTS contexts (token TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL)")
-                    statement.execute("CREATE TABLE IF NOT EXISTS questions (id TEXT PRIMARY KEY, context_token TEXT NOT NULL REFERENCES contexts(token), owner_record_id TEXT, text TEXT NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL)")
-                    statement.execute("CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, parent_id TEXT, current_revision INTEGER NOT NULL, created_at INTEGER NOT NULL)")
-                    statement.execute("CREATE TABLE IF NOT EXISTS record_versions (record_id TEXT NOT NULL REFERENCES records(id), revision INTEGER NOT NULL, question_text TEXT NOT NULL, answer_text TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(record_id, revision))")
-                    statement.execute("CREATE TABLE IF NOT EXISTS answers (id TEXT PRIMARY KEY, question_id TEXT NOT NULL REFERENCES questions(id), answer_text TEXT NOT NULL, data TEXT NOT NULL)")
-                    statement.execute("CREATE TABLE IF NOT EXISTS requests (request_id TEXT PRIMARY KEY, operation TEXT NOT NULL, payload_hash TEXT NOT NULL, response TEXT NOT NULL)")
-                    statement.execute("CREATE TABLE IF NOT EXISTS browse_state (record_id TEXT PRIMARY KEY REFERENCES records(id), data TEXT NOT NULL)")
-                    statement.execute("CREATE INDEX IF NOT EXISTS idx_records_created ON records(created_at DESC)")
-                    statement.execute("CREATE INDEX IF NOT EXISTS idx_answers_question ON answers(question_id)")
-                    if (version < 2) statement.execute("ALTER TABLE record_versions ADD COLUMN display_title TEXT")
-                    statement.execute(
-                        "CREATE TABLE IF NOT EXISTS material_references (" +
-                            "graph_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, node_id TEXT NOT NULL, " +
-                            "tutorial_kind TEXT NOT NULL, tutorial_id TEXT NOT NULL, step_id TEXT NOT NULL, " +
-                            "PRIMARY KEY(graph_id, node_id, tutorial_kind, tutorial_id, step_id))",
-                    )
-                    statement.execute("CREATE INDEX IF NOT EXISTS idx_material_references_tutorial ON material_references(tutorial_kind, tutorial_id, step_id)")
-                    verifySchema(db)
-                    statement.execute("PRAGMA user_version=$DATABASE_SCHEMA_VERSION")
-                }
-                db.commit()
-            } catch (failure: Exception) {
-                db.rollback()
-                throw failure
-            }
-        }
-    }
-
-    private fun verifySchema(db: Connection) {
-        val expected = mapOf(
-            "contexts" to setOf("token", "project_id", "data"),
-            "questions" to setOf("id", "context_token", "owner_record_id", "text", "status", "data"),
-            "records" to setOf("id", "parent_id", "current_revision", "created_at"),
-            "record_versions" to setOf(
-                "record_id",
-                "revision",
-                "question_text",
-                "answer_text",
-                "display_title",
-                "data"
-            ),
-            "answers" to setOf("id", "question_id", "answer_text", "data"),
-            "requests" to setOf("request_id", "operation", "payload_hash", "response"),
-            "material_references" to setOf("graph_id", "node_id", "tutorial_kind", "tutorial_id", "step_id"),
-            "browse_state" to setOf("record_id", "data"),
-        )
-        expected.forEach { (table, columns) ->
-            val actual = db.createStatement().use { statement ->
-                statement.executeQuery("PRAGMA table_info($table)").use { rows ->
-                    buildSet { while (rows.next()) add(rows.getString("name")) }
-                }
-            }
-            if (!actual.containsAll(columns)) throw IllegalStateException("数据库迁移失败：$table 结构不兼容")
-        }
-    }
 
     internal fun <T> write(block: (Connection) -> T): T {
         if (readOnly) throw IllegalStateException("另一个 IDE 实例已打开此项目，当前实例只读")
@@ -216,25 +142,16 @@ class UnderstandingRepository(
         if (requestId.isBlank()) throw UnderstandingInputException("requestId 不能为空")
         val hash = sha256(payload)
         lookupRequest(requestId, operation, hash)?.let { return it }
-        val prepared = com.lessplain.core.cancellationAwareResult(prepare).getOrElse { failure ->
+        val prepared = try {
+            prepare()
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
             lookupRequest(requestId, operation, hash)?.let { return it }
             throw failure
         }
         return write { db ->
-            db.prepareStatement("SELECT operation, payload_hash, response FROM requests WHERE request_id=?")
-                .use { statement ->
-                    statement.setString(1, requestId)
-                    statement.executeQuery().use { rows ->
-                        if (rows.next()) {
-                            if (rows.getString(1) != operation || rows.getString(2) != hash) {
-                                throw UnderstandingInputException("requestId 已用于不同内容")
-                            }
-                            val response = rows.getString(3)
-                            if (response == DELETED_REQUEST_RESPONSE) throw UnderstandingInputException("该请求的记录已删除")
-                            return@write response
-                        }
-                    }
-                }
+            db.lookupRequest(requestId, operation, hash)?.let { return@write it }
             val result = block(db, prepared)
             db.prepareStatement("INSERT INTO requests(request_id, operation, payload_hash, response) VALUES(?, ?, ?, ?)")
                 .use { statement ->
@@ -252,8 +169,11 @@ class UnderstandingRepository(
     internal fun replayGraphRequest(requestId: String): UnderstandingRecord? =
         lookupRequest(requestId, "present_understanding", hash = null)?.let(gson::readUnderstandingRecord)
 
-    private fun lookupRequest(requestId: String, operation: String, hash: String?): String? = connect().use { db ->
-        db.prepareStatement("SELECT operation, payload_hash, response FROM requests WHERE request_id=?")
+    private fun lookupRequest(requestId: String, operation: String, hash: String?): String? =
+        connect().use { it.lookupRequest(requestId, operation, hash) }
+
+    private fun Connection.lookupRequest(requestId: String, operation: String, hash: String?): String? =
+        prepareStatement("SELECT operation, payload_hash, response FROM requests WHERE request_id=?")
             .use { statement ->
                 statement.setString(1, requestId)
                 statement.executeQuery().use { rows ->
@@ -269,8 +189,6 @@ class UnderstandingRepository(
                     }
                 }
             }
-    }
-
     fun insertRecord(db: Connection, record: UnderstandingRecord) {
         validateRecordOrigin(db, record)
         record.questionId?.let { id ->
@@ -495,5 +413,4 @@ internal fun sha256(value: String): String = MessageDigest.getInstance("SHA-256"
     .digest(value.toByteArray(Charsets.UTF_8))
     .joinToString("") { "%02x".format(it) }
 
-private const val DATABASE_SCHEMA_VERSION = 3
 internal const val DELETED_REQUEST_RESPONSE = "__deleted__"
