@@ -1,5 +1,4 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
-import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -47,7 +46,6 @@ intellijPlatform {
 
 // 开发沙箱可使用较新的 IDE，同时保留插件最低平台版本 261。
 intellijPlatformTesting.runIde.register("runIdeLatest") {
-    type = IntelliJPlatformType.IntellijIdea
     version = "2026.2.3"
     plugins { bundledPlugin("com.intellij.mcpServer") }
 }
@@ -64,13 +62,11 @@ tasks.withType<org.gradle.api.tasks.Sync>().configureEach {
 }
 
 kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
-    }
+    jvmToolchain(21)
 }
 
 tasks.test {
     useJUnitPlatform {
-        if (!providers.gradleProperty("graphBenchmark").isPresent) excludeTags("benchmark")
+        if (providers.gradleProperty("graphBenchmark").orNull == null) excludeTags("benchmark")
     }
 }
