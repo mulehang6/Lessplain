@@ -1,17 +1,15 @@
 package com.lessplain.core
 
-import com.lessplain.model.TRAVERSABLE_RELATIONS
 import com.lessplain.model.UnderstandingGraph
 
 /** 计算入口到目标路线的有限并集，首次到达目标即停止。 */
-internal class UpstreamPathResolver(private val graph: UnderstandingGraph, scopes: Map<String, String> = emptyMap()) {
-    private val nodeIds = graph.nodes.map { it.id }.filter { scopes.isEmpty() || it in scopes }.toSet()
-    private val edges = graph.edges.filter {
-        it.relation in TRAVERSABLE_RELATIONS && it.from in nodeIds && it.to in nodeIds &&
-            (scopes.isEmpty() || scopes[it.from] == scopes[it.to])
-    }
-    private val outgoing = edges.groupBy { it.from }
-    private val incoming = edges.groupBy { it.to }
+internal class UpstreamPathResolver(private val graph: RouteGraph) {
+    constructor(graph: UnderstandingGraph, scopes: Map<String, String> = emptyMap()) : this(RouteGraph(graph, scopes))
+
+    private val nodeIds = graph.nodeIds
+    private val edges = graph.edges
+    private val outgoing = graph.outgoing
+    private val incoming = graph.incoming
     private val cache = mutableMapOf<String, Set<String>>()
 
     fun edgeIdsTo(target: String): Set<String> = cache.getOrPut(target) {

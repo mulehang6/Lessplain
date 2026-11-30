@@ -2,7 +2,6 @@ package com.lessplain.core
 
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.RouteNavigationState
-import com.lessplain.model.TRAVERSABLE_RELATIONS
 import com.lessplain.model.UnderstandingGraph
 
 /** 阅读路线由待确定的上游前缀和已选择的后缀组成，不代表运行事实。 */
@@ -14,19 +13,17 @@ class StaticExplorer(
     scopes: Map<String, String> = emptyMap(),
 ) {
     val routeScopes: Map<String, String> = scopes.toMap()
-    private val nodeIds = graph.nodes.map { it.id }.filter { routeScopes.isEmpty() || it in routeScopes }.toSet()
-    private val resolver = IncomingRouteResolver(graph, routeScopes)
+    private val routeGraph = RouteGraph(graph, routeScopes)
+    private val nodeIds = routeGraph.nodeIds
+    private val resolver = IncomingRouteResolver(routeGraph)
     private val remembered = mutableMapOf<String, String>()
     private var explicitStart = false
     private var filling: IncomingRouteResolver.Fill? = null
     var routeNotice: String? = null
         private set
     private val edgesById = graph.edges.associateBy { it.id }
-    private val traversableEdges = graph.edges.filter {
-        it.relation in TRAVERSABLE_RELATIONS && it.from in nodeIds && it.to in nodeIds &&
-            (routeScopes.isEmpty() || routeScopes[it.from] == routeScopes[it.to])
-    }
-    private val upstream = UpstreamPathResolver(graph, routeScopes)
+    private val traversableEdges = routeGraph.edges
+    private val upstream = UpstreamPathResolver(routeGraph)
     private val selectedEdges = mutableListOf<String>()
     private var startNodeId = defaultStartNodeId()
 
@@ -45,9 +42,9 @@ class StaticExplorer(
         restorePath(savedEdges, savedNodeId, savedNavigationState)
     }
 
-    fun availableEdges(direction: StepDirection = StepDirection.NEXT): List<GraphEdge> = traversableEdges.filter {
-        it.from != it.to && (if (direction == StepDirection.NEXT) it.from == currentNodeId else it.to == currentNodeId)
-    }
+    fun availableEdges(direction: StepDirection = StepDirection.NEXT): List<GraphEdge> =
+        (if (direction == StepDirection.NEXT) routeGraph.outgoing else routeGraph.incoming)
+            .get(currentNodeId).orEmpty().filter { it.from != it.to }
 
     /** 聚焦新节点展开其上游；再次点击当前节点保留已选择路线。 */
     fun jumpTo(nodeId: String): Boolean {

@@ -1,18 +1,13 @@
 package com.lessplain.core
 
 import com.lessplain.model.GraphEdge
-import com.lessplain.model.TRAVERSABLE_RELATIONS
-import com.lessplain.model.UnderstandingGraph
 
 /** 通过索引反向遍历，按可达性筛选选择项，不枚举完整路线。 */
-internal class IncomingRouteResolver(graph: UnderstandingGraph, scopes: Map<String, String>) {
+internal class IncomingRouteResolver(graph: RouteGraph) {
     private val nodes = graph.nodes.associateBy { it.id }
-    val edges = graph.edges.filter { edge ->
-        edge.relation in TRAVERSABLE_RELATIONS && edge.from in nodes && edge.to in nodes &&
-            (scopes.isEmpty() || scopes[edge.from] != null && scopes[edge.from] == scopes[edge.to])
-    }.associateBy { it.id }
-    private val incoming = edges.values.groupBy { it.to }
-    private val outgoing = edges.values.groupBy { it.from }
+    val edges = graph.edges.associateBy { it.id }
+    private val incoming = graph.incoming
+    private val outgoing = graph.outgoing
     private val entries = mutableSetOf<String>()
 
     init {
