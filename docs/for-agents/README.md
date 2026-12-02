@@ -9,6 +9,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [产品背景](../context.md) | 产品方向及用户偏好，保留原文 |
+| [产品路线图](../lessplain-product-roadmap.md) | 当前能力、交付顺序、候选方向及验收场景 |
 | [主设计](code-understanding-design-v0.5.md) | 当前产品约束、已实现范围和后续能力 |
 | [教程](editable-tutorials.md) | 编辑、预览、批注、教学模拟、持久化及安装验收 |
 | [源码锚点](anchor-validation.md) | 引用校验、旧位置回退、边依据与定位边界 |
