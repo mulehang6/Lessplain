@@ -1,0 +1,41 @@
+.app-shell {
+  --line: var(--lp-edge);
+  --muted: var(--lp-dim);
+  --green: var(--lp-mint);
+  --blue: var(--lp-violet);
+  --amber: var(--lp-amber);
+  background: var(--lp-base);
+}
+.app-shell .app-header { height: 56px; font-size: 13px }
+.app-shell .app-header button, .app-shell .project-link {
+  background: #272831;
+  border-color: #3c3d49;
+  border-radius: 7px;
+}
+.app-shell .app-header .lp-home { color: #c7bbff; background: #ab8bff12; border-color: #af97fb33 }
+.app-shell .sidebar, .app-shell .understanding-panel, .app-shell .statusbar,
+.app-shell .view-tabs, .app-shell .file-tabs { background: var(--lp-surface); border-color: var(--lp-edge) }
+.app-shell .editor-panel, .app-shell .code-editor { background: #15161c }
+.app-shell .panel-heading, .app-shell .view-tabs, .app-shell .file-tabs { height: 44px; font-size: 13px }
+.app-shell .project-tree { padding: 17px 11px }
+.app-shell .tree-file, .app-shell .question-title, .app-shell .statusbar, .app-shell .scene-options small { font-size: 11px }
+.app-shell .scene-options b, .app-shell .tree-folder, .app-shell .node-title { font-size: 12px }
+.app-shell .tree-file.active, .app-shell .question-row.active, .app-shell .file-tabs button.active,
+.app-shell .hit-picker button.active { background: var(--lp-select); color: #d8ccff; border-color: #514a73 }
+.app-shell .view-tabs button.active { color: #d8cfff }
+.app-shell .code-line.selected { background: #a58af61a; box-shadow: inset 2px 0 var(--lp-violet) }
+.app-shell .graph-workspace { background: var(--lp-base) radial-gradient(#30313c .8px,transparent 1px) center / 20px 20px }
+.app-shell .edge { stroke: #7d789a }
+.app-shell .edge.hit { stroke: var(--lp-mint) }
+.app-shell .graph-card-node { border-radius: 10px; box-shadow: 0 4px 11px #0002 }
+.app-shell .graph-card-node:not(.visited,.changed,.current) { background: #24252f; border-color: #474857 }
+.app-shell .graph-card-node.selected:not(.changed,.current) { background: #302d45; border-color: var(--lp-violet); box-shadow: 0 0 0 3px #a592fc24 }
+.app-shell .graph-card-node.selected.current { outline-color: var(--lp-violet) }
+.app-shell .canvas-tools, .app-shell .canvas-context, .app-shell .graph-playback { background: #1f2028; border-color: var(--lp-edge) }
+.app-shell .scene-picker { top: 58px; border-radius: 14px; background: #20212a; border-color: #484758 }
+.app-shell .scene-options button { background: #292936; border-color: #404051; border-radius: 9px }
+.app-shell .scene-options button:hover { background: #343149; border-color: #9d89ef }
+.app-shell .scene-diagram { color: var(--lp-violet) }
+.app-shell .scene-story { background: #242234; border-color: #423b5a }
+.app-shell .change-dialog, .app-shell .copy-dialog { border-radius: 13px; background: #20212a; border-color: #454556 }
+.app-shell .primary, .app-shell .canvas-tools button.primary { color: #1a1727; background: var(--lp-violet); border-color: transparent }

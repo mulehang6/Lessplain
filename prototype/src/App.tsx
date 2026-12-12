@@ -14,7 +14,9 @@ import Sidebar from "./Sidebar";
 import ChangeReview from "./ChangeReview";
 import { ScenePicker, SceneStory, type Scene } from "./Scenes";
 
-export default function App() {
+import { Brand, Icon } from "./project/Icon";
+
+export default function Explorer({ onProject }: { onProject: () => void }) {
   const [session, setSession] = useState(readSession);
   const [picker, setPicker] = useState(false);
   const [scene, setScene] = useState<Scene | null>(null);
@@ -233,11 +235,10 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div className="app-mark">u</div>
-        <b>Understanding</b>
+        <Brand />
         <span className="header-divider" />
         <span>mulehang-agent</span>
-        <span className="badge">原型 v0.5</span>
+        <button className="lp-home" onClick={onProject}><Icon name="back" />项目理解</button>
         <div className="header-spacer" />
         <span className="header-note">示例源码 · 合成回放</span>
         <button

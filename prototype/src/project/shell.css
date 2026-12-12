@@ -1,0 +1,162 @@
+:root {
+  --lp-ink: #ecedf3;
+  --lp-text: #c7c9d5;
+  --lp-dim: #989cab;
+  --lp-edge: #30313b;
+  --lp-surface: #191a20;
+  --lp-base: #121317;
+  --lp-violet: #b8a8ff;
+  --lp-select: #312e49;
+  --lp-mint: #79d6ac;
+  --lp-amber: #f7bf72;
+  --lp-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --lp-ease: cubic-bezier(.23,1,.32,1);
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #42444e transparent;
+}
+.lp, .app-shell {
+  font-family: Inter, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: var(--lp-text);
+}
+.lp-brand { display:flex; align-items:center; gap:9px; font-size:18px }
+.lp-home { display:flex; align-items:center; gap:6px }
+.ide {
+  --lp-base:#1e1f22;
+  --lp-surface:#2b2d30;
+  --lp-edge:#43454a;
+  --lp-dim:#a5a8b0;
+  --lp-violet:#9fbef9;
+  height:100dvh;
+  min-height:580px;
+  min-width:890px;
+  display:grid;
+  grid-template-rows:44px minmax(0,1fr) 26px;
+  background:#2b2d30;
+  font:13px/1.55 "Segoe UI Variable","Microsoft YaHei UI",sans-serif;
+  color:#dfe1e5;
+}
+.ide * { scrollbar-width:thin; scrollbar-color:#515359 transparent }
+.ide :is(h2,h3,h4,p,pre) { margin:0 }
+.ide :is(h2,h3,strong) { font-weight:600 }
+.ide h2 { font-size:16px }
+.ide h3 { font-size:14px }
+.ide :is(small,time) { font-size:12px;color:var(--lp-dim) }
+.ide code,.ide pre { font-family:var(--lp-mono) }
+.ide button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:5px 8px;
+  color:inherit;
+  border:1px solid transparent;
+  border-radius:5px;
+  background:transparent;
+  line-height:1.45;
+}
+.ide svg { flex:none }
+.ide button:enabled:hover { background-color:#ffffff10 }
+.ide button:focus-visible,.ide input:focus-visible { outline:2px solid #6296f5;outline-offset:-1px }
+.ide button[aria-pressed=true] { background-color:#2e436e;color:#eef4ff }
+.ide :is(input,textarea) {
+  background:#1e1f22;
+  color:#eceef3;
+  border:1px solid #52555b;
+  padding:6px 10px;
+  border-radius:5px;
+  width:100%;
+}
+.ide textarea { min-height:80px; resize:vertical }
+.ide button.primary-action,.ide button.lp-cta { background:#3574f0; color:white; padding:6px 12px; font-weight:500 }
+.ide button.primary-action:hover,.ide button.lp-cta:hover { background:#467fec }
+.ide-top,.ide-status,.vcs,.understanding>header,.mode,.graph-title,.graph-tools,.step-tools,.coach header,.coach footer,.example header {
+  display:flex;align-items:center;gap:9px;flex:none;
+}
+.ide-top { padding:0 13px; font-weight:500 }
+.idea-logo,.project-icon { display:grid;place-items:center;color:white;font-size:11px;width:23px;height:23px;border-radius:5px }
+.idea-logo { background:#101114; border-left:3px solid #e25a83; border-bottom:3px solid #806cfc; margin-right:7px }
+.project-icon { background:linear-gradient(135deg,#12695d,#378a97);font-size:10px }
+.vcs { margin-left:17px; color:#bcbec4 }
+.fill { flex:1 }
+.ide-status { font-size:11px;color:#b4b7bf;padding:0 16px }
+.ide-work { display:flex;gap:5px;min-height:0 }
+.rail { width:36px; flex:none; display:flex;align-items:center; flex-direction:column;gap:5px }
+.rail button { width:31px;height:32px }
+.project-tree-ide,.editor-area,.tool { background:#1e1f22; min-height:0; border-radius:9px;overflow:hidden }
+.ide .scroll { overflow:auto; min-height:0 }
+.project-tree-ide { flex:none; width:clamp(206px,17vw,330px);padding:5px 6px }
+.project-tree-ide button,.tree-label { justify-content:flex-start; width:100%;white-space:nowrap;display:flex;align-items:center;gap:6px;padding-block:4px }
+.project-tree-ide>button:first-child { width:auto;height:33px;margin-bottom:8px }
+.project-tree-ide small {display:block; margin:16px 12px 4px}
+.tree-label,.feature-group { margin-left:18px }
+.tree-label { padding-left:7px;color:#b4b7bf;width:auto }
+.folder-group { margin-left:30px }
+.ide .kt-file { padding-left:25px; font-size:12px }
+.kt-file i,.lp-file i { flex:none;width:12px;height:12px; background:linear-gradient(135deg,#75b1ff,#bc76ef);clip-path:polygon(0 0,100% 0,49% 50%,100% 100%,0 100%) }
+.editor-area {flex:1;min-width:0;overflow:auto;container-type:inline-size}
+.tool { display:flex;flex-direction:column; width:clamp(434px,35vw,750px);flex:none }
+.tool.expanded {flex:1}
+.understanding { display:flex;flex:1;flex-direction:column;min-height:0;overflow:auto }
+.understanding>header { padding:0 11px 0 16px;height:39px;border-bottom:1px solid #383a40;gap:3px }
+.understanding>header strong {margin-right:auto}
+.understanding>header button:last-child svg {transform:rotate(90deg)}
+.mode {font-size:12px;gap:4px;padding:5px 10px;border-bottom:1px solid #383a40}
+.mode span {color:#a8acb6;font-size:11px;padding-left:10px;margin-left:auto;border-left:1px solid #44464c}
+.history,.compare,.lessons {padding:16px}
+.history input { margin:14px 0 6px; }
+.caption {color:#a1a4ae;margin:13px 0 7px;font-size:12px}
+.history .record {padding:13px 12px;display:block;width:100%;text-align:left;margin-bottom:7px;white-space:pre-line;border-color:#383a40;background:#26282c}
+.record>span {display:flex;align-items:center;gap:8px}
+.record svg {color:#9fbef9}
+.record time {margin-left:auto;font:11px var(--lp-mono)}
+.history .record p {font-size:13px;margin:7px 0;color:#c9ccd4}
+.history .record small {font-size:11px}
+.events {display:grid;margin-top:16px;border-top:1px solid #3d4045}
+.events button {justify-content:flex-start}
+.coach {flex:none;margin:10px 12px 12px;padding:12px 15px;background:#252e40; border:1px solid #466293;border-radius:10px;box-shadow:0 4px 16px #0002}
+.coach header {font-size:12px;color:#acc9ff;font-weight:500}
+.coach header span {color:#b1bed3;font-weight:400}
+.coach header button {margin:-5px -6px -5px auto;padding:4px}
+.coach h3 {margin:9px 0 5px;font-size:15px;color:#f0f4ff}
+.coach p {font-size:13px;line-height:1.7;color:#c6d2e6}
+.coach footer {margin-top:11px;gap:3px;font-size:12px}
+.coach footer button:first-child {margin-left:-8px;margin-right:auto}
+.ide[data-guide=empty] [data-target=empty],
+.ide[data-guide=messages] [data-target=messages],
+.ide[data-guide=load] [data-target=load],
+.ide[data-guide=draft] [data-target=draft],
+.ide[data-guide=compare] [data-target=compare],
+.ide[data-guide=join] [data-target=join],
+.ide[data-guide=materials] [data-target=materials],
+.ide[data-guide=semantic] [data-target=semantic],
+.ide[data-guide=import] [data-target=import],
+.ide[data-guide=accept] [data-target=accept],
+.ide[data-guide=old] [data-target=old],
+.ide[data-guide=diff] [data-target=diff],
+.ide[data-guide=revise] [data-target=revise],
+.ide[data-guide=test] [data-target=test],
+.ide[data-guide=track] [data-target=track],
+.ide[data-guide=queue] [data-target=queue] {
+  outline:1px solid #739ff8;
+  outline-offset:-1px;
+  box-shadow:0 0 0 3px #548af71e;
+  background-color:#263854;
+}
+@media(max-width:1130px) {
+  .ide .tool:not(.expanded) {width:416px}
+  .ide .project-tree-ide {width:182px}
+  .folder-group {margin-left:12px}
+  .ide .kt-file {padding-left:14px;font-size:11px}
+  .ide-work {gap:3px}
+}
+@media(max-height:760px) {
+  .ide {grid-template-rows:38px minmax(0,1fr) 22px}
+  .coach {margin:6px 9px 9px;padding:9px 12px}
+  .coach h3 {margin:4px 0;font-size:14px}
+  .coach p {font-size:12px;line-height:1.5}
+  .coach footer {margin-top:6px}
+  .history,.compare {padding:11px}
+  .history .record {padding:9px}
+}

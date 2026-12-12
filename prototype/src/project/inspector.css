@@ -1,0 +1,120 @@
+.lp-inspector {
+  border-left: 1px solid var(--lp-edge);
+  background: #18191f;
+  overflow: auto;
+  min-height: 0;
+  container-type: inline-size;
+}
+.lp-code { background: #15161c }
+.lp-file, .lp-revision { display: flex; align-items: center; gap: 9px; padding: 0 19px }
+.lp-file { background: #1a1b22; color: #e4e4ed; font-weight: 500 }
+.lp-file span { margin-left: auto; color: var(--lp-dim); font: 12px var(--lp-mono) }
+.lp-file i {
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(135deg,#8097fc,#bd87fc 50%,#9c79fa);
+  clip-path: polygon(0 0,100% 0,49% 50%,100% 100%,0 100%);
+}
+.lp-revision { padding-block: 12px; font: 12px var(--lp-mono); color: #abaec0 }
+.lp-lines {
+  font: clamp(12px,3.1cqw,15px)/2.03 var(--lp-mono);
+  overflow-x: auto;
+  padding: 6px 0 22px;
+  color: #d8dbe6;
+}
+.lp-lines > :is(div,button) {
+  display: flex;
+  padding: 0 12px 0 0;
+  height: 2.03em;
+  align-items: center;
+  justify-content: flex-start;
+  font: inherit;
+  gap: 0;
+  width: 100%;
+  min-width: max-content;
+  border-radius: 0;
+  border: none;
+  text-align: left;
+  white-space: pre;
+}
+.lp-lines code { font-variant-ligatures: none }
+.lp-lines span:first-child:not(code span) { width: 3.1em; text-align: right; color: #7f8396; font-size: .93em }
+.lp-lines b { width: 1.9em; text-align: center }
+.lp-lines .kw { color: #f7ab85 }
+.lp-lines .str { color: #95d3a1 }
+.lp-lines .fn { color: #a4c9ff }
+.lp-lines .anno { color: #d6bf82 }
+.lp-lines .focus { box-shadow: inset 2px 0 #aa91ff; background: #8e78fc13 }
+.lp-lines .del { background: #ec61701d }
+.lp-lines .ins { background: #46c98a1a }
+.lp-lines .del b { color: #ff8894 }
+.lp-lines .ins b, .lp .lp-ok { color: var(--lp-mint) }
+.lp .lp-warn { color: var(--lp-amber) }
+.lp-info { border-top: 1px solid var(--lp-edge); padding: 21px 5.6% 18px }
+.lp-info h3 { margin-bottom: 10px; letter-spacing: .01em }
+.lp-info h3 svg { color: var(--lp-violet) }
+.lp-info h4 { font-size: 12px; color: var(--lp-dim); font-weight: 500; margin: 20px 0 6px }
+.lp-info p { color: #b9bbc9; line-height: 1.8; margin: 6px 0 }
+.lp-info pre {
+  border: 1px solid #ffffff0d;
+  background: #121318;
+  border-radius: 7px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  color: #c5b8f9;
+  font-size: 12px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lp-info .lp-cta { margin: 14px 0 8px }
+.lp .lp-evidence, .lp .lp-record {
+  display: flex;
+  width: calc(100% + 14px);
+  margin-inline: -7px;
+  padding: 15px 7px;
+  text-align: left;
+  gap: 11px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  font-size: 13px;
+  color: #e2e3eb;
+}
+.lp-info :is(.lp-evidence,.lp-record) + :is(.lp-evidence,.lp-record) { box-shadow: 0 -1px #ffffff0e }
+.lp-info button > svg:first-child { color: #aaacba; margin-top: 2px }
+.lp-info button > span { flex: 1 }
+.lp-info small { display: block; font-size: 12px; color: var(--lp-dim); margin-top: 5px; line-height: 1.6 }
+.lp-evidence em { font-size: 11px; font-style: normal; display: flex; align-items: center; gap: 4px; margin-top: 2px }
+.lp-info .lp-record { align-items: center }
+.lp-record svg:last-child { color: var(--lp-dim) }
+.lp .lp-origin button, .lp-info .lp-return {
+  font-size: 12px;
+  color: #bcadfa;
+  padding: 4px 6px;
+  margin-left: -6px;
+  display: flex;
+}
+.lp-info .lp-return { margin-top: 12px }
+.lp-origin h3 { font-size: 13px }
+.lp-origin p { margin-bottom: 10px }
+.lp-sheet { padding-top: 23px; border-top: none }
+.lp-sheet h3 { font-size: 17px }
+.lp-sheet h4 { border-top: 1px solid var(--lp-edge); padding-top: 21px; margin-top: 22px }
+.lp-sheet article { margin-top: 17px; padding-bottom: 6px }
+.lp-sheet article strong { display: flex; align-items: center; gap: 8px; font-weight: 500 }
+@container (max-width:365px) {
+  .lp-info { padding-inline: 14px }
+  .lp-lines { font-size: 11px }
+  .lp-lines span:first-child:not(code span) { width: 2.4em }
+  .lp-lines b { width: 1.6em }
+  .lp-evidence em { font-size: 10px }
+  .lp-info small { font-size: 11px }
+  .lp .lp-evidence { gap: 7px }
+}
+@media (max-height:820px) {
+  .lp-info { padding-block: 14px }
+  .lp .lp-evidence { padding-block: 10px }
+  .lp-lines { font-size: 12px; padding: 2px 0 12px }
+  .lp-lines > :is(div,button) { height: 1.85em }
+  .lp-revision { padding-block: 8px }
+}
