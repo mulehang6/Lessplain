@@ -8,6 +8,20 @@ Lessplain 帮助开发者在 JetBrains IDE 里弄清代码如何工作。从一�
 
 用户用自己已有的 Agent。Agent 按需分析源码、组织和修订材料。Lessplain 校验源码引用、保存材料并提供阅读入口。控制成本时优先查询 IDE 已有的符号和引用，再让 Agent 处理需要判断的职责、行为和意图。
 
+## 分支验收
+
+[58 秒演示](media/lessplain-islands.mp4) · [回归用例](../src/test/kotlin/com/lessplain/explore)。本分支实现版本为 [21fffcd](https://github.com/mulehang6/Lessplain/commit/21fffcda24ac046ef0f4d3a6b51f17227e417d6e)。干净检出通过 559 项测试，随后单独通过 [Java 直接引用测试](../src/test/kotlin/com/lessplain/explore/ImpactPlatformTest.kt)。Plugin Verifier 在 IDEA 2026.1.5、2026.2.3 均判定兼容。下文保留 main 的基线与阶段目标。
+
+| 场景 | 本分支的证据与边界 |
+| --- | --- |
+| 找位置 | 24 个节点、6 个分组，按目标已知且恢复原比例计，小地图跳转再点节点共 2 步，全图、选节点、恢复比例共 3 步。本次事件处理各约 0.46 ms 和 0.03 ms，不含绘制和人找目标的时间。分组支持父路径与原位折叠，视角重组会重新排版。 |
+| 复用 | 在 IDEA 平台测试项目中通过 MCP 工具两次建图，第二张引用第一张的指定版本。修改标题保留旧出处，删除原图阻止继续复用。未测 Agent 重复分析量与 Token。 |
+| 真实执行 | Python 单线程，三次阈值判断，21 次观测。两个 Git 提交运行同一输入，输出 288 与 278。回放来源为用户导入的记录，插件检查一致性，不为外部数据真实性背书。 |
+| 变更与审查 | 两文件变更匹配两个分组，原生 Diff 请求的文本、左右侧、行号和返回动作有测试。IDEA Java 索引检出同一行的两处调用，排除了注释和同名重载。其他语言尚缺实机验收。审查按版本对、片段及调用方保存，人工核验与测试记录分开。 |
+| 项目知识 | 原生项目树右键可查已探索范围并临时组合。仅显式引用跨图连线。Understand Anything 导入已按类型定义构造本地样例验证，未验证大规模导出。全项目语义合并、异步追踪、间接影响和自动归纳仍属后续验证。 |
+
+**设计依据**　[Code Canvas](https://www.microsoft.com/en-us/research/publication/code-canvas-zooming-towards-better-development-environments/) 与 [React Flow MiniMap](https://reactflow.dev/api-reference/components/minimap) 用于比较概览与局部定位。[ICSE 2013 代码审查研究](https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/)、[Diffcore](https://github.com/jamesaphoenix/diff-core) 和 [CodeBoarding](https://github.com/CodeBoarding/CodeBoarding) 支持按机制组织变更并允许回到实现。导入字段参照 [Understand Anything 类型定义](https://github.com/Egonex-AI/Understand-Anything/blob/main/understand-anything-plugin/packages/core/src/types.ts)，采集遵循 [Python 行事件](https://docs.python.org/3/library/sys.html#sys.settrace)。
+
 ## 已实现基线
 
 以下是 `main` 在源码版本 `694eda4` 上已有的插件能力。使用入口和操作见 [项目 README](../README.md)。

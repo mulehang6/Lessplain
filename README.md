@@ -131,7 +131,7 @@ Agent：A 是......。但是在其中混入了你还不知道的 B、C 等概念
 - **运行**　为有 Python 可执行行的图导出记录器。在项目根目录用 Python 3.10+ 运行 `python record.py --watch amount,total -- cart.py`，替换入口和变量名。仅运行你信任的工程，保管好含变量值的本地文件。导入 `lessplain-run.json`，点命中节点选次数。记录上限为单线程 10,000 个行前事件。
 - **变更**　输入两个本地 Git 版本。点击片段看图中位置，双击看原生 Diff，使用工具栏的返回动作回到图。目标提交与工作区匹配时可查语言插件支持的直接引用，选一条路径复制给 Agent。审查中的推断、规格、测试结果与人工核验均由用户记录。
 
-本分支的 SQLite 迁移会先保留旧库备份。要回到旧版，请先关闭 IDE 并保留新版数据，再从迁移前备份恢复旧库。
+本分支将 SQLite 升级到 v4，迁移前会在 `.idea/lessplain/` 留下 `understanding.db.before-v*.bak`。要回到旧版，请先关闭 IDE 并保留新版数据，再从迁移前备份恢复旧库。
 
 ## 目前没有的东西
 
@@ -158,6 +158,8 @@ Agent：A 是......。但是在其中混入了你还不知道的 B、C 等概念
 .\gradlew.bat buildPlugin
 .\gradlew.bat verifyPlugin --offline
 ```
+
+macOS 和 Linux 可运行 `bash gradlew buildPlugin`。新加入的运行与变更测试需要 Git 和 Python 3.10+，命令名分别为 `git` 和 `python3`。
 
 安装包生成在 `build/distributions/`。`verifyPlugin` 会检查 2026.1.5 和 2026.2.3 两个版本，离线运行需要对应 IDE 已经缓存。
 
