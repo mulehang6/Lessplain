@@ -26,8 +26,14 @@ internal fun ReadingDock.runtime() {
     }
     val loadRun = button("导入运行") {
         jsonFile { json ->
-            load({ record.parseRun(json) }) {
-                log = it
+            load({
+                val events = record.parseRun(json)
+                val probes = events.events.map { it.at }.distinct()
+                val hashes = currentVersions(project, probes.mapTo(mutableSetOf()) { it.path })
+                events to probes.any { hashes[it.path] != it.version }
+            }) { (events, changed) ->
+                log = events
+                runStale = changed
                 lastEvent = 0
                 runtime()
             }
@@ -42,11 +48,13 @@ internal fun ReadingDock.runtime() {
             else "$count 个观测点  ·  在项目根目录运行，替换变量和入口"))
         return
     }
+    diagram.routeNavigation?.cancelChoice()
     layers.observations = run.counts()
     val events = run.events
     val position = JSlider(0, events.lastIndex, lastEvent)
     val text = label("")
     val values = JTextField().apply { isEditable = false }
+    values.toolTipText = "当前行执行前的局部变量。未采集的值不作推测。"
     val prev = button("上次", AllIcons.Actions.Back) { position.value-- }
     val next = button("下次", AllIcons.Actions.Forward) { position.value++ }
     fun step() {
@@ -59,19 +67,26 @@ internal fun ReadingDock.runtime() {
             "exception" -> "异常结束"
             else -> "已截断"
         }
-        text.text = "$status   ${e.seq} / ${events.size}   ·   ${e.at.path}:${e.at.line}   ·   第 $visits 次   ·   ${e.at.version.take(8)}"
-        text.toolTipText = text.text
+        val prefix = if (runStale) "旧版运行 · 待核验" else status
+        text.text = "$prefix   ${e.seq} / ${events.size}   ·   ${e.at.path}:${e.at.line}   ·   第 $visits 次   ·   ${e.at.version.take(8)}"
+        text.toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(listOfNotNull(text.text, run.entry, run.runId).joinToString(" · ")).toString()
         values.text = e.values.entries.joinToString("      ") { (k, v) -> "$k = $v" }.ifBlank { "此行执行前没有指定变量" }
         values.caretPosition = 0
         prev.isEnabled = lastEvent > 0
         next.isEnabled = lastEvent < events.lastIndex
+        diagram.setStepAvailability(prev.isEnabled, next.isEnabled)
         layers.jump(e.at.node)
         diagram.updateTimer()
     }
-    text.foreground = Theme.success
+    text.foreground = if (runStale) Theme.warning else Theme.success
+    layers.replayStep = { delta -> position.value += delta }
     position.addChangeListener { if (!position.valueIsAdjusting) step() }
-    layers.onHit = { id ->
+    layers.onHit = hit@{ id ->
         val indices = events.indices.filter { events[it].at.node == id }
+        if (indices.isEmpty()) {
+            service.contentActions.notifyQuestionCopy("本次运行未观测到此节点", false)
+            return@hit
+        }
         val hits = rows(indices.map { i -> "#${i + 1}   ${events[i].values}" })
         fun pick() {
             lastEvent = indices[hits.selectedIndex]

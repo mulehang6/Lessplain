@@ -38,6 +38,12 @@ class CheckoutTest {
         val note = ReviewNote(case.record.id, 1, diff.key(), "人工核验", "100 元时九折", versions, caller, 1L)
         assertFalse(note.valid(1, versions + ("cart.py" to "changed")))
         assertFalse(note.valid(2, versions))
+        val fresh = prioritize(diff, case.record, listOf(note), versions)
+        val stale = prioritize(diff, case.record, listOf(note), versions + ("cart.py" to "changed"))
+        assertTrue(stale.rank > fresh.rank)
+        assertContains(fresh.reasons, "分支条件")
+        assertContains(fresh.reasons, "未核验")
+        assertContains(stale.reasons, "旧依据待核验")
         UnderstandingRepository(root).use { db ->
             db.write { db.insertRecord(it, case.record) }
             db.saveReview(note)

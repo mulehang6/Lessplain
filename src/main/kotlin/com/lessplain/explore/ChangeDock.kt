@@ -55,8 +55,8 @@ internal fun ReadingDock.changes(items: List<Change>, focus: Int = 0) {
     val diff = button("原生 Diff") {
         val item = selected()
         showNativeDiff(project, item, item.nodes.associateWith { byId.getValue(it).label }) { id ->
-            service.openGraphReference(GraphReferenceTarget(record.id, id), false)
             if (!diagram.disposed) layers.jump(id)
+            service.openGraphReference(GraphReferenceTarget(record.id, id), false)
         }
     }
     list.open { diff.doClick() }
@@ -69,7 +69,7 @@ internal fun ReadingDock.changes(items: List<Change>, focus: Int = 0) {
     showContent(scroller(list), JPanel(BorderLayout()).apply {
         add(code, BorderLayout.NORTH)
         add(buttons(diff, impact, review, button("受影响材料") { affected(selected()) }))
-    }, row(details, button("换版本") { revisions(true) }))
+    }, row(details, button("审查顺序") { reviewOrder(items, list.selectedIndex) }, button("换版本") { revisions(true) }))
     update()
 }
 
@@ -140,19 +140,20 @@ private fun ReadingDock.impact(change: Change, callers: List<Caller>) {
 
 private fun ReadingDock.review(change: Change, caller: Caller?) {
     load({
-        val notes = service.repository.reviews(record.id, change).filter { it.caller == caller }
+        val notes = service.repository.reviews(record.id, change).filter { caller == null || it.caller == caller }
         val hashes = currentVersions(project, notes.flatMapTo(mutableSetOf()) { it.versions.keys })
         notes.map { it to it.valid(record.revision, hashes) }
     }) { history ->
         val kinds = listOf("变更意图", "Agent 推断", "规格", "测试记录", "人工核验")
-        val missing = kinds.filterNot { key -> history.any { it.first.kind == key && it.second } }
+        val missing = kinds.filterNot { key -> history.any { it.first.kind == key && it.second && it.first.caller == caller } }
         val list = rows(history.map { (note, valid) ->
             val state = when {
                 !valid -> "待核验"
                 note.kind == "人工核验" -> "人工已核验"
                 else -> "版本一致"
             }
-            "${note.kind}   ·   $state    ${note.detail}"
+            val path = note.caller?.let { "  ${it.path}:${it.line}" }.orEmpty()
+            "${note.kind}   ·   $state$path    ${note.detail}"
         })
         val kind = JComboBox(kinds.toTypedArray())
         val add = button("记录依据") {
@@ -178,8 +179,23 @@ private fun ReadingDock.review(change: Change, caller: Caller?) {
                 }, n.kind)
             }
         }
-        val gaps = missing.joinToString("、").ifEmpty { "无缺项" }
+        val gaps = if (missing.isEmpty()) "已覆盖全部类别" else "未记录或待核验  " + missing.joinToString("、")
         showContent(scroller(list), buttons(back(change), kind, add),
-            label("${caller?.label ?: change.location}   ·   未记录或待核验  $gaps"))
+            label("${caller?.label ?: change.location}   ·   $gaps"))
+    }
+}
+
+private fun ReadingDock.reviewOrder(items: List<Change>, focus: Int) {
+    load({
+        val notes = items.map { service.repository.reviews(record.id, it) }
+        val versions = currentVersions(project, notes.flatten().flatMapTo(mutableSetOf()) { it.versions.keys })
+        items.indices.map { prioritize(items[it], record, notes[it], versions) }.sortedByDescending { it.rank }
+    }) { order ->
+        val list = rows(order.map { "${it.change.location}    ${it.reasons.joinToString(" · ")}" })
+        fun selected() = order[list.selectedIndex].change
+        fun locate() = changes(items, items.indexOf(selected()))
+        list.open(::locate)
+        showContent(scroller(list), buttons(back(items[focus]), button("定位") { locate() },
+            button("审查") { review(selected(), null) }), label("建议先看   ·   旧依据变化、测试缺口与分支"))
     }
 }

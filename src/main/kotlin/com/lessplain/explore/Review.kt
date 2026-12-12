@@ -83,3 +83,32 @@ internal fun UnderstandingRepository.reviews(id: String, change: Change): List<R
         }
     }
 }
+
+/** 先看已失效的依据和缺测试的跨组改动。调用方的局部核验不能消除整个片段的缺项。 */
+internal data class ReviewPriority(val change: Change, val reasons: List<String>, val rank: Int)
+
+internal fun prioritize(
+    change: Change,
+    record: UnderstandingRecord,
+    notes: List<ReviewNote>,
+    versions: Map<String, String?>,
+): ReviewPriority {
+    val current = notes.filter { it.valid(record.revision, versions) }
+    val covered = current.filter { it.caller == null }.mapTo(hashSetOf()) { it.kind }
+    val groups = record.graph.clusters.count { c -> c.nodeIds.any { it in change.nodes } }
+    val hasBranch = record.graph.edges.filter { it.from in change.nodes && it.relation == "control_flow" }
+        .groupingBy { it.from }.eachCount().any { it.value > 1 }
+    val reasons = mutableListOf<String>()
+    var rank = 0
+    fun flag(label: String, weight: Int) {
+        reasons.add(label)
+        rank += weight
+    }
+    if (current.size < notes.size) flag("旧依据待核验", 8)
+    if (change.nodes.isEmpty()) flag("仅同文件，归属未定", 1)
+    if (groups > 1) flag("跨组", 2)
+    if (hasBranch) flag("分支条件", 2)
+    if ("测试记录" !in covered) flag("缺测试", 3)
+    if ("人工核验" !in covered) flag("未核验", 1) else flag("有人工核验", 0)
+    return ReviewPriority(change, reasons, rank)
+}

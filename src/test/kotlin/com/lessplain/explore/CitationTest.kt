@@ -2,6 +2,8 @@ package com.lessplain.explore
 
 import com.lessplain.tutorial.TutorialMcpFixture
 import com.lessplain.storage.getRecordVersion
+import com.lessplain.storage.updateDisplayTitle
+import com.lessplain.storage.deleteRootRecord
 import kotlinx.serialization.json.*
 import kotlin.test.*
 import org.junit.jupiter.api.Test
@@ -47,6 +49,14 @@ class CitationTest {
             }
             assertTrue(f.invoke("lessplain_graph_create", create("失效版本", id, bad)).isError)
             assertEquals(2, f.graphs.repository.recentRecords().size)
+            f.graphs.repository.updateDisplayTitle(origin, "新版标题")
+            val pinned = f.graphs.related(graph, node, false).first()
+            assertTrue(pinned.origin && pinned.historical)
+            assertEquals(1, pinned.record.revision)
+            f.graphs.repository.deleteRootRecord(origin)
+            val orphan = assertNotNull(inspectMaterial(f.project, graph, node))
+            assertEquals("原图已删除", orphan.reason)
+            assertFails { f.graphs.reuse(orphan, "新问题") }
         }
     }
 }

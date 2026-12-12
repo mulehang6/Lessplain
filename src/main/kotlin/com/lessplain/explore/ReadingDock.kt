@@ -40,6 +40,7 @@ internal class ReadingDock(
     private val bar = JPanel(FlowLayout(FlowLayout.LEADING, JBUI.scale(3), JBUI.scale(4)))
     var log: RunLog? = null
     var lastEvent = 0
+    var runStale = false
     var comparison: List<Change>? = null
 
     init {
@@ -100,6 +101,10 @@ internal class ReadingDock(
         layers.changes = emptySet()
         layers.traceEdges = null
         layers.onHit = null
+        if (layers.replayStep != null) {
+            layers.replayStep = null
+            diagram.routeNavigation?.refresh()
+        }
         diagram.updateTimer()
         body.removeAll()
         body.isVisible = false
@@ -195,9 +200,11 @@ internal class ReadingDock(
 
     private fun views() {
         val groups = diagram.clusters
-        val names = groups.map { it.title }
-        val selector = JComboBox(names.toTypedArray())
-        selector.selectedIndex = groups.indexOfFirst { diagram.currentNodeId in it.nodeIds }
+        val choices = groupChoices(groups, if (layers.perspective == null) record.graph.clusters else emptyList())
+        val selector = JComboBox(choices.map { it.title }.toTypedArray())
+        val current = groups.firstOrNull { diagram.currentNodeId in it.nodeIds }
+        selector.selectedIndex = choices.indexOfLast { it.ids == listOf(current?.id) }
+        if (selector.selectedIndex < 0 && choices.isNotEmpty()) selector.selectedIndex = 0
         val map = JCheckBox("小地图", diagram.minimap.enabledByReader).apply {
             addActionListener {
                 diagram.minimap.enabledByReader = isSelected
@@ -211,9 +218,11 @@ internal class ReadingDock(
         val modes = buttons(*listOf("原图", "目录", "文件", "流程角色").map { name ->
             button(name) { layers.regroup(name); clear() }
         }.toTypedArray())
-        val fold = button("折叠") { groups.getOrNull(selector.selectedIndex)?.let { layers.fold(it.id) } }
+        val fold = button("折叠") { choices.getOrNull(selector.selectedIndex)?.ids?.forEach(layers::fold) }
+        val expand = button("展开") { choices.getOrNull(selector.selectedIndex)?.ids?.forEach(layers::unfold) }
+        expand.isEnabled = groups.isNotEmpty()
         fold.isEnabled = groups.isNotEmpty()
-        showContent(row(selector, fold, button("全部展开") {
+        showContent(row(selector, fold, expand, button("全部展开") {
             layers.semanticZoom = false
             automatic.isSelected = false
             layers.reset()
@@ -264,13 +273,24 @@ internal fun button(text: String, icon: Icon? = null, action: () -> Unit) = obje
     }
 }
 
-internal fun buttons(vararg controls: Component) = JPanel(FlowLayout(FlowLayout.LEADING, 2, 0)).apply {
-    controls.forEach(::add)
-}
+internal fun buttons(vararg controls: Component) = DockButtons(controls.toList())
 
-internal fun row(fill: Component, vararg controls: Component) = JPanel(BorderLayout(4, 0)).apply {
-    add(fill, BorderLayout.CENTER)
-    add(buttons(*controls), BorderLayout.EAST)
+internal fun row(fill: Component, vararg controls: Component) = object : JPanel(null) {
+    private val actions = buttons(*controls)
+    init {
+        add(fill)
+        add(actions)
+    }
+
+    override fun getPreferredSize() = Dimension(JBUI.scale(240),
+        maxOf(fill.preferredSize.height, actions.preferredSize.height))
+
+    override fun doLayout() {
+        val minimum = minOf(width / 3, JBUI.scale(100))
+        val w = actions.preferredSize.width.coerceAtMost((width - minimum).coerceAtLeast(0))
+        fill.setBounds(0, 0, (width - w - 4).coerceAtLeast(0), height)
+        actions.setBounds(width - w, 0, w, height)
+    }
 }
 
 internal fun label(text: String) = JLabel().apply {

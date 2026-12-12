@@ -23,6 +23,12 @@ import java.nio.file.Path
 
 /** 返回动作携带选中片段的绑定，不依据当前 HEAD 重新推测。 */
 internal fun showNativeDiff(project: Project, change: Change, targets: Map<String, String>, jump: (String) -> Unit) {
+    DiffManager.getInstance().showDiff(project, nativeRequest(project, change, targets, jump))
+}
+
+internal fun nativeRequest(
+    project: Project, change: Change, targets: Map<String, String>, jump: (String) -> Unit,
+): SimpleDiffRequest {
     val file = change.file
     val type = FileTypeManager.getInstance().getFileTypeByFileName(file.path)
     val factory = DiffContentFactory.getInstance()
@@ -36,7 +42,7 @@ internal fun showNativeDiff(project: Project, change: Change, targets: Map<Strin
             override fun actionPerformed(e: AnActionEvent) = jump(node)
         }
     })
-    DiffManager.getInstance().showDiff(project, request)
+    return request
 }
 
 internal data class Caller(

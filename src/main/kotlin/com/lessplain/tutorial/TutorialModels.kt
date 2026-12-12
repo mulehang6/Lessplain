@@ -33,7 +33,7 @@ data class TutorialEdge(
 data class TutorialEvidence(val id: String, val sourceId: String, val note: String? = null, val dependencySourceIds: List<String> = emptyList())
 
 @Serializable
-data class TutorialCluster(val id: String, val label: String, val nodeIds: List<String>)
+data class TutorialCluster @JvmOverloads constructor(val id: String, val label: String, val nodeIds: List<String>, val parents: List<String>? = null)
 
 @Serializable
 data class TutorialGraph(

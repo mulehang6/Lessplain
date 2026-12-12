@@ -8,7 +8,14 @@ import java.util.Base64
 /** 观测点与展示节点分开保存，重复事件不得按 nodeId 覆盖。 */
 internal data class Probe(val node: String, val path: String, val line: Int, val version: String)
 internal data class TraceEvent(val seq: Int, val at: Probe, val values: Map<String, String>)
-internal data class RunLog(val record: String, val revision: Int, val events: List<TraceEvent>, val status: String) {
+internal data class RunLog(
+    val record: String,
+    val revision: Int,
+    val events: List<TraceEvent>,
+    val status: String,
+    val runId: String? = null,
+    val entry: String? = null,
+) {
     fun counts() = events.groupingBy { it.at.node }.eachCount()
 
     /** 相邻观测只能高亮唯一的直接边，禁止沿静态图自动补齐中间路径。 */

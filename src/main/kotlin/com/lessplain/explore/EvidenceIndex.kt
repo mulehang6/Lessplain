@@ -6,6 +6,7 @@ import com.lessplain.ide.source.*
 import com.lessplain.model.*
 import com.lessplain.storage.getRecordVersion
 import com.lessplain.storage.sha256
+import com.lessplain.storage.sourceRecords
 
 /** 位置、文件指纹、材料来源分别呈现；未解析到的同名实体不自动合并。 */
 internal data class Material(
@@ -15,6 +16,7 @@ internal data class Material(
     val location: String,
     val reason: String?,
     val origin: Boolean = false,
+    val historical: Boolean = false,
 ) {
     val citation get() = GraphCitation(record.id, record.revision, node.id)
     val title get() = record.displayTitle ?: record.question
@@ -24,6 +26,19 @@ internal data class Material(
 internal fun inspectMaterial(project: Project, record: UnderstandingRecord, node: GraphNode, origin: Boolean = false): Material? {
     val graph = record.graph
     val anchor = graph.sourceAnchor(node) ?: return null
+    val sourceIssue = if (node.citation == null) null else {
+        val repo = project.getService(UnderstandingService::class.java).repository
+        checkCitation(node.citation, { ref -> repo.getRecordVersion(ref.recordId, ref.revision) }) { r, n ->
+            val dependencies = r.graph.evidenceFor(n)
+            commitSourceDocuments(project) {
+                dependencies.any { a ->
+                    val resolved = resolveSourceInReadAction(project, a)
+                    sourceEvidenceMessage(resolved.located) != null ||
+                        resolved.document?.text?.let(::sha256) != a.version.removePrefix("sha256:")
+                }
+            }
+        }
+    }
     return commitSourceDocuments(project) {
         val sources = graph.evidenceFor(node).associateWith { resolveSourceInReadAction(project, it) }
         val primary = sources.getValue(anchor)
@@ -39,7 +54,7 @@ internal fun inspectMaterial(project: Project, record: UnderstandingRecord, node
             ) "文件版本变化" else null
             mismatch?.let { if (a == anchor) it else "依赖 ${a.path} · $it" }
         }
-        Material(record, node, anchor, location, reason, origin)
+        Material(record, node, anchor, location, reason ?: sourceIssue, origin)
     }
 }
 
@@ -47,8 +62,10 @@ internal fun UnderstandingService.related(record: UnderstandingRecord, node: Gra
     val source = node?.let(record.graph::sourceAnchor)
     val ref = node?.citation
     val pinned = ref?.let { repository.getRecordVersion(it.recordId, it.revision) }
-    val candidates = (listOfNotNull(pinned, record) + repository.recentRecords(limit = 500))
+    val active = repository.sourceRecords()
+    val candidates = (listOfNotNull(pinned, record) + active)
         .distinctBy { it.id to it.revision }
+    val revisions = active.associate { it.id to it.revision }
     return candidates.flatMap { r ->
         r.graph.nodes.mapNotNull { n ->
             val anchor = r.graph.sourceAnchor(n) ?: return@mapNotNull null
@@ -64,7 +81,10 @@ internal fun UnderstandingService.related(record: UnderstandingRecord, node: Gra
             source?.let { r.graph.sourceAnchor(n)?.sameExcerpt(it) } == true -> 3
             else -> 4
         }
-    }.mapNotNull { (r, n, original) -> inspectMaterial(project, r, n, original) }
+    }.mapNotNull { (r, n, original) ->
+        val m = inspectMaterial(project, r, n, original) ?: return@mapNotNull null
+        m.copy(historical = revisions[r.id] != r.revision)
+    }
 }
 
 internal fun UnderstandingService.reuse(material: Material, question: String): Map<String, Any> {
@@ -81,4 +101,23 @@ internal fun UnderstandingService.reuse(material: Material, question: String): M
         "focus" to anchor.focusedText.take(480),
         "task" to "用 lessplain_graph_read(view=evidence, id=citation.recordId, query=citation.nodeId) 只读取此节点。核验后用 lessplain_graph_create 建立独立理解图，在复用节点保留 sourceId 和 citation。只分析新问题缺少的部分。",
     )
+}
+
+/** 沿固定版本检查上游依赖。删除、循环以及失效依赖都不能返回可复用的证据。 */
+internal fun checkCitation(
+    first: GraphCitation,
+    lookup: (GraphCitation) -> UnderstandingRecord?,
+    invalid: (UnderstandingRecord, GraphNode) -> Boolean,
+): String? {
+    val seen = mutableSetOf<GraphCitation>()
+    var next: GraphCitation? = first
+    while (next != null) {
+        val ref = next
+        if (!seen.add(ref)) return "循环引用"
+        val source = lookup(ref) ?: return "原图已删除"
+        val node = source.graph.nodes.singleOrNull { it.id == ref.nodeId } ?: return "原节点不可用"
+        if (invalid(source, node)) return "原材料的源码或依赖已变化"
+        next = node.citation
+    }
+    return null
 }

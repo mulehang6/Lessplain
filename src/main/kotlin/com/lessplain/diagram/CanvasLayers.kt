@@ -20,6 +20,7 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     var observations: Map<String, Int> = emptyMap()
     var changes = emptySet<String>()
     var traceEdges: Set<String>? = null
+    var replayStep: ((Int) -> Unit)? = null
     var onHit: ((String) -> Unit)? = null
     var closeDock: (() -> Unit)? = null
     @Volatile var perspective: List<DiagramCluster>? = null
@@ -60,11 +61,15 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
         diagram.repaint()
     }
 
+    fun unfold(id: String) {
+        folded.remove(id)
+        if (overview) expanded.add(id)
+        diagram.repaint()
+    }
+
     fun reveal(id: String) {
         val c = diagram.clusters.firstOrNull { id in it.nodeIds } ?: return
-        folded.remove(c.id)
-        if (overview) expanded.add(c.id)
-        diagram.repaint()
+        unfold(c.id)
     }
 
     fun jump(id: String) {
@@ -80,9 +85,9 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     }
 
     private fun hit(x: Int, y: Int): String? {
-        if (observations.isEmpty()) return null
+        if (traceEdges == null) return null
         val point = diagram.screenToWorld(Point(x, y))
-        return diagram.layout.nodes.values.firstOrNull { it.node.id in observations && it.bounds.contains(point) }?.node?.id
+        return diagram.layout.nodes.values.firstOrNull { it.bounds.contains(point) }?.node?.id
     }
 
     override fun contains(x: Int, y: Int) = group(x, y) != null || hit(x, y) != null
@@ -135,7 +140,13 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 g.fill(r)
                 g.color = if (diagram.currentNodeId in c.nodeIds) Theme.graphSelection else Theme.border
                 g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 12, 12)
-                val label = "+  ${c.title}   ·   ${c.nodeIds.size}"
+                val full = c.title.substringAfterLast("  ›  ")
+                val suffix = "  ·  ${c.nodeIds.size}"
+                var name = full
+                while (name.isNotEmpty() && g.fontMetrics.stringWidth("+  $name…$suffix") > r.width - 8) {
+                    name = name.dropLast(1)
+                }
+                val label = if (name.isEmpty()) "+ ${c.nodeIds.size}" else "+  $name" + (if (name == full) "" else "…") + suffix
                 g.color = Theme.foreground
                 g.drawString(label, r.x + ((r.width - g.fontMetrics.stringWidth(label)) / 2).coerceAtLeast(3), r.y + r.height / 2 + 5)
                 g.clip = clip

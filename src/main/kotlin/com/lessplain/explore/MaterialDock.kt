@@ -20,7 +20,13 @@ internal fun ReadingDock.materials(all: Boolean) {
         var visible = items
         fun selected() = visible.getOrNull(list.selectedIndex)
         val link = button("回原图") {
-            selected()?.let { service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id), false) }
+            selected()?.let {
+                if (it.historical) {
+                    Messages.showInfoMessage(project,
+                        "${it.record.question}\n${it.node.label} · ${it.anchor.path} @ ${it.anchor.version.take(12)}\n\n${it.anchor.text}",
+                        "原始证据 · v${it.record.revision}")
+                } else service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id), false)
+            }
         }
         val repair = button("局部修订") {
             selected()?.let { service.copyStaleSource(SourceNode(it.record, it.node.id)) }
@@ -37,9 +43,10 @@ internal fun ReadingDock.materials(all: Boolean) {
                 ?: if (current?.citation != null && items.none { it.origin }) "原引用不可用" else "暂无记录"
             preview.toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(preview.text).toString()
             preview.foreground = if (m?.reason == null) Theme.foreground else Theme.warning
+            link.text = if (m?.historical == true) "原始版本" else "回原图"
             link.isEnabled = m != null
-            repair.isEnabled = m?.reason != null
-            reuse.isEnabled = m != null && m.reason == null
+            repair.isEnabled = m?.reason != null && !m.historical
+            reuse.isEnabled = m != null && m.reason == null && !m.historical
         }
         fun refresh() {
             val q = search.text.trim()

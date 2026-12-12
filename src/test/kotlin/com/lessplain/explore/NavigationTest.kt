@@ -2,6 +2,7 @@ package com.lessplain.explore
 
 import com.lessplain.diagram.*
 import com.lessplain.diagram.interaction.fitContent
+import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
 import com.lessplain.model.*
 import java.awt.event.MouseEvent
@@ -42,9 +43,19 @@ class NavigationTest {
                 val start = System.nanoTime()
                 map.dispatchEvent(MouseEvent(map, MouseEvent.MOUSE_PRESSED, 0, 0, point.centerX.toInt(),
                     point.centerY.toInt(), 1, false, MouseEvent.BUTTON1))
-                println("minimap one press dispatch ns=${System.nanoTime() - start}")
                 assertNotEquals(before, d.center)
                 assertTrue(d.center.distance(target.centerX, target.centerY) < 180)
+                d.selectUnderstandingNode("n23", notify = true)
+                val jump = System.nanoTime() - start
+                assertEquals("n23", d.currentNodeId)
+                d.selectUnderstandingNode("n0", notify = true)
+                val startFit = System.nanoTime()
+                d.fitContent()
+                d.selectUnderstandingNode("n23", notify = true)
+                d.zoom = 1.0
+                val fit = System.nanoTime() - startFit
+                println("定位并恢复 1:1，缩略图 2 步（处理 ${jump}ns），全图 3 步（处理 ${fit}ns），不含绘制和人工时间")
+                assertEquals("n23", d.currentNodeId)
                 d.layers.fold("g5")
                 d.layers.reveal("n23")
                 assertTrue(d.layers.folded.isEmpty())

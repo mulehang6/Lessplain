@@ -34,6 +34,9 @@ internal class RevisionDiff(private val root: Path) {
     private fun git(vararg args: String): String {
         val proc = ProcessBuilder(listOf("git", "--no-pager", "--literal-pathspecs") + args)
             .directory(root.toFile()).redirectErrorStream(true).start()
+        // 在读取管道之前安排超时，避免未结束的 Git 一直占用后台任务。
+        val watchdog = java.util.concurrent.CompletableFuture.delayedExecutor(20, TimeUnit.SECONDS)
+        watchdog.execute { if (proc.isAlive) proc.destroyForcibly() }
         proc.outputStream.close()
         try {
             val bytes = proc.inputStream.use { it.readNBytes(4_000_001) }

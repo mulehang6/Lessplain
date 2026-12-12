@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import runpy
 import sys
+import uuid
 
 PLAN = json.loads(base64.b64decode("__PLAN__"))
 
@@ -35,14 +36,17 @@ def main():
         probes.setdefault(str(path), {})[item["line"]] = item
 
     events = []
-    run = dict(record=PLAN["record"], revision=PLAN["revision"], events=events, status="complete")
+    run = dict(record=PLAN["record"], revision=PLAN["revision"], events=events,
+               runId=str(uuid.uuid4()), entry=entry.relative_to(root).as_posix(), status="complete")
+    size = 0
 
     def observe(frame, event, arg):
+        nonlocal size
         targets = probes.get(frame.f_code.co_filename)
         if not targets:
             return None
         if event == "line" and frame.f_lineno in targets:
-            if len(events) >= 10000:
+            if len(events) >= 10000 or size > 7_000_000:
                 run["status"] = "truncated"
                 return None
             values = {}
@@ -54,7 +58,9 @@ def main():
                         if type(value) is int and value.bit_length() > 500:
                             continue
                         values[name] = repr(value[:120] if type(value) is str else value)[:160]
-            events.append(dict(seq=len(events) + 1, at=targets[frame.f_lineno], values=values))
+            item = dict(seq=len(events) + 1, at=targets[frame.f_lineno], values=values)
+            size += len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 2
+            events.append(item)
         return observe
 
     sys.argv = [str(entry)] + options.arguments

@@ -11,5 +11,5 @@ internal fun TutorialGraph.toUnderstanding(source: (String) -> com.lessplain.mod
     nodes = nodes.map { GraphNode(it.id, it.label, it.kind, it.sourceId?.let(source), it.evidenceIds, it.flowRoles, it.endOutcome, it.citation) },
     edges = edges.map { GraphEdge(it.id, it.from, it.to, it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred, it.label.ifBlank { null }) },
     evidence = evidence.map { Evidence(it.id, source(it.sourceId), it.note, it.dependencySourceIds.map(source)) },
-    clusters = clusters.map { com.lessplain.model.GraphCluster(it.id, it.label, it.nodeIds) },
+    clusters = clusters.map { com.lessplain.model.GraphCluster(it.id, it.label, it.nodeIds, it.parents) },
 )
