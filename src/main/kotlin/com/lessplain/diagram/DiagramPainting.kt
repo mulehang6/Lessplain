@@ -1,6 +1,6 @@
 package com.lessplain.diagram
 
-import com.lessplain.diagram.interaction.actionAvailability
+import com.lessplain.diagram.interaction.*
 import com.lessplain.diagram.geometry.DiagramTextMetrics
 import com.lessplain.diagram.render.DiagramCanvasPainter
 import com.lessplain.diagram.render.DiagramPaintState
@@ -12,7 +12,7 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
     DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, width, height,
         zoom, centerX, centerY, currentNodeId, hoveredNodeId, hoveredAction, questionCounts,
         pendingNoteCounts,
-        startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
+        startIds, endIds, layers.traceEdges ?: highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
         routeChoice.edgeIds, routeChoice.focusedEdgeId, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes()))
     if (!layoutReady || layoutFailure != null) {
@@ -21,4 +21,16 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
         graphics.color = if (layoutFailure != null) UnderstandingUiStyle.failure else UnderstandingUiStyle.muted
         graphics.drawString(message, 18, height - 22)
     }
+}
+
+internal fun UnderstandingDiagram.diagramTooltip(event: java.awt.event.MouseEvent): String? {
+    noteActionAt(event.point)?.let { return if (hasNodeNote(it)) null else "添加注释" }
+    clusterQuestionAt(event.point)?.let { return "查看这个回答的原始提问" }
+    clusterEditAt(event.point)?.let { return "编辑标题" }
+    copyActionAt(event.point)?.let { return "复制" }
+    questionActionAt(event.point)?.let { return "查看 ${questionCounts.getValue(it)} 个追问" }
+    nodeAt(event.point)?.let { id ->
+        return if (id == hoveredNodeId) layout.nodes[id]?.node?.label else null
+    }
+    return edgeTooltipAt(event.point)
 }

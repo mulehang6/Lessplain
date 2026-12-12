@@ -39,7 +39,7 @@ internal class DiagramMouseInteraction(
         diagram.overlays.pressed(event.point)
         if (diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
             diagram.noteActionAt(event.point) == null && diagram.referenceActionAt(event.point) == null) {
-            draggedNodeId = diagram.draggableNodeAt(event.point)
+            if (diagram.layers.perspective == null) draggedNodeId = diagram.draggableNodeAt(event.point)
         }
         dragged = false
     }

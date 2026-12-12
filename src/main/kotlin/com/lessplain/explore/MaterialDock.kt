@@ -1,0 +1,93 @@
+package com.lessplain.explore
+
+import com.intellij.openapi.ui.Messages
+import com.lessplain.core.graph.SourceNode
+import com.lessplain.ide.source.copyStaleSource
+import com.lessplain.model.*
+import com.lessplain.storage.GraphReferenceTarget
+import com.lessplain.storage.sha256
+import com.lessplain.ui.components.UnderstandingUiStyle as Theme
+import javax.swing.*
+
+internal fun ReadingDock.materials(all: Boolean) {
+    val current = record.graph.nodes.firstOrNull { it.id == diagram.currentNodeId }
+    load({ service.related(record, current, all) }) { items ->
+        val search = JTextField()
+        val stale = JCheckBox("待核验")
+        val model = DefaultListModel<String>()
+        val list = rows(model)
+        val preview = label("")
+        var visible = items
+        fun selected() = visible.getOrNull(list.selectedIndex)
+        val link = button("回原图") {
+            selected()?.let { service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id), false) }
+        }
+        val repair = button("局部修订") {
+            selected()?.let { service.copyStaleSource(SourceNode(it.record, it.node.id)) }
+        }
+        val reuse = button("带入新问题") {
+            val item = selected() ?: return@button
+            val question = Messages.showInputDialog(project, "引用「${item.node.label}」继续探索", "新问题", null)
+                ?.takeIf { it.isNotBlank() } ?: return@button
+            load({ service.reuse(item, question) }, ::copy)
+        }
+        fun update() {
+            val m = selected()
+            preview.text = m?.let { "${it.location}  ·  ${it.state}   ${it.anchor.version.take(8)}   ${it.anchor.focusedText.trim().take(150)}" }
+                ?: if (current?.citation != null && items.none { it.origin }) "原引用不可用" else "暂无记录"
+            preview.toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(preview.text).toString()
+            preview.foreground = if (m?.reason == null) Theme.foreground else Theme.warning
+            link.isEnabled = m != null
+            repair.isEnabled = m?.reason != null
+            reuse.isEnabled = m != null && m.reason == null
+        }
+        fun refresh() {
+            val q = search.text.trim()
+            visible = items.filter {
+                (!stale.isSelected || it.reason != null) &&
+                    listOf(it.title, it.node.label, it.anchor.path, it.anchor.symbol.orEmpty()).any { value -> value.contains(q, true) }
+            }
+            model.clear()
+            model.addAll(visible.map { item ->
+                (if (item.origin) "↖ 原始引用  " else "") + (if (item.reason != null) "△  " else "") +
+                    "${item.node.label}   ·   ${item.title}  v${item.record.revision}   ·   ${item.anchor.path}"
+            })
+            if (visible.isNotEmpty()) list.selectedIndex = 0
+            update()
+        }
+        list.addListSelectionListener { update() }
+        list.open { link.doClick() }
+        search.onText(::refresh)
+        stale.addActionListener { refresh() }
+        val scope = button(if (all) "当前文件" else "项目材料") { materials(!all) }
+        val ua = button("导入") { chooseExternal() }
+        refresh()
+        showContent(scroller(list), JPanel(java.awt.BorderLayout()).apply {
+            add(preview, java.awt.BorderLayout.NORTH)
+            add(buttons(link, reuse, repair, ua))
+        }, row(search, stale, scope))
+    }
+}
+
+private fun ReadingDock.chooseExternal() {
+    jsonFile { json ->
+        load({ loadUA(project, json) }) { valid ->
+            val list = rows(valid.map { "${it.name}    ${it.anchor.path}:${it.anchor.lineHint}    ${it.commit.take(8)}" })
+            val save = button("保存所选") {
+                val item = valid.getOrNull(list.selectedIndex) ?: return@button
+                service.confirmedWrites.dispatch({
+                    val graph = UnderstandingGraph(listOf(GraphNode("origin", item.name, anchor = item.anchor,
+                        evidenceIds = listOf("ua"))), emptyList(),
+                        listOf(Evidence("ua", item.anchor, "Understand Anything · ${item.externalId} @ ${item.commit}")))
+                    service.core.present(UNDERSTANDING_SCHEMA_REVISION, sha256("ua:${item.commit}:${item.externalId}:${item.anchor}"),
+                        "从 ${item.name} 开始探索", graph, "root")
+                }) { result ->
+                    if (!diagram.disposed) result.onSuccess { service.showRoot(it) }.onFailure { error(it.message.orEmpty()) }
+                }
+            }
+            save.isEnabled = valid.isNotEmpty()
+            showContent(scroller(list), buttons(button("返回") { materials(true) }, save),
+                label("Understand Anything   ·   ${valid.size} 项版本一致且片段唯一"))
+        }
+    }
+}

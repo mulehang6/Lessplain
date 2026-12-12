@@ -89,7 +89,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
     }
 
     fun refreshClusters() {
-        clusterNav.isVisible = diagram.clusterCount > 1
+        clusterNav.isVisible = diagram.clusters.size > 1
         arrangeSide(diagram.width, diagram.height)
     }
 

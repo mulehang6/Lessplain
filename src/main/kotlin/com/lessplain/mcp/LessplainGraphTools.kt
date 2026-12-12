@@ -3,7 +3,7 @@ package com.lessplain.mcp
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
-import com.lessplain.model.ClusterUpdate
+import com.lessplain.model.*
 import com.lessplain.model.UNDERSTANDING_SCHEMA_REVISION
 import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.storage.getRecordVersion
@@ -36,12 +36,22 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     @McpDescription("搜索理解图、按 ID 读取理解图，或读取图侧问题和反馈候选。图详情的失效源码在 sources 中附有 sourceIssue。")
     suspend fun read(
         @McpDescription("图 ID。materials 下省略则查询列表，questions/feedback 下省略则查看整个项目。") id: String? = null,
-        @McpDescription("materials、questions 或 feedback。") view: String = "materials",
+        @McpDescription("materials、evidence（id 为图，query 为单个节点 ID）、questions 或 feedback。") view: String = "materials",
         @McpDescription("在图列表搜索标题或问题。") query: String = "",
         @McpDescription("问题状态。可用 pending 只看待答。") status: String = "",
         @McpDescription("每页条数，1 到 100。") limit: Int = 20,
         @McpDescription("查询下一页使用的 nextCursor。") cursor: String = "",
     ): McpToolCallResult = when (view) {
+        "evidence" -> durableResult {
+            val record = graph().repository.getRecord(requireNotNull(id))
+            val node = record.graph.nodes.single { it.id == query }
+            val material = requireNotNull(com.lessplain.explore.inspectMaterial(project(), record, node))
+            require(material.reason == null) { material.state }
+            val sources = tutorial().sources
+            mapOf("citation" to material.citation, "label" to node.label, "state" to material.state,
+                "sourceId" to sources.registerFrozen(material.anchor).id,
+                "sources" to record.graph.evidenceFor(node).map { sourceResult(sources.registerFrozen(it), null) })
+        }
         "questions", "feedback" -> graphAnnotations(id, status, view == "feedback", limit, cursor)
         "materials" -> if (id != null) durableResult { graphResult(tutorial(), graph().repository.getRecord(id), checkSources = true) }
         else result {
@@ -51,7 +61,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
                 mapOf("id" to it.id, "title" to (it.displayTitle ?: it.question), "revision" to it.revision, "parentId" to it.parentId)
             }, records.total, start)
         }
-        else -> invalid("view", "view 为 materials、questions 或 feedback")
+        else -> invalid("view", "view 为 materials、evidence（id 为图，query 为单个节点 ID）、questions 或 feedback")
     }
 
     @McpTool(name = "lessplain_graph_update")

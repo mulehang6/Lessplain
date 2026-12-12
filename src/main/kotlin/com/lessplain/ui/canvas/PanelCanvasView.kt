@@ -119,7 +119,10 @@ internal class PanelCanvasView(
         border = JBUI.Borders.empty(UnderstandingUiMetrics.PAGE_PADDING)
         readOnly.isVisible = service.readOnly
         add(readOnly, BorderLayout.NORTH)
-        add(overlay, BorderLayout.CENTER)
+        add(JPanel(BorderLayout()).apply {
+            add(overlay, BorderLayout.CENTER)
+            add(com.lessplain.explore.ReadingDock(diagram, service, canvas != null), BorderLayout.SOUTH)
+        }, BorderLayout.CENTER)
         back.addActionListener { if (parentIndex >= 0) navigate(parentIndex) }
         previous.addActionListener { returnPrevious() }
         controls.isVisible = false

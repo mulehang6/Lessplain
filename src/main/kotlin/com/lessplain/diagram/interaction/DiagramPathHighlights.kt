@@ -41,6 +41,7 @@ internal class DiagramPathHighlights(
     }
 
     private fun select(nodeId: String, centerNode: Boolean) {
+        diagram.layers.reveal(nodeId)
         diagram.currentNodeId = nodeId
         diagram.selectedNodeId = nodeId
         if (centerNode && diagram.autoFollowNode) diagram.centerOnNode(nodeId)

@@ -181,6 +181,7 @@ private class UnderstandingEditorContent(
     }
     private val panel = JPanel(BorderLayout()).apply {
         add(builder.jComponent, BorderLayout.CENTER)
+        add(com.lessplain.explore.ReadingDock(builder, service, questionCanvas != null), BorderLayout.SOUTH)
     }
     private val fonts = CanvasUiFonts(listOf(backButton), onRefreshed = { panel.revalidate() })
     private var disposed = false

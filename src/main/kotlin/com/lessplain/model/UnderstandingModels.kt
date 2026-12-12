@@ -25,6 +25,7 @@ data class GraphNode(
     val flowRoles: List<String> = emptyList(),
     /** 当前解释范围的 success 或 failure；null 表示结果未归类。 */
     val endOutcome: String? = null,
+    val citation: com.lessplain.model.GraphCitation? = null,
 )
 
 data class GraphEdge(

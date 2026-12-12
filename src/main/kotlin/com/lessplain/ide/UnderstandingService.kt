@@ -96,7 +96,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     private val editorOrigins = lazy { QuestionOriginWindow(this, project) }
     internal val panelQuestionOrigins: QuestionOriginWindow get() = panelOrigins.value
     internal val editorQuestionOrigins: QuestionOriginWindow get() = editorOrigins.value
-    private val confirmedWrites = com.lessplain.core.ConfirmedWrites { action ->
+    internal val confirmedWrites = com.lessplain.core.ConfirmedWrites { action ->
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!disposed && !project.isDisposed) action() }
     }
     private val deletionConfirmation = MaterialDeletionConfirmation(project, ::deleteConfirmedRoot)

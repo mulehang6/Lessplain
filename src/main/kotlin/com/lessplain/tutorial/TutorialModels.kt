@@ -13,6 +13,7 @@ data class TutorialNode(
     val evidenceIds: List<String> = emptyList(),
     val flowRoles: List<String> = emptyList(),
     val endOutcome: String? = null,
+    val citation: com.lessplain.model.GraphCitation? = null,
 )
 
 @Serializable

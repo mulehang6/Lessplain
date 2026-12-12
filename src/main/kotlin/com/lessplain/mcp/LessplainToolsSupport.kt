@@ -96,7 +96,7 @@ abstract class LessplainToolsSupport : McpToolset {
         val anchors = mutableMapOf<String, SourceAnchor>()
         fun register(anchor: SourceAnchor): String = service.sources.registerFrozen(anchor).id.also { anchors[it] = anchor }
         val graph = TutorialGraph(
-            record.graph.nodes.map { TutorialNode(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome) },
+            record.graph.nodes.map { TutorialNode(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.citation) },
             record.graph.edges.map { TutorialEdge(it.id, it.from, it.to, it.summary.orEmpty(), it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred) },
             record.graph.evidence.map { TutorialEvidence(it.id, register(it.anchor), it.note, it.dependencies.map(::register)) },
             record.graph.clusters.map { TutorialCluster(it.id, it.title, it.nodeIds) },

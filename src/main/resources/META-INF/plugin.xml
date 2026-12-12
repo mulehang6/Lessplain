@@ -41,6 +41,10 @@
         <reference ref="ProjectView.AutoscrollFromSource">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </reference>
+        <action id="Lessplain.ProjectMaterials" class="com.lessplain.explore.ProjectMaterialsAction" text="Lessplain 项目材料">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
         <action id="Lessplain.ReaderPreferences" class="com.lessplain.tutorial.ReaderPreferencesAction" text="讲解偏好">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>

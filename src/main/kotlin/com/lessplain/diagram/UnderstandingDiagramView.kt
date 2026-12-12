@@ -47,7 +47,17 @@ internal class UnderstandingDiagram(
     private var automaticLayout = UnderstandingGraphLayout(emptyMap(), emptyList(),
         Rectangle2D.Double(0.0, 0.0, 220.0, 72.0))
     internal var layout = automaticLayout
-    private val layoutCoordinator = DiagramLayoutCoordinator(layoutComputer, ::onLayoutResult)
+    internal val layers = CanvasLayers(this)
+    internal val minimap by lazy { DiagramMinimap(this) }
+    private val layoutCoordinator = DiagramLayoutCoordinator({ direction ->
+        layers.perspective?.let { layoutUnderstandingClusters(record.graph, it, direction) } ?: layoutComputer(direction)
+    }, ::onLayoutResult)
+    private var reframing = false
+    internal fun reframe() {
+        reframing = true
+        layoutCoordinator.invalidateMeasurements()
+        requestLayout()
+    }
     internal var layoutReady = false
         private set
     internal var layoutRequestPending = false
@@ -127,6 +137,7 @@ internal class UnderstandingDiagram(
         set(value) {
             if (!value.isFinite()) return
             internalZoom = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
+            if (layoutReady) minimap.arrange()
             repaint()
             queueViewportSave()
         }
@@ -190,6 +201,7 @@ internal class UnderstandingDiagram(
     }
 
     fun setNodePositions(positions: Map<String, GraphNodePosition>) {
+        if (layers.perspective != null) return
         if (!layoutReady) {
             directionPositions[activeDirection] = positions
             nodePositions = positions
@@ -243,7 +255,7 @@ internal class UnderstandingDiagram(
         val viewportChanged = viewport != null && directionViewports[direction] != viewport
         if (viewport != null) directionViewports[direction] = viewport
         directionPositions[direction] = positions
-        if (layoutReady && activeDirection == direction) {
+        if (layers.perspective == null && layoutReady && activeDirection == direction) {
             setNodePositions(positions)
             if (viewportChanged && initializedViewport &&
                 (zoom != viewport.zoom || centerX != viewport.panX || centerY != viewport.panY)) {
@@ -277,14 +289,18 @@ internal class UnderstandingDiagram(
             layoutReady = true
             layout = automaticLayout
             nodePositions = emptyMap()
-            setNodePositions(directionPositions[activeDirection].orEmpty())
-            if (!initializedViewport) {
+            if (layers.perspective == null) setNodePositions(directionPositions[activeDirection].orEmpty())
+            if (reframing) {
+                reframing = false
+                currentNodeId?.let(::centerOnNode)
+            } else if (!initializedViewport) {
                 if (width > 0 && height > 0) initializeViewport()
             } else {
                 directionViewports[activeDirection]?.let { restoreViewport(it, persist = false) }
                     ?: currentNodeId?.let(::centerOnNode)
             }
             controls.refreshClusters()
+            minimap.arrange()
             if (choiceTargets.isNotEmpty()) setChoiceTargets(choiceTargets)
             applyPendingClusterFocus()
             repaint()
@@ -350,6 +366,8 @@ internal class UnderstandingDiagram(
         add(controls.previousButton)
         add(controls.nextButton)
         add(controls.routeButton)
+        add(minimap)
+        add(layers)
         isOpaque = true
         isFocusable = true
         ToolTipManager.sharedInstance().registerComponent(this)
@@ -364,17 +382,7 @@ internal class UnderstandingDiagram(
         }
     }
 
-    override fun getToolTipText(event: MouseEvent): String? {
-        noteActionAt(event.point)?.let { return if (hasNodeNote(it)) null else "添加注释" }
-        clusterQuestionAt(event.point)?.let { return "查看这个回答的原始提问" }
-        clusterEditAt(event.point)?.let { return "编辑标题" }
-        copyActionAt(event.point)?.let { return "复制" }
-        questionActionAt(event.point)?.let { return "查看 ${questionCounts.getValue(it)} 个追问" }
-        nodeAt(event.point)?.let { id ->
-            return if (id == hoveredNodeId) layout.nodes[id]?.node?.label else null
-        }
-        return edgeTooltipAt(event.point)
-    }
+    override fun getToolTipText(event: MouseEvent) = diagramTooltip(event)
 
     internal fun retryFailedLayout(): Boolean {
         if (layoutFailure == null) return false
@@ -388,6 +396,8 @@ internal class UnderstandingDiagram(
         header.arrange(width, controls.bounds, controls.components.first().height)
         controls.arrangeSide(width, height)
         controls.arrangeSteps(width, height)
+        layers.setBounds(0, 0, width, height)
+        minimap.arrange()
         super.doLayout()
     }
 
@@ -444,6 +454,7 @@ internal class UnderstandingDiagram(
 
     override fun dispose() {
         disposed = true
+        layers.closeDock?.invoke()
         ToolTipManager.sharedInstance().unregisterComponent(this)
         routeNavigation?.close()
         overlays.close()

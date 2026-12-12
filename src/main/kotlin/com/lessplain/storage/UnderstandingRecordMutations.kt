@@ -49,6 +49,7 @@ internal fun UnderstandingRepository.reviseRecordGraph(
     })
     requireInput(current.parentId == null || merged.clusters.isEmpty(), "只有根理解图可以提交 clusters")
     merged.validate()
+    validateCitations(db, merged, current.graph)
     requireInput(graph.nodes.map { it.id } == current.graph.nodes.map { it.id }, "修订须保留节点 ID 与顺序")
     requireInput(graph.edges.map { it.id } == current.graph.edges.map { it.id }, "修订须保留关系 ID 与顺序")
     requireInput(graph.edges.map { Triple(it.from, it.to, it.relation) } ==

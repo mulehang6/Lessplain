@@ -69,7 +69,7 @@ internal fun UnderstandingDiagram.centerOnNode(nodeId: String) {
 internal fun UnderstandingDiagram.focusCluster(id: String, animate: Boolean = true) {
     val cluster = layout.clusters.firstOrNull { it.id == id } ?: return
     if (width <= 0 || height <= 0) return
-    val members = clusterSpecs.firstOrNull { it.id == id }?.nodeIds.orEmpty()
+    val members = cluster.nodeIds.ifEmpty { clusterSpecs.firstOrNull { it.id == id }?.nodeIds.orEmpty() }
     val nodeId = overlays.clusterTargets[id]?.takeIf { it in members }
         ?: currentNodeId?.takeIf { it in members } ?: members.firstOrNull()
     val target = nodeId?.let { layout.nodes[it]?.bounds } ?: cluster.bounds

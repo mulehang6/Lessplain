@@ -1,0 +1,185 @@
+package com.lessplain.explore
+
+import com.intellij.openapi.ui.Messages
+import com.lessplain.model.evidenceFor
+import com.lessplain.storage.GraphReferenceTarget
+import com.lessplain.storage.sourceRecords
+import java.awt.BorderLayout
+import java.awt.GridLayout
+import java.nio.file.Path
+import javax.swing.*
+
+/** 范围来自当前问题的证据集合。文件内其他改动可以检查，不能自动归属于某个图节点。 */
+internal fun ReadingDock.revisions(edit: Boolean = false) {
+    val last = comparison
+    if (!edit && !last.isNullOrEmpty()) return changes(last)
+    val previous = last?.firstOrNull()?.file?.versions
+    val base = JTextField(previous?.base ?: "HEAD~1")
+    val head = JTextField(previous?.head ?: "HEAD")
+    val refs = JPanel(GridLayout(1, 2, 6, 0)).apply { add(base); add(head) }
+    val info = label("基准 → 目标   ·   范围为当前图引用的源码文件")
+    val compare = button("比较") {
+        val a = base.text.trim()
+        val b = head.text.trim()
+        info.text = "正在读取 Git 版本…"
+        load({ RevisionDiff(Path.of(requireNotNull(project.basePath))).compare(record.graph, a, b) }) {
+            comparison = it
+            if (it.isEmpty()) info.text = "范围内没有文本变更"
+            else changes(it)
+        }
+    }
+    head.addActionListener { compare.doClick() }
+    showContent(row(refs, compare), top = info)
+}
+
+internal fun ReadingDock.changes(items: List<Change>, focus: Int = 0) {
+    val graph = record.graph
+    val byId = graph.nodes.associateBy { it.id }
+    val list = rows(items.map { change ->
+        val labels = change.nodes.joinToString("、") { byId.getValue(it).label }.ifBlank { "仅同文件" }
+        "$labels    ${change.delta}    ${change.location}"
+    })
+    list.selectedIndex = focus
+    list.ensureIndexIsVisible(focus)
+    layers.changes = items.flatMapTo(mutableSetOf()) { it.nodes }
+    val code = label("")
+    val details = JLabel()
+    fun selected() = items[list.selectedIndex]
+    fun update() {
+        val item = selected()
+        code.text = item.summary
+        code.toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(item.summary).toString()
+        details.text = "${item.file.versions.label}  ·  ${items.size} 处"
+        item.nodes.firstOrNull()?.let { layers.jump(it) }
+    }
+    val diff = button("原生 Diff") {
+        val item = selected()
+        showNativeDiff(project, item, item.nodes.associateWith { byId.getValue(it).label }) { id ->
+            service.openGraphReference(GraphReferenceTarget(record.id, id), false)
+            if (!diagram.disposed) layers.jump(id)
+        }
+    }
+    list.open { diff.doClick() }
+    list.addListSelectionListener { if (!it.valueIsAdjusting && list.selectedIndex >= 0) update() }
+    val impact = button("查引用") {
+        val item = selected()
+        load({ directCallers(project, item) }) { impact(item, it) }
+    }
+    val review = button("审查") { review(selected(), null) }
+    showContent(scroller(list), JPanel(BorderLayout()).apply {
+        add(code, BorderLayout.NORTH)
+        add(buttons(diff, impact, review, button("受影响材料") { affected(selected()) }))
+    }, row(details, button("换版本") { revisions(true) }))
+    update()
+}
+
+private fun ReadingDock.back(change: Change) = button("返回") {
+    comparison?.let { changes(it, it.indexOf(change).coerceAtLeast(0)) }
+}
+
+private fun ReadingDock.affected(change: Change) {
+    load({
+        service.repository.sourceRecords().flatMap { r ->
+            r.graph.nodes.mapNotNull { n ->
+                val hit = r.graph.evidenceFor(n).any { a ->
+                    a.path == change.file.path && with(change.hunk) {
+                        touches(old, removed, a, change.file.before) || touches(new, added, a, change.file.after)
+                    }
+                }
+                if (hit) inspectMaterial(project, r, n) else null
+            }
+        }
+    }) { hits ->
+        val list = rows(hits.map { "${it.title}   ·   ${it.node.label}   ·   ${it.location}   ·   ${it.state}" })
+        fun selected() = hits.getOrNull(list.selectedIndex)
+        val open = button("定位") {
+            selected()?.let { service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id), false) }
+        }
+        list.open { open.doClick() }
+        showContent(scroller(list), buttons(back(change), open,
+            button("复制局部修订") { selected()?.let { m ->
+                copy(mapOf("task" to "核验以下片段，只修订受影响节点及依赖，保留历史。使用 lessplain_graph_update。",
+                    "id" to m.record.id, "expectedRevision" to m.record.revision, "nodeId" to m.node.id,
+                    "comparison" to change.file.versions, "prior" to m.anchor, "change" to change.summary))
+            } }), label("${hits.size} 份证据与变更区间重叠"))
+    }
+}
+
+private fun ReadingDock.impact(change: Change, callers: List<Caller>) {
+    val list = rows(callers.map { it.label })
+    val code = label(callers.firstOrNull()?.excerpt.orEmpty())
+    list.addListSelectionListener { code.text = callers.getOrNull(list.selectedIndex)?.excerpt.orEmpty() }
+    val handoff = button("复制单条路径") {
+        val caller = callers[list.selectedIndex]
+        load({
+            val files = currentVersions(project, setOf(change.file.path, caller.path))
+            require(files[caller.path] == caller.version &&
+                files[change.file.path] == com.lessplain.storage.sha256(change.file.after)) { "源码已变化，请重新查引用" }
+            val git = RevisionDiff(Path.of(requireNotNull(project.basePath)))
+            require(git.contents(change.file.versions.head, caller.path)?.let { com.lessplain.storage.sha256(it) } == caller.version) {
+                "调用方与目标提交不一致"
+            }
+            val related = service.repository.sourceRecords().mapNotNull { r ->
+                r.graph.nodes.firstOrNull { n -> r.graph.evidenceFor(n).any { a ->
+                    a.path == caller.path && a.version == caller.version && a.lineHint == caller.line
+                } }?.let { listOf(r.id, r.revision, it.id) }
+            }.take(4)
+            mapOf("task" to "只分析此直接引用。先解释行为差异，再给出可能影响、反例及可核验的测试，引用属于静态候选。",
+                "versions" to change.file.versions, "graphId" to record.id, "nodes" to change.nodes,
+                "change" to change.summary, "location" to change.location, "caller" to caller, "related" to related)
+        }, ::copy)
+    }
+    handoff.isEnabled = callers.isNotEmpty()
+    list.open { if (handoff.isEnabled) handoff.doClick() }
+    val inspect = button("审查此路径") { review(change, callers[list.selectedIndex]) }.apply { isEnabled = callers.isNotEmpty() }
+    showContent(scroller(list), JPanel(BorderLayout()).apply {
+        add(code, BorderLayout.NORTH)
+        add(buttons(back(change), handoff, inspect))
+    }, label("IDE 直接引用   ·   ${callers.size} 个静态候选   ·   ${change.file.versions.label}"))
+}
+
+private fun ReadingDock.review(change: Change, caller: Caller?) {
+    load({
+        val notes = service.repository.reviews(record.id, change).filter { it.caller == caller }
+        val hashes = currentVersions(project, notes.flatMapTo(mutableSetOf()) { it.versions.keys })
+        notes.map { it to it.valid(record.revision, hashes) }
+    }) { history ->
+        val kinds = listOf("变更意图", "Agent 推断", "规格", "测试记录", "人工核验")
+        val missing = kinds.filterNot { key -> history.any { it.first.kind == key && it.second } }
+        val list = rows(history.map { (note, valid) ->
+            val state = when {
+                !valid -> "待核验"
+                note.kind == "人工核验" -> "人工已核验"
+                else -> "版本一致"
+            }
+            "${note.kind}   ·   $state    ${note.detail}"
+        })
+        val kind = JComboBox(kinds.toTypedArray())
+        val add = button("记录依据") {
+            val selected = kind.selectedItem.toString()
+            val detail = Messages.showInputDialog(project, "记录来源、结论和适用范围", selected, null)
+                ?.trim()?.takeIf { it.isNotEmpty() } ?: return@button
+            val path = if (selected == "测试记录" || selected == "规格") {
+                Messages.showInputDialog(project, "项目内证据文件的相对路径", selected, null)
+                    ?.trim()?.takeIf { it.isNotEmpty() } ?: return@button
+            } else null
+            service.confirmedWrites.dispatch({
+                val note = reviewNote(project, record, change, caller, selected, detail, path)
+                service.repository.saveReview(note)
+            }) { result ->
+                if (!diagram.disposed && list.isShowing) result.onSuccess { review(change, caller) }
+                    .onFailure { error(it.message.orEmpty()) }
+            }
+        }
+        list.open {
+            history.getOrNull(list.selectedIndex)?.first?.let { n ->
+                Messages.showInfoMessage(project, n.detail + "\n" + n.versions.entries.joinToString("\n") {
+                    "${it.key} @ ${it.value.take(8)}"
+                }, n.kind)
+            }
+        }
+        val gaps = missing.joinToString("、").ifEmpty { "无缺项" }
+        showContent(scroller(list), buttons(back(change), kind, add),
+            label("${caller?.label ?: change.location}   ·   未记录或待核验  $gaps"))
+    }
+}

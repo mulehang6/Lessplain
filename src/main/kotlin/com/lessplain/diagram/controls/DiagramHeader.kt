@@ -169,6 +169,12 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         }
     }
 
+    override fun paintComponent(g: java.awt.Graphics) {
+        g.color = com.lessplain.ui.components.UnderstandingUiStyle.canvas
+        g.fillRoundRect(0, 0, width, height, 10, 10)
+        super.paintComponent(g)
+    }
+
     /** 与首行控件共用空间，并预留编辑入口，悬停时不移动文字。 */
     fun arrange(availableWidth: Int, controls: Rectangle, rowHeight: Int) {
         val gap = JBUI.scale(8)
