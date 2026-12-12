@@ -25,9 +25,13 @@ class RootClusterProtocolTest {
     private val groups = listOf(GraphCluster("first", "入口阶段", listOf("a")), GraphCluster("last", "完成阶段", listOf("b")))
     private val grouped = plain.copy(clusters = groups)
 
-    @Test fun `groups must be a complete mutually exclusive single layer partition`() {
+    @Test fun `leaf groups must remain a complete mutually exclusive partition under nested parents`() {
         grouped.validate()
+        val nested = grouped.copy(clusters = groups.map { it.copy(parents = listOf("项目", "订单")) })
+        nested.validate()
+        assertEquals(nested, Gson().fromJson(Gson().toJson(nested), UnderstandingGraph::class.java))
         val invalid = listOf(
+            groups.map { it.copy(parents = listOf("项目", "")) },
             groups.dropLast(1), groups + GraphCluster("extra", "重复成员", listOf("a")),
             groups.map { it.copy(id = "same") }, groups.map { it.copy(title = "") },
             groups.map { if (it.id == "first") it.copy(nodeIds = listOf("a", "missing")) else it },
