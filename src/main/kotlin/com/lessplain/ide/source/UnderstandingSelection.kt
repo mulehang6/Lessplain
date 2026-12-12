@@ -51,6 +51,11 @@ internal class UnderstandingSelection(
     var activeNodeId: String? = null
         private set
 
+    /** MCP 可以在浏览状态从磁盘返回前发起提问。一次性发布图和节点，避免沿用上次选择。 */
+    @Volatile
+    var captureTarget: Pair<String, String?>? = null
+        private set
+
     private var activeRecordRevision: Int? = null
     private var activeStaticPath: List<String>? = null
 
@@ -76,6 +81,7 @@ internal class UnderstandingSelection(
             select(current, nodeId, navigateSource, staticPath, navigationState, activateSource)
             return
         }
+        captureTarget = record.id to nodeId
         if (storage.browse(record.id) == null) {
             sourceSelection.cancel()
             sourceScrollAnimation.cancel()
@@ -84,7 +90,10 @@ internal class UnderstandingSelection(
                 if (request == selectionGeneration) result.onSuccess { browse ->
                     storage.rememberBrowse(record.id, browse)
                     applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource)
-                }.onFailure(service::storageFailed)
+                }.onFailure {
+                    captureTarget = activeRecordId?.let { id -> id to activeNodeId }
+                    service.storageFailed(it)
+                }
             }
         } else applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource)
     }
@@ -156,6 +165,7 @@ internal class UnderstandingSelection(
         val selectionUnchanged = !selectionChanged
         activeRecordId = record.id
         activeNodeId = validNode
+        captureTarget = record.id to validNode
         activeRecordRevision = record.revision
         activeStaticPath = selectedPath
         if (!selectionUnchanged) sourceLocationMessage = null
@@ -241,6 +251,7 @@ internal class UnderstandingSelection(
         selectionRead?.close()
         activeRecordId = null
         activeNodeId = null
+        captureTarget = null
         activeRecordRevision = null
         activeStaticPath = null
         sourceLocationMessage = null

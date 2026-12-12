@@ -82,14 +82,22 @@ private fun ReadingDock.chooseExternal() {
             val list = rows(valid.map { "${it.name}    ${it.anchor.path}:${it.anchor.lineHint}    ${it.commit.take(8)}" })
             val save = button("保存所选") {
                 val item = valid.getOrNull(list.selectedIndex) ?: return@button
-                service.confirmedWrites.dispatch({
+                // 先在项目作用域校验文档，界面关闭后禁止从写队列等待 PSI。
+                service.readBackground({
                     val graph = UnderstandingGraph(listOf(GraphNode("origin", item.name, anchor = item.anchor,
                         evidenceIds = listOf("ua"))), emptyList(),
                         listOf(Evidence("ua", item.anchor, "Understand Anything · ${item.externalId} @ ${item.commit}")))
-                    service.core.present(UNDERSTANDING_SCHEMA_REVISION, sha256("ua:${item.commit}:${item.externalId}:${item.anchor}"),
-                        "从 ${item.name} 开始探索", graph, "root")
-                }) { result ->
-                    if (!diagram.disposed) result.onSuccess { service.showRoot(it) }.onFailure { error(it.message.orEmpty()) }
+                    com.lessplain.ide.source.prepareGraphAnchors(project, graph)
+                }) { prepared ->
+                    prepared.onSuccess { graph ->
+                        service.confirmedWrites.dispatch({
+                            com.lessplain.core.UnderstandingCore(service.repository).present(
+                                UNDERSTANDING_SCHEMA_REVISION, sha256("ua:${item.commit}:${item.externalId}:${item.anchor}"),
+                                "从 ${item.name} 开始探索", graph, "root")
+                        }) { result ->
+                            result.onSuccess { if (!diagram.disposed) service.showRoot(it) }.onFailure { error(it.message.orEmpty()) }
+                        }
+                    }.onFailure { error(it.message.orEmpty()) }
                 }
             }
             save.isEnabled = valid.isNotEmpty()

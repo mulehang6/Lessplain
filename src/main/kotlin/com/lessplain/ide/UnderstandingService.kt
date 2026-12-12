@@ -305,9 +305,10 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     }
 
     fun captureCurrentContext(): UnderstandingContext {
-        val record = activeRecordId?.let { repository.getRecord(it) }
-        val node = record?.graph?.nodes?.firstOrNull { it.id == activeNodeId }
-        val source = node?.anchor ?: captureEditorAnchor(project)
+        val target = selection.captureTarget
+        val record = target?.let { repository.getRecord(it.first) }
+        val node = record?.graph?.nodes?.firstOrNull { it.id == target.second }
+        val source = node?.let(record.graph::sourceAnchor) ?: captureEditorAnchor(project)
         val staticPath = record?.let {
             val browse = graphStates.get(GraphLayerKey(it.id)).browse ?: repository.getBrowseState(it.id)
             StaticExplorer(it.graph, browse?.staticPath.orEmpty(), browse?.nodeId, browse?.navigationState)
@@ -358,7 +359,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         panelSession.removeDeleted(deleted.recordIds)
         if (panelOrigins.isInitialized()) panelOrigins.value.removeDeleted(deleted.recordIds)
         if (editorOrigins.isInitialized()) editorOrigins.value.removeDeleted(deleted.recordIds)
-        if (activeRecordId in deleted.recordIds) selection.reset()
+        if (activeRecordId in deleted.recordIds || selection.captureTarget?.first in deleted.recordIds) selection.reset()
         if (panelRecordId in deleted.recordIds || panelRootRecordId in deleted.recordIds || panelLayers.any { it.recordId in deleted.recordIds }) {
             panelRecordId = null
             panelLayers = emptyList()

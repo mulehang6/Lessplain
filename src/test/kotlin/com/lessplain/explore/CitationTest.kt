@@ -12,8 +12,8 @@ class CitationTest {
     @Test fun twoQuestionsReuseOneFrozenNode() {
         TutorialMcpFixture("ReuseNode").use { f ->
             val id = f.source().getValue("sourceId")
-            fun create(title: String, source: JsonElement, ref: JsonElement? = null) = buildJsonObject {
-                put("contextId", f.graphs.core.captureContext().token)
+            fun create(title: String, source: JsonElement, ref: JsonElement? = null, context: String? = null) = buildJsonObject {
+                put("contextId", context ?: f.graphs.core.captureContext().token)
                 put("title", title)
                 put("graph", buildJsonObject {
                     put("nodes", buildJsonArray {
@@ -29,14 +29,20 @@ class CitationTest {
             }
             val first = f.call("lessplain_graph_create", create("返回什么？", id))
             val origin = first.getValue("id").jsonPrimitive.content
+            val firstGraph = f.graphs.repository.getRecord(origin)
+            val chosen = assertNotNull(inspectMaterial(f.project, firstGraph, firstGraph.graph.nodes.single()))
+            val handoff = f.graphs.reuse(chosen, "谁消费这个流？")
             val evidence = f.call("lessplain_graph_read", buildJsonObject {
                 put("view", "evidence")
                 put("id", origin)
                 put("query", "flow")
             })
             val second = f.call("lessplain_graph_create",
-                create("谁消费这个流？", evidence.getValue("sourceId"), evidence.getValue("citation")))
+                create(handoff.getValue("question") as String, evidence.getValue("sourceId"),
+                    evidence.getValue("citation"), handoff.getValue("contextId") as String))
             val graph = f.graphs.repository.getRecord(second.getValue("id").jsonPrimitive.content)
+            assertNull(graph.parentId)
+            assertEquals(handoff.getValue("contextId") as String, graph.contextToken)
             val node = graph.graph.nodes.single()
             val citation = assertNotNull(node.citation)
             assertEquals(origin, citation.recordId)

@@ -216,28 +216,45 @@ class TutorialService(internal val project: Project) : Disposable {
         deletion.show(id, record.title, "教程", "永久删除这篇教程、${store.annotations(id).size} 条批注、${resource.diagrams.size} 张插图和 ${resource.simulations.size} 个模拟？引用它的其他图和回答保留。")
     }
 
+    // 界面线程持有这些待收尾项。关闭时也能完成目录清理，无需让写线程反向等待 EDT。
+    private val pendingRemovals = mutableMapOf<String, UnderstandingService>()
+
     internal fun deleteConfirmed(id: String) = edt {
+        val graphs = project.getService(UnderstandingService::class.java)
         beginDeletion(id, null)
-        confirmedWrites.dispatch({ deleteTutorialData(id) }) { result ->
+        pendingRemovals[id] = graphs
+        confirmedWrites.dispatch({ deleteTutorialData(id, graphs) { emptySet() } }) { result ->
+            finishRemoval(id)
             result.onFailure { failure -> attempt { throw failure } }
             changed(id)
         }
     }
 
-    internal fun deleteFromTool(id: String, revision: Int, pruneEmptyFolders: Boolean = false) {
-        edt { beginDeletion(id, revision) }
-        try { deleteTutorialData(id, pruneEmptyFolders) }
-        finally { changed(id) }
+    private fun finishRemoval(id: String) {
+        val graphs = pendingRemovals.remove(id) ?: return
+        if (store.isDeleted(id)) forgetTutorial(graphs, id, false)
     }
 
-    private fun deleteTutorialData(id: String, pruneEmptyFolders: Boolean = false) {
+    private fun forgetTutorial(graphs: UnderstandingService, id: String, prune: Boolean): Set<String> {
+        val removed = catalog.forgetTutorial(id, prune)
+        if (graphs.resultInbox.removeTutorialResults(id)) graphs.notifyChanged()
+        return removed
+    }
+
+    internal fun deleteFromTool(id: String, revision: Int, pruneEmptyFolders: Boolean = false) {
+        edt { beginDeletion(id, revision) }
+        val graphs = project.getService(UnderstandingService::class.java)
+        try {
+            deleteTutorialData(id, graphs) { edt { forgetTutorial(graphs, id, pruneEmptyFolders) } }
+        } finally { changed(id) }
+    }
+
+    private fun deleteTutorialData(id: String, graphs: UnderstandingService, afterCommit: () -> Set<String>) {
         try {
             store.deleteTutorial(id)
         } finally {
             if (store.isDeleted(id)) {
-                val removedFolders = com.lessplain.tutorial.edt { catalog.forgetTutorial(id, pruneEmptyFolders) }
-                val graphs = project.getService(UnderstandingService::class.java)
-                if (graphs.resultInbox.removeTutorialResults(id)) graphs.notifyChanged()
+                val removedFolders = afterCommit()
                 if (!graphs.readOnly) com.lessplain.core.cancellationAwareResult {
                     graphs.repository.removeTutorialReferences(id)
                     if (removedFolders.isNotEmpty()) graphs.repository.removeTutorialFolderReferences(removedFolders)
@@ -264,7 +281,21 @@ class TutorialService(internal val project: Project) : Disposable {
         }
     }
 
-    override fun dispose() { disposed = true; confirmedWrites.close(); deletion.close(); resourcePopups.close(); views.values.flatMap { it.toList() }.forEach(AutoCloseable::close); views.clear(); sources.close(); listeners.clear(); store.close() }
+    override fun dispose() {
+        disposed = true
+        confirmedWrites.close()
+        try {
+            pendingRemovals.keys.toList().forEach(::finishRemoval)
+        } finally {
+            deletion.close()
+            resourcePopups.close()
+            views.values.flatMap { it.toList() }.forEach(AutoCloseable::close)
+            views.clear()
+            sources.close()
+            listeners.clear()
+            store.close()
+        }
+    }
 }
 
 /** MCP 后台协程与编辑器共用同一个串行 UI 入口。 */

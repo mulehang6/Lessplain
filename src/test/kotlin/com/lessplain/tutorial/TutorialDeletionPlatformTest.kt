@@ -10,6 +10,25 @@ import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
 
 class TutorialDeletionPlatformTest {
+    @Test fun `closing project immediately after confirming deletion drains without waiting for UI`() {
+        val fixture = TutorialMcpFixture("LessplainImmediateClose")
+        val service = fixture.tutorials
+        service.store.saveContext(TutorialContext("ctx", "问题", emptyList()))
+        val record = service.create("ctx", "待清理", "确认后马上关闭", TutorialResourceState())
+        val directory = fixture.storeRoot.resolve(record.id)
+        fixture.onEdt {
+            try {
+                service.catalog.place(record.id, record.title, null)
+                service.deleteConfirmed(record.id)
+            } finally {
+                fixture.close()
+            }
+        }
+        assertTrue(service.store.isDeleted(record.id))
+        assertFalse(Files.exists(directory))
+        assertTrue(service.catalog.snapshot().none { it.tutorialId == record.id })
+    }
+
     @Test fun `MCP retries cannot recreate deleted tutorial or replay old edits resources and answers`() {
         TutorialMcpFixture("LessplainTutorialDeletionMcp").use { fixture ->
             val context = fixture.call("lessplain_context", buildJsonObject { put("question", "学习") })["contextId"]!!.jsonPrimitive.content

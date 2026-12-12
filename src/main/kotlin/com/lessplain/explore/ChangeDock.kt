@@ -164,12 +164,14 @@ private fun ReadingDock.review(change: Change, caller: Caller?) {
                 Messages.showInputDialog(project, "项目内证据文件的相对路径", selected, null)
                     ?.trim()?.takeIf { it.isNotEmpty() } ?: return@button
             } else null
-            service.confirmedWrites.dispatch({
-                val note = reviewNote(project, record, change, caller, selected, detail, path)
-                service.repository.saveReview(note)
-            }) { result ->
-                if (!diagram.disposed && list.isShowing) result.onSuccess { review(change, caller) }
-                    .onFailure { error(it.message.orEmpty()) }
+            // PSI 读取可能等待界面线程，必须在进入关闭时排空的写队列之前完成。
+            service.readBackground({ reviewNote(project, record, change, caller, selected, detail, path) }) { prepared ->
+                prepared.onSuccess { note ->
+                    service.confirmedWrites.dispatch({ service.repository.saveReview(note) }) { result ->
+                        result.onSuccess { if (!diagram.disposed && list.isShowing) review(change, caller) }
+                            .onFailure { error(it.message.orEmpty()) }
+                    }
+                }.onFailure { error(it.message.orEmpty()) }
             }
         }
         list.open {
