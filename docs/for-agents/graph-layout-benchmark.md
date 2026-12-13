@@ -12,6 +12,21 @@
 
 合成图中每个节点连接后续 1、2、3 个节点；先用 100 节点预热两次，每种规模测三次 ELK 纵向布局取中位数，在 1000×700 离屏视口绘制 30 次取 P95。内存为测量前后请求 GC 的已用堆差值。样例图每个方向预热一次、布局采样三次。
 
+## 多分组图的首次计算
+
+用下列两条命令分别启动测试进程，避免直接打开与从历史打开互相预热。报告写入 `build/reports/cluster-first-*.txt`。记录后台准备、第一次完整排版、此后五次完整排版的中位数及计算线程的分配字节数。所有测量都绕过画布结果缓存。
+
+```powershell
+.\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.directOpen' --offline
+.\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.openFromHistory' --offline
+```
+
+普通测试 `ClusterRoutingComparisonTest` 在引擎初始化后生成 `build/reports/cluster-routing/metrics.json`。每组的 `firstLayoutMs` 记录该组第一次计算，`layoutMs` 为三次计算中位数。两者均不含 IDE 打开工程、数据库读取或屏幕绘制时间。
+
+2026-12-13 在 Linux、2 个逻辑处理器的测试环境中，付费文章横图（41 节点、50 条边、8 个分组）在 `70a621f` 的三次排版中位数为 2699.3 ms，本次专项回归为 116.7 ms，交叉点均为 18 个。12 组测试的交叉点数量和连线总长保持一致，没有检测到内容遮挡或线道冲突。
+
+单独启动测试进程时，直接打开同一张图耗时 2021.5 ms。通过历史页的准备逻辑初始化耗时 1369.9 ms，随后首次排版 498.7 ms，后五次排版中位数 179.3 ms。准备期间打开图仍可能等待引擎加载。以上为单机采样，首次耗时包含 JVM 类加载，不能作为所有项目的延迟保证。
+
 ## 历史测量：2026-10-02
 
 当日环境为 Windows 11、28 个逻辑处理器，Gradle 使用 JDK 21，平台测试 JVM 为 Java 25.0.4。下表来自加入节点语义及图标宽度预留后的记录；后续实现已有变化，不代表当前版本性能。
