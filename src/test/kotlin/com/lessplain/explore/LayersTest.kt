@@ -3,6 +3,8 @@ package com.lessplain.explore
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.geometry.PlacedCluster
 import com.lessplain.diagram.interaction.DiagramKeyboardActions
+import com.lessplain.diagram.layout.layoutUnderstandingClusters
+import com.lessplain.tutorial.TutorialMcpFixture
 import com.lessplain.model.*
 import java.awt.geom.Rectangle2D
 import javax.swing.SwingUtilities
@@ -53,21 +55,29 @@ class LayersTest {
         }
     }
 
-    @Test fun arrowsDuringReplayDoNotInventStaticBranches() {
+    @Test fun changeBadgesKeepStaticNavigationAndOnlyFourReadingActions() {
         val nodes = listOf(GraphNode("one", "起点"), GraphNode("two", "终点"))
-        val record = UnderstandingRecord("r", 1, null, null, "?", "", null, UnderstandingGraph(nodes, emptyList()), 0)
-        SwingUtilities.invokeAndWait {
-            val diagram = createUnderstandingDiagram(record)
-            try {
-                var event = 0
-                diagram.layers.replayStep = { event += it }
-                DiagramKeyboardActions.move(diagram, 1)
-                assertEquals(1, event)
-                assertEquals("one", diagram.currentNodeId)
-                DiagramKeyboardActions.move(diagram, -1)
-                assertEquals(0, event)
-            } finally {
-                diagram.dispose()
+        val graph = UnderstandingGraph(nodes, listOf(GraphEdge("next", "one", "two", "call")))
+        val record = UnderstandingRecord("r", 1, null, null, "?", "", null, graph, 0)
+        val layout = layoutUnderstandingClusters(graph, listOf(DiagramCluster("g", "入口", setOf("one", "two"))))
+        TutorialMcpFixture("ReadingActions").use { fixture ->
+            fixture.onEdt {
+                val diagram = createUnderstandingDiagram(record)
+                try {
+                    diagram.layout = layout
+                    val dock = ReadingDock(diagram, fixture.graphs, false)
+                    val bar = dock.components.first() as javax.swing.JPanel
+                    assertEquals(listOf("查找", "视角", "证据", "变更"),
+                        bar.components.filterIsInstance<javax.swing.JButton>().map { it.text })
+                    diagram.layers.changes = setOf("two")
+                    diagram.layers.jump("one")
+                    DiagramKeyboardActions.move(diagram, 1)
+                    assertEquals("two", diagram.currentNodeId)
+                    DiagramKeyboardActions.move(diagram, -1)
+                    assertEquals("one", diagram.currentNodeId)
+                } finally {
+                    diagram.dispose()
+                }
             }
         }
     }

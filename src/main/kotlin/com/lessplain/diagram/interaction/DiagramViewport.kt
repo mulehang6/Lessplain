@@ -72,10 +72,6 @@ internal fun UnderstandingDiagram.focusCluster(id: String, animate: Boolean = tr
     val members = cluster.nodeIds.ifEmpty { clusterSpecs.firstOrNull { it.id == id }?.nodeIds.orEmpty() }
     val nodeId = overlays.clusterTargets[id]?.takeIf { it in members }
         ?: currentNodeId?.takeIf { it in members } ?: members.firstOrNull()
-    if (layers.replayStep != null) {
-        moveCameraTo(cluster.bounds.centerX, cluster.bounds.centerY)
-        return
-    }
     val target = nodeId?.let { layout.nodes[it]?.bounds } ?: cluster.bounds
     val x = target.centerX
     val y = target.centerY

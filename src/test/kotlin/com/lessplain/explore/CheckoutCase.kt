@@ -5,7 +5,7 @@ import com.lessplain.storage.sha256
 import java.nio.file.Path
 import kotlin.io.path.*
 
-/** 两个本地提交，两个文件，循环走完阈值的两边。只在测试临时目录创建。 */
+/** 两个本地提交，两个文件，区分门槛和小票设置。只在测试临时目录创建。 */
 internal class CheckoutCase(val dir: Path) {
     private val cart = """
         from pricing import discount
@@ -48,8 +48,6 @@ internal class CheckoutCase(val dir: Path) {
             run("git", "add", "cart.py", "pricing.py")
             run("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                 "-c", "commit.gpgsign=false", "commit", "-qm", if (current) "include threshold" else "initial")
-            val expected = if (current) "278" else "288"
-            check(run("python3", "-B", "cart.py").trim() == expected)
         }
     }
 
@@ -79,9 +77,4 @@ internal class CheckoutCase(val dir: Path) {
     )
     val record = UnderstandingRecord("checkout", 1, null, null, "满 100 元会打折吗？", "", null, graph, 1L)
     fun compare() = RevisionDiff(dir).compare(graph, "HEAD~1", "HEAD")
-    fun trace(): String {
-        dir.resolve("record.py").writeText(record.recorder())
-        run("python3", "-B", "record.py", "--watch", "amount,rate,paid,total", "--", "cart.py")
-        return dir.resolve("lessplain-run.json").readText()
-    }
 }

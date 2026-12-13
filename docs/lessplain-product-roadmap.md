@@ -4,23 +4,24 @@
 
 Lessplain 帮助开发者在 JetBrains IDE 里弄清代码如何工作。从一个具体问题出发，沿理解图阅读真实源码，在卡住的位置追问，之后能带着原来的证据和阅读进度回来。典型场景包括接手陌生代码、读懂一条跨模块调用链、重新理解过去研究过的机制。
 
-这条探索路径是当前产品的基础。长期沿着同一条路径扩展到理解一次真实运行、看懂一次代码变更，以及核验已有理解是否仍然适用。
+这条探索路径是当前产品的基础。长期沿着同一条路径扩展到看懂一次代码变更、判断影响范围，以及核验已有理解是否仍然适用。
 
 用户用自己已有的 Agent。Agent 按需分析源码、组织和修订材料。Lessplain 校验源码引用、保存材料并提供阅读入口。控制成本时优先查询 IDE 已有的符号和引用，再让 Agent 处理需要判断的职责、行为和意图。
 
 ## 分支验收
 
-[2 分 50 秒操作演示](media/lessplain-walkthrough.mp4) · [58 秒概览](media/lessplain-islands.mp4) · [回归用例](../src/test/kotlin/com/lessplain/explore)。[插件版本 b2cc7a9](https://github.com/mulehang6/Lessplain/commit/b2cc7a9dc40079a08d8e45b996acfd292f98970d) 经 Plugin Verifier 检查，兼容 IDEA 2026.1.5 和 2026.2.3。下文保留 main 的基线与阶段目标。
+[插件回归用例](../src/test/kotlin/com/lessplain/explore) · [多分组连线对照](../src/test/kotlin/com/lessplain/diagram/routing/ClusterRoutingComparisonTest.kt)
+
+调试交给 IDE。不同语言和程序的采集机制、变量可见性与暂停开销差异很大，Lessplain 的范围限于静态探索、材料复用和变更审查。教程模拟只呈现预设步骤。
 
 | 场景 | 本分支的证据与边界 |
 | --- | --- |
 | 找位置 | 24 个节点、6 个分组，按目标已知且恢复原比例计，小地图跳转再点节点共 2 步，全图、选节点、恢复比例共 3 步。本次事件处理各约 0.46 ms 和 0.03 ms，不含绘制和人找目标的时间。分组支持父路径与原位折叠，视角重组会重新排版。 |
 | 复用 | 本地索引默认按源码、符号与引用找候选，每页最多 8 条，原始出处另取。演示中的新问题只选了旧图 9 个节点中的门槛节点，MCP 读回 1 条来源。未测 Agent 重复分析量与 Token。 |
-| 真实执行 | Python 单线程，三次阈值判断，21 次观测。两个 Git 提交运行同一输入，输出 288 与 278。导入只检查一致性。片尾的 [JDI 实验](examples/jdi/ThresholdTrace.java) 通过短暂挂起命中线程读取参数，未集成进插件。 |
 | 变更与审查 | 两文件 3 处改动中 2 处与关注行重叠，小票宽度在「同文件其他」。相邻的改动若位于同一个 Git 改动块，仍需人工区分。原生 Diff 可定位和返回。IDEA Java 索引检出同一行的两处调用，排除了注释和同名重载。其他语言尚缺实机验收。审查按版本对、片段及调用方保存，人工核验与测试记录分开。 |
-| 项目知识 | 原生项目树右键可查已探索范围并临时组合。仅显式引用跨图连线。Understand Anything 导入已按类型定义构造本地样例验证，未验证大规模导出。全项目语义合并、异步追踪、间接影响和自动归纳仍属后续验证。 |
+| 项目知识 | 原生项目树右键可查已探索范围并临时组合。仅显式引用跨图连线。Understand Anything 导入已按类型定义构造本地样例验证，未验证大规模导出。全项目语义合并、间接影响和自动归纳仍属后续验证。 |
 
-**设计依据**　[Code Canvas](https://www.microsoft.com/en-us/research/publication/code-canvas-zooming-towards-better-development-environments/) 与 [React Flow MiniMap](https://reactflow.dev/api-reference/components/minimap) 用于比较概览与局部定位。[ICSE 2013 代码审查研究](https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/)、[Diffcore](https://github.com/jamesaphoenix/diff-core) 和 [CodeBoarding](https://github.com/CodeBoarding/CodeBoarding) 支持按机制组织变更并允许回到实现。导入字段参照 [Understand Anything 类型定义](https://github.com/Egonex-AI/Understand-Anything/blob/main/understand-anything-plugin/packages/core/src/types.ts)，采集遵循 [Python 行事件](https://docs.python.org/3/library/sys.html#sys.settrace)。
+**设计依据**　[Code Canvas](https://www.microsoft.com/en-us/research/publication/code-canvas-zooming-towards-better-development-environments/) 与 [React Flow MiniMap](https://reactflow.dev/api-reference/components/minimap) 用于比较概览与局部定位。[ICSE 2013 代码审查研究](https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/)、[Diffcore](https://github.com/jamesaphoenix/diff-core) 和 [CodeBoarding](https://github.com/CodeBoarding/CodeBoarding) 支持按机制组织变更并允许回到实现。导入字段参照 [Understand Anything 类型定义](https://github.com/Egonex-AI/Understand-Anything/blob/main/understand-anything-plugin/packages/core/src/types.ts)。
 
 ## 已实现基线
 
@@ -45,7 +46,7 @@ Lessplain 帮助开发者在 JetBrains IDE 里弄清代码如何工作。从一�
 
 ## 交付顺序
 
-优先做大图导航和一次最小的跨图复用验证。多层阅读沿现有二维画布推进。真实运行和变更理解可各自用一个小场景先验证，再按需要接入共享证据。下列阶段表示优先级，具体版本和日期随实际交付范围确定。
+优先做大图导航和一次最小的跨图复用验证。多层阅读沿现有二维画布推进。变更理解先用一个小场景验证，再按需要接入共享证据。下列阶段表示优先级，具体版本和日期随实际交付范围确定。
 
 图中的箭头表示主要依赖。
 
@@ -53,7 +54,6 @@ Lessplain 帮助开发者在 JetBrains IDE 里弄清代码如何工作。从一�
 flowchart TD
     Explore["现有源码探索"] --> Navigate["大图导航"] --> Layers["多层、多视角阅读"]
     Explore --> Reuse["跨图复用证据"] --> Knowledge["渐进式项目知识与导航"]
-    Explore --> Trace["真实运行回放"]
     Explore --> Diff["局部变更理解"] --> Impact["影响分析"] --> Review["分层审查"]
     Reuse --> Maintain["理解成果持续维护"]
     Diff --> Maintain
@@ -66,18 +66,17 @@ flowchart TD
 | 在大图里找回位置 | 先做 Minimap。用全图和视口标记说明当前位置，允许跳到目标区域。图内查找和分组定位按实际导航需求补充。 | 在一张现有的多分组图里，从局部视野跳到目标分组，再沿连线定位源码。Minimap 导航、平移和普通缩放只移动或调整视口，节点和分组保持原位。记录定位耗时和操作次数，与现有全图操作对照。 |
 | 把已有源码证据用于新问题 | 从现有引用和源码反查起步。共享理解模型（Shared Understanding Model）先覆盖可确认的源码实体、证据、来源与版本。用户选取一份相关材料，核对源码依据后，随新问题交给外部 Agent。 | 在同一项目里，第二次探索生成的材料实际引用了第一次的证据，用户能回到原材料及源码。证据变化时能辨认待核验的引用，并发起局部修订。另行记录 Agent 是否减少重复分析，有可比用量时再比较 Token 消耗。 |
 
-### 下一阶段 · 多层阅读、运行与变更
+### 下一阶段 · 多层阅读与变更
 
 | 目标 | 首次交付范围 | 验收场景 |
 | --- | --- | --- |
 | 在同一画布逐层阅读 | 先验证 Cluster 折叠和展开，再以真实场景验证嵌套与语义缩放（Semantic Zoom）。多个视角按功能、结构、流程或技术职责重组同一批实体。 | 从一个组件概览深入到机制和源码。局部折叠、展开或扩展时，尽量维持未受影响节点的相对位置。切换粒度或视角后，用户仍能找回当前关注点和关键跨组关系。同一实体在不同分组中指向同一出处。 |
-| 回看一次真实运行（Runtime Trace） | 先绑定一次可复现的单线程执行，按事件顺序关联图节点、源码版本和变量观测。 | 用包含分支及重复命中的实际执行，逐步回看走过的路径、每次命中和相应变量值，并能区分真实观测与图上可能的分支。 |
 | 理解一个机制的变更（Semantic Diff） | 固定比较版本，由用户或 Agent 选定一个机制的分析范围。范围可涵盖跨文件、跨 Cluster 的变更，解释与原生 Diff 双向定位。 | 选一次横跨文件和分组的机制变更。用户能从图中看出行为哪里变了，跳到原生 Diff 的正确版本和片段，再从该片段返回相关图节点。更新旧材料时分别显示定位结果与证据变化。 |
 | 从一个修改符号追踪影响（Blast Radius） | 先查询直接引用并去重，结合已有材料供用户选一条路径交给 Agent 深入。 | 用户能辨认实际改动、IDE 查到的候选关联、Agent 对可能影响的判断和已核验结果。复用旧分析时核对比较版本和它引用的证据，包含相关调用方。 |
 
-Blast Radius 的拟议流程从固定比较版本开始。Git Diff 提供变更区间，IDE 将区间映射到符号，查询直接引用并合并重复候选。Agent 先解释被改符号的行为变化，再按用户选择分析一条路径，并列出判断所依据的关系、运行记录或测试。若引用的调用方或其他依据发生变化，已有判断需重新核验。后续可按实际需要对候选分组，设置追踪深度和 Token 上限，也可补查反射、动态分派和跨进程通信等隐式关系。
+Blast Radius 的拟议流程从固定比较版本开始。Git Diff 提供变更区间，IDE 将区间映射到符号，查询直接引用并合并重复候选。Agent 先解释被改符号的行为变化，再按用户选择分析一条路径，并列出判断所依据的源码、静态引用或测试。若引用的调用方或其他依据发生变化，已有判断需重新核验。后续可按实际需要对候选分组，设置追踪深度和 Token 上限，也可补查反射、动态分派和跨进程通信等隐式关系。
 
-Runtime Trace 的远期方向包括异步与协程、异常传播和并发执行。跨线程关系应保留可核查的运行依据。Semantic Diff 的远期方向是自动归纳复杂的跨组变更，按功能、行为及可靠性等非功能属性组织和筛选结果。
+Semantic Diff 的远期方向是自动归纳复杂的跨组变更，按功能、行为及可靠性等非功能属性组织和筛选结果。
 
 ### 后续候选 · 项目级理解与审查
 
@@ -94,8 +93,8 @@ Runtime Trace 的远期方向包括异步与协程、异常传播和并发执行
 
 - 以现有二维多 Cluster 画布发展 Semantic Canvas。稳定布局、Minimap 和跨组关系先解决定位和阅读。3D 暂缓，等具体任务表明需要额外的空间表达时再评估。
 - 原生项目窗口负责找对象，Understanding 工作区承载当前问题、图和教程，源码编辑器负责阅读与核验。项目级语义导航是可选扩展，日常探索可以从局部问题直接开始。
-- 理解范围、抽象层级、视角和任务分别选择。用户可以在一个机制上切换控制流与职责视角，也可以在同一范围内回看运行或变更。各任务可复用画布和材料，独立问题的图保留各自的上下文。
-- 分开显示证据的来源和核验状态。源码与 IDE 静态查询提供可核对的事实，Agent 给出的解释与影响判断注明推断依据。随运行、变更和审查能力接入，再呈现实际观测、测试证据及人工核验结果，并标明证据覆盖的范围。
+- 理解范围、抽象层级、视角和任务分别选择。用户可以在一个机制上切换控制流与职责视角，也可以在同一范围内查看变更或审查依据。各任务可复用画布和材料，独立问题的图保留各自的上下文。
+- 分开显示证据的来源和核验状态。源码与 IDE 静态查询提供可核对的事实，Agent 给出的解释与影响判断注明推断依据。分别呈现测试证据及人工核验结果，并标明证据覆盖的范围。
 - 优先维护已经用到的知识。项目语义从局部探索逐步积累，保留部分覆盖状态。超出已有证据时明确待核验范围，按需补充分析。
 
 ## 维护方式

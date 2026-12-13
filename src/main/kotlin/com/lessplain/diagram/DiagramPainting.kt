@@ -12,7 +12,7 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
     DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, width, height,
         zoom, centerX, centerY, currentNodeId, hoveredNodeId, hoveredAction, questionCounts,
         pendingNoteCounts,
-        startIds, endIds, layers.traceEdges ?: highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
+        startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
         routeChoice.edgeIds, routeChoice.focusedEdgeId, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes()))
     if (!layoutReady || layoutFailure != null) {

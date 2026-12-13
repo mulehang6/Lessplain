@@ -7,7 +7,6 @@ import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
-import com.lessplain.diagram.interaction.updateTimer
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.uiRead
 import com.lessplain.model.sourceAnchor
@@ -38,9 +37,6 @@ internal class ReadingDock(
     }
     private val actions = linkedMapOf<JButton, String>()
     private val bar = JPanel(FlowLayout(FlowLayout.LEADING, JBUI.scale(3), JBUI.scale(4)))
-    var log: RunLog? = null
-    var lastEvent = 0
-    var runStale = false
     var comparison: List<Change>? = null
 
     init {
@@ -58,7 +54,6 @@ internal class ReadingDock(
                 "查找" -> "在当前图查节点、分组和路径 · Ctrl+F"
                 "视角" -> "切换分组方式、折叠和小地图"
                 "证据" -> "按当前节点找依据，核验后带入新问题"
-                "运行" -> "导出 Python 记录器，导入后按事件回放"
                 else -> "比较两个 Git 版本，追到调用方与测试"
             }
             actions[b] = label
@@ -68,7 +63,6 @@ internal class ReadingDock(
         tab("视角", AllIcons.Actions.GroupBy, ::views)
         if (!combined) {
             tab("证据", com.lessplain.diagram.render.GraphControlIcon(com.lessplain.diagram.render.GraphControlIconKind.REFERENCE)) { materials(false) }
-            tab("运行", AllIcons.Actions.Execute) { runtime() }
             tab("变更", AllIcons.Actions.Diff) { revisions() }
         }
         add(bar, BorderLayout.NORTH)
@@ -95,7 +89,7 @@ internal class ReadingDock(
     }
 
     override fun doLayout() {
-        val compact = width < JBUI.scale(390)
+        val compact = width < JBUI.scale(if (actions.size == 4) 320 else 168)
         actions.forEach { (b, text) ->
             val name = if (compact) "" else text
             if (b.text != name) b.text = name
@@ -107,15 +101,7 @@ internal class ReadingDock(
         page = ""
         job?.close()
         generation++
-        layers.observations = emptyMap()
         layers.changes = emptySet()
-        layers.traceEdges = null
-        layers.onHit = null
-        if (layers.replayStep != null) {
-            layers.replayStep = null
-            diagram.routeNavigation?.refresh()
-        }
-        diagram.updateTimer()
         body.removeAll()
         body.isVisible = false
         refresh()

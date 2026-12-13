@@ -47,7 +47,6 @@ internal class DiagramRouteNavigation(
     }
 
     private fun step(direction: StepDirection) {
-        diagram.layers.replayStep?.let { it(if (direction == StepDirection.NEXT) 1 else -1); return }
         if (!ready(explorer.currentNodeId)) return
         if (hasChoice && direction == pendingDirection) return
         cancelChoice()
@@ -192,10 +191,6 @@ internal class DiagramRouteNavigation(
 
     private fun render(centerNode: Boolean) {
         diagram.pathHighlights.showNavigation(explorer.navigationState, explorer.currentNodeId, centerNode)
-        if (diagram.layers.replayStep != null) {
-            diagram.controls.updateRoute(false, false, null, null)
-            return
-        }
         diagram.setStepAvailability(
             explorer.canPrevious || (hasChoice && pendingDirection == StepDirection.PREVIOUS),
             explorer.canNext || (hasChoice && pendingDirection == StepDirection.NEXT),

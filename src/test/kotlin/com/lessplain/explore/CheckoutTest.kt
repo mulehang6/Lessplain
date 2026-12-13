@@ -8,17 +8,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
 class CheckoutTest {
-    @Test fun pythonTraceGitDiffAndReview(@TempDir root: Path) {
+    @Test fun gitDiffScopesAndReview(@TempDir root: Path) {
         val case = CheckoutCase(root)
         case.prepare()
-        val json = case.trace()
-        val run = case.record.parseRun(json)
-        assertEquals(3, run.counts()["gate"])
-        assertEquals(listOf("80", "100", "120"), run.events.filter { it.at.node == "gate" }.map { it.values["amount"] })
-        assertEquals(listOf("no", "yes", "yes"), run.events.map { it.at.node }.filter { it in setOf("yes", "no") })
-        assertEquals("278", run.events.last().values["total"])
-        assertFails { case.record.copy(revision = 2).parseRun(json) }
-        assertFails { case.record.parseRun(json.replace("pricing.py", "another.py")) }
         val changes = case.compare()
         assertEquals(setOf("gate", "paid"), changes.flatMap { it.nodes }.toSet())
         assertEquals(2, changes.inScope(false).size)

@@ -17,11 +17,7 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     val folded = mutableSetOf<String>()
     private val expanded = mutableSetOf<String>()
     var semanticZoom = false
-    var observations: Map<String, Int> = emptyMap()
     var changes = emptySet<String>()
-    var traceEdges: Set<String>? = null
-    var replayStep: ((Int) -> Unit)? = null
-    var onHit: ((String) -> Unit)? = null
     var closeDock: (() -> Unit)? = null
     @Volatile var perspective: List<DiagramCluster>? = null
         private set
@@ -84,35 +80,26 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
         return diagram.clusters.firstOrNull { collapsed(it) && it.bounds.contains(p) }
     }
 
-    private fun hit(x: Int, y: Int): String? {
-        if (traceEdges == null) return null
-        val point = diagram.screenToWorld(Point(x, y))
-        return diagram.layout.nodes.values.firstOrNull { it.bounds.contains(point) }?.node?.id
-    }
-
-    override fun contains(x: Int, y: Int) = group(x, y) != null || hit(x, y) != null
+    override fun contains(x: Int, y: Int) = group(x, y) != null
 
     init {
         cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 if (e.button != MouseEvent.BUTTON1) return
-                val c = group(e.x, e.y)
-                if (c == null) hit(e.x, e.y)?.let { onHit?.invoke(it) }
-                else {
-                    folded.remove(c.id)
-                    expanded.add(c.id)
-                    if (overview) diagram.zoom = 0.92
-                    val id = diagram.currentNodeId?.takeIf { it in c.nodeIds } ?: c.nodeIds.firstOrNull()
-                    id?.let { diagram.centerOnNode(it) }
-                    diagram.repaint()
-                }
+                val c = group(e.x, e.y) ?: return
+                folded.remove(c.id)
+                expanded.add(c.id)
+                if (overview) diagram.zoom = 0.92
+                val id = diagram.currentNodeId?.takeIf { it in c.nodeIds } ?: c.nodeIds.firstOrNull()
+                id?.let { diagram.centerOnNode(it) }
+                diagram.repaint()
             }
         })
     }
 
     override fun paintComponent(graphics: Graphics) {
-        if (!overview && folded.isEmpty() && observations.isEmpty() && changes.isEmpty()) return
+        if (!overview && folded.isEmpty() && changes.isEmpty()) return
         val g = graphics.create() as Graphics2D
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
@@ -120,13 +107,13 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
             val z = diagram.zoom
             fun x(v: Double) = (width / 2.0 + (v - diagram.centerX) * z).toInt()
             fun y(v: Double) = (height / 2.0 + (v - diagram.centerY) * z).toInt()
-            for (id in changes + observations.keys) {
+            for (id in changes) {
                 val b = diagram.layout.nodes[id]?.bounds ?: continue
-                val text = observations[id]?.let { "×$it" } ?: "Δ"
+                val text = "Δ"
                 val w = g.fontMetrics.stringWidth(text) + 12
                 val left = x(b.maxX) - w / 2
                 val top = y(b.minY) - 9
-                g.color = if (id in changes) Theme.warning else Theme.success
+                g.color = Theme.warning
                 g.fillRoundRect(left, top, w, 20, 12, 12)
                 g.color = Theme.canvas
                 g.drawString(text, left + 6, top + 15)

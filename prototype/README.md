@@ -1,5 +1,7 @@
 # Lessplain 交互原型
 
+旧原型里的回放只使用示例数据。正式插件已取消运行采集与回放，调试交给 IDE。
+
 React + TypeScript + Vite 原型。默认打开项目理解与审查工作区，右上角可切换到源码探索与回放。两边都使用示例源码和预设数据，未接入 IDEA、Agent、PSI 或 Debugger。
 
 本目录只保留交互原型，真实插件已在上级工程中开发。完整方案见 [主设计文档](../docs/for-agents/code-understanding-design-v0.5.md)，当前插件状态见 [根目录 README](../README.md)，产品与协作原则见 [AGENTS.md](AGENTS.md)。原型中的演示方式不直接作为插件设计。
