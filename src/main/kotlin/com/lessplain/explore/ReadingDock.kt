@@ -3,21 +3,15 @@ package com.lessplain.explore
 import com.google.gson.Gson
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.ide.CopyPasteManager
-import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.ide.uiRead
 import com.lessplain.model.sourceAnchor
-import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import java.awt.*
 import java.awt.datatransfer.StringSelection
 import java.awt.event.*
 import java.nio.file.Files
 import javax.swing.*
-import javax.swing.event.DocumentEvent
-import javax.swing.event.DocumentListener
 
 /** 同一画布只展开一个任务。切任务撤销后台读取和临时图层，保留静态图与阅读位置。 */
 internal class ReadingDock(
@@ -231,132 +225,4 @@ internal class ReadingDock(
             layers.reset()
         }), buttons(links, map, automatic), modes)
     }
-}
-
-
-internal fun JTextField.onText(change: () -> Unit) {
-    document.addDocumentListener(object : DocumentListener {
-        override fun insertUpdate(e: DocumentEvent) = change()
-        override fun removeUpdate(e: DocumentEvent) = change()
-        override fun changedUpdate(e: DocumentEvent) = change()
-    })
-}
-
-internal fun button(text: String, icon: Icon? = null, action: () -> Unit) = object : JButton(text, icon) {
-    private var rollover = 0f
-    private val fade = Timer(16) { event ->
-        val target = if (model.isRollover) 1f else 0f
-        rollover = (rollover + if (target > rollover) 0.16f else -0.16f).coerceIn(0f, 1f)
-        if (rollover == target || !isShowing) (event.source as Timer).stop()
-        repaint()
-    }
-
-    init {
-        isRolloverEnabled = true
-        model.addChangeListener {
-            val target = if (model.isRollover) 1f else 0f
-            if (!isShowing || java.lang.Boolean.getBoolean("lessplain.reduceMotion")) {
-                fade.stop()
-                rollover = target
-            } else if (rollover != target) fade.start() else fade.stop()
-        }
-        isOpaque = false
-        isContentAreaFilled = false
-        isBorderPainted = false
-        border = JBUI.Borders.empty(5, 7)
-        toolTipText = text
-        getAccessibleContext().accessibleName = text
-        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        addActionListener { uiRead(action) }
-    }
-
-    override fun removeNotify() {
-        fade.stop()
-        rollover = 0f
-        super.removeNotify()
-    }
-
-    override fun paintComponent(g: Graphics) {
-        val gg = g.create() as Graphics2D
-        try {
-            gg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            gg.color = when {
-                model.isPressed -> Theme.controlPressed
-                model.isSelected -> Theme.listSelection
-                else -> Theme.controlHover
-            }
-            if (!isSelected && !model.isPressed && !isFocusOwner)
-                gg.composite = AlphaComposite.SrcOver.derive(rollover)
-            gg.fillRoundRect(0, 0, width, height, Theme.CONTROL_ARC, Theme.CONTROL_ARC)
-            if (isFocusOwner) {
-                gg.color = Theme.accent
-                gg.drawRoundRect(0, 0, width - 1, height - 1, Theme.CONTROL_ARC, Theme.CONTROL_ARC)
-            }
-        } finally {
-            gg.dispose()
-        }
-        super.paintComponent(g)
-    }
-}
-
-internal fun buttons(vararg controls: Component) = DockButtons(controls.toList())
-
-internal fun row(fill: Component, vararg controls: Component) = object : JPanel(null) {
-    private val actions = buttons(*controls)
-    init {
-        add(fill)
-        add(actions)
-    }
-
-    override fun getPreferredSize() = Dimension(JBUI.scale(240),
-        maxOf(fill.preferredSize.height, actions.preferredSize.height))
-
-    override fun doLayout() {
-        val minimum = minOf(width / 3, JBUI.scale(100))
-        val w = actions.preferredSize.width.coerceAtMost((width - minimum).coerceAtLeast(0))
-        fill.setBounds(0, 0, (width - w - 4).coerceAtLeast(0), height)
-        actions.setBounds(width - w, 0, w, height)
-    }
-}
-
-internal fun label(text: String) = JLabel().apply {
-    putClientProperty("html.disable", true)
-    this.text = text
-    toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(text).toString()
-    border = JBUI.Borders.empty(4, 6)
-}
-
-internal fun rows(model: DefaultListModel<String>) = JBList(model).apply {
-    selectionMode = ListSelectionModel.SINGLE_SELECTION
-    visibleRowCount = 3
-    fixedCellHeight = JBUI.scale(26)
-    cellRenderer = object : DefaultListCellRenderer() {
-        init { putClientProperty("html.disable", true) }
-        override fun getListCellRendererComponent(list: JList<*>, value: Any?, index: Int, selected: Boolean, focus: Boolean): Component {
-            super.getListCellRendererComponent(list, value, index, selected, focus)
-            border = JBUI.Borders.empty(0, 8)
-            toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(value.toString()).toString()
-            return this
-        }
-    }
-}
-
-internal fun rows(items: List<String>) = rows(DefaultListModel<String>().apply { addAll(items) }).apply {
-    if (items.isNotEmpty()) selectedIndex = 0
-}
-
-internal fun JList<*>.open(action: () -> Unit) {
-    addMouseListener(object : MouseAdapter() {
-        override fun mouseClicked(e: MouseEvent) {
-            if (e.clickCount == 2 && SwingUtilities.isLeftMouseButton(e)) uiRead(action)
-        }
-    })
-    inputMap.put(KeyStroke.getKeyStroke("ENTER"), "open")
-    actionMap.put("open", object : AbstractAction() {
-        override fun actionPerformed(e: ActionEvent) = uiRead(action)
-    })
-}
-
-internal fun scroller(component: JComponent) = JBScrollPane(component).apply {
-    preferredSize = JBUI.size(240, 90)
 }

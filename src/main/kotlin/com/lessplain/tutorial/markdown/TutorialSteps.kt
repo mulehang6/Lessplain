@@ -17,11 +17,16 @@ internal data class TutorialStep(
 }
 
 /** 回答引用持久问答；按追问树的先序排列，结构层级与气泡前后导航使用同一顺序。 */
-internal fun tutorialReadingSteps(markdown: String, annotations: List<TutorialAnnotation>): List<TutorialStep> {
+internal fun tutorialReadingSteps(markdown: String, annotations: List<TutorialAnnotation>): List<TutorialStep> =
+    tutorialReadingSteps(tutorialSteps(markdown), annotations)
+
+/** 仅批注变化时复用原文的语法结构和范围。 */
+internal fun tutorialReadingSteps(steps: List<TutorialStep>, annotations: List<TutorialAnnotation>): List<TutorialStep> {
     val notesByStep = annotations.asSequence()
         .filter { it.status == "answered" && it.answer.isNotBlank() }
         .groupBy(TutorialAnnotation::stepId)
-    return tutorialSteps(markdown).flatMap { step ->
+    if (notesByStep.isEmpty()) return steps
+    return steps.flatMap { step ->
         val notes = notesByStep[step.id].orEmpty()
         val ids = notes.map { it.id }.toSet()
         val children = notes.groupBy { it.parentId?.takeIf(ids::contains) }

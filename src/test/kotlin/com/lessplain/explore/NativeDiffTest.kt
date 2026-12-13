@@ -3,7 +3,7 @@ package com.lessplain.explore
 import com.intellij.diff.contents.DocumentContent
 import com.intellij.diff.util.DiffUserDataKeys
 import com.intellij.diff.util.Side
-import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
 import com.lessplain.tutorial.TutorialMcpFixture
@@ -37,7 +37,9 @@ class NativeDiffTest {
                 assertEquals(Side.RIGHT, position.first)
                 assertEquals(1, position.second)
                 val back = assertNotNull(request.getUserData(DiffUserDataKeys.CONTEXT_ACTIONS)).single()
-                back.actionPerformed(AnActionEvent.createFromAnAction(back, null, ActionPlaces.UNKNOWN, DataContext.EMPTY_CONTEXT))
+                back.actionPerformed(AnActionEvent.createEvent(
+                    back, DataContext.EMPTY_CONTEXT, null, "LessplainTest", ActionUiKind.NONE, null,
+                ))
                 assertEquals("gate", destination)
                 val removed = change.copy(hunk = Hunk(2, 1, 1, 0), file = file.copy(after = "rate"))
                 val partial = nativeRequest(f.project, removed, emptyMap(), fragment = true) {}

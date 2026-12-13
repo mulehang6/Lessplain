@@ -1,9 +1,8 @@
 package com.lessplain.tutorial.reading
 
-import com.lessplain.tutorial.markdown.tutorialReadingSteps
-
 import com.lessplain.tutorial.markdown.TutorialStep
-
+import com.lessplain.tutorial.markdown.tutorialReadingSteps
+import com.lessplain.tutorial.markdown.tutorialSteps
 import com.lessplain.ide.source.copyStaleSource
 import com.lessplain.tutorial.TutorialAnnotation
 import com.lessplain.tutorial.TutorialProblem
@@ -22,7 +21,9 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
     private var presentedId: String? = null
     private var currentId = reading.stepId
     private var points = emptyList<TutorialStep>()
-    private var preparedMarkdown: String? = null
+    private var baseSteps = emptyList<TutorialStep>()
+    private var stepIndices = emptyMap<String, Int>()
+    private var preparedStamp: Long? = null
     private var preparedAnnotations = emptyList<TutorialAnnotation>()
     private var active = false
     private var pendingEntry = false
@@ -44,11 +45,12 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
         }
     var followSource = reading.followSource
         private set
-    val current get() = points.firstOrNull { it.id == currentId } ?: points.firstOrNull()
+    private val currentIndex get() = stepIndices[currentId] ?: if (points.isEmpty()) -1 else 0
+    val current get() = points.getOrNull(currentIndex)
     val stepId get() = current?.id
-    fun find(id: String) = points.firstOrNull { it.id == id }
+    fun find(id: String) = stepIndices[id]?.let(points::get)
     val answer get() = current?.answerId?.let(service.store::annotation)
-    fun canMove(delta: Int) = points.indexOf(current) + delta in points.indices
+    fun canMove(delta: Int) = currentIndex + delta in points.indices
     fun adjacentFile(delta: Int): CatalogItem? = if (current == null) null
         else service.catalog.adjacentFile(service.store.list(), view.id, view.catalogEntryId, delta)
 
@@ -56,14 +58,16 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
 
     fun prepare() {
         if (closed) return
-        val markdown = view.document.text
+        val stamp = view.document.modificationStamp
         val annotations = service.store.annotations(view.id)
-        if (markdown != preparedMarkdown || annotations != preparedAnnotations) {
-            val oldIndex = points.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-            points = tutorialReadingSteps(markdown, annotations)
-            preparedMarkdown = markdown
+        if (stamp != preparedStamp || annotations != preparedAnnotations) {
+            val oldIndex = currentIndex.coerceAtLeast(0)
+            if (stamp != preparedStamp) baseSteps = tutorialSteps(view.document.text)
+            points = tutorialReadingSteps(baseSteps, annotations)
+            stepIndices = buildMap { points.forEachIndexed { index, step -> putIfAbsent(step.id, index) } }
+            preparedStamp = stamp
             preparedAnnotations = annotations
-            if (points.none { it.id == currentId }) currentId = points.getOrNull(oldIndex.coerceAtMost(points.lastIndex))?.id
+            if (currentId !in stepIndices) currentId = points.getOrNull(oldIndex.coerceAtMost(points.lastIndex))?.id
         }
         val point = current
         if (currentSource != point?.sourceId || presentedId != null && presentedId != point?.id) stopFollowing()
@@ -73,13 +77,13 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
 
     fun move(delta: Int) {
         if (closed || !view.stepMode) return
-        val point = points.getOrNull(points.indexOf(current) + delta)
+        val point = points.getOrNull(currentIndex + delta)
         if (point != null) select(point.id)
         else adjacentFile(delta)?.let { item -> service.attempt { service.navigation.continueIn(item, delta) } }
     }
 
     fun select(id: String) {
-        val point = points.firstOrNull { it.id == id } ?: run {
+        val point = find(id) ?: run {
             service.store.annotations(view.id).firstOrNull { "answer:${it.id}" == id }?.let(view::openStepQuestion)
             return
         }
@@ -108,10 +112,11 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
             val point = current ?: return
             service.activeStepReader?.takeUnless { it === this }?.stopFollowing()
             stopFollowing()
-            val index = points.indexOf(point)
-            val previous = points.take(index).lastOrNull { it.sourceId != null }
-            val context = previous ?: points.drop(index + 1).firstOrNull { it.sourceId != null }
-            followedSourceId = point.sourceId ?: context?.sourceId
+            val index = currentIndex
+            val previous = if (point.sourceId != null) null else
+                (index - 1 downTo 0).firstNotNullOfOrNull { points[it].sourceId }
+            followedSourceId = point.sourceId ?: previous ?:
+                (index + 1 until points.size).firstNotNullOfOrNull { points[it].sourceId }
             val target = follower.show(followedSourceId, highlightCode = point.sourceId != null)
                 ?: com.intellij.openapi.fileEditor.FileEditorManager.getInstance(service.project).selectedTextEditor
                     ?.let { it to (it.caretModel.offset..it.caretModel.offset) }

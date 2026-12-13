@@ -98,8 +98,9 @@ class HistoryPanelTest {
             fixture.onEdt {
                 fixture.graphs.showTutorialPage()
                 val action = UnderstandingHistoryAction(fixture.graphs)
-                action.actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createFromAnAction(
-                    action, null, "test", com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT,
+                action.actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createEvent(
+                    action, com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT, null, "LessplainTest",
+                    com.intellij.openapi.actionSystem.ActionUiKind.NONE, null,
                 ))
                 assertEquals(com.lessplain.ide.canvas.PanelPage.HISTORY, fixture.graphs.panelPage)
             }

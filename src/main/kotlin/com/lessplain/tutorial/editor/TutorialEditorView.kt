@@ -301,7 +301,7 @@ internal class TutorialEditorView(
             if (backButton != null) {
                 body.add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEADING, com.intellij.util.ui.JBUI.scale(4), 0)).apply {
                     border = com.intellij.util.ui.JBUI.Borders.empty(4, 8)
-                    backButton?.let { add(it) }
+                    add(backButton)
                 }, BorderLayout.NORTH)
             }
             when (next) {

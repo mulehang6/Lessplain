@@ -1,4 +1,4 @@
-package com.lessplain;
+package com.lessplain.ui;
 
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.wm.ToolWindow;
@@ -6,16 +6,12 @@ import com.intellij.openapi.wm.ToolWindowFactory;
 import com.intellij.ui.content.ContentFactory;
 import com.lessplain.ide.UnderstandingService;
 import com.lessplain.tutorial.OpenTutorialsAction;
-import com.lessplain.ui.OpenUnderstandingInEditorAction;
-import com.lessplain.ui.UnderstandingHistoryAction;
-import com.lessplain.ui.UnderstandingPanel;
-import com.lessplain.ui.UnderstandingSplitAction;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
 /** 直接装配原生组件，仅实现所需扩展方法，沿用平台其余默认行为。 */
-public final class MyToolWindowFactory implements ToolWindowFactory {
+public final class UnderstandingToolWindowFactory implements ToolWindowFactory {
     @Override
     public void createToolWindowContent(@NotNull Project project, @NotNull ToolWindow toolWindow) {
         var service = project.getService(UnderstandingService.class);

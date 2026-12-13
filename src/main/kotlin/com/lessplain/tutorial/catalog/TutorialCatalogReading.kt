@@ -47,7 +47,10 @@ internal class TutorialCatalogReading(
     }
 
     fun detail(id: String, step: String? = null) = uiRead {
-        val point = step?.let { selected -> tutorialReadingSteps(service.document(id).text, service.store.annotations(id)).firstOrNull { it.id == selected } }
+        val point = step?.let { selected ->
+            view?.takeIf { it.id == id }?.steps?.find(selected)
+                ?: tutorialReadingSteps(service.document(id).text, service.store.annotations(id)).firstOrNull { it.id == selected }
+        }
         close()
         service.navigation.openDetail(id, point)
     }

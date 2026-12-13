@@ -52,6 +52,20 @@ class TutorialStepsTest {
         assertNull(concept.sourceId)
     }
 
+    @Test fun `annotation updates reuse the parsed steps and keep answers with their parents`() {
+        val markdown = "<!-- lessplain:step a -->\n\n第一步。\n\n<!-- lessplain:step b -->\n\n第二步。"
+        val steps = tutorialSteps(markdown)
+        val note = TutorialAnnotation("note", "t", "note", 0, 1, "第", stepId = "a")
+        assertSame(steps, tutorialReadingSteps(steps, listOf(note)))
+        val answer = note.copy(status = "answered", answer = "说明")
+        val child = answer.copy(id = "more", parentId = "note")
+        val revised = tutorialReadingSteps(steps, listOf(child, answer))
+        assertEquals(listOf("a", "answer:note", "answer:more", "b"), revised.map { it.id })
+        assertSame(steps.first(), revised.first())
+        assertEquals(steps.first().range, revised[2].range)
+        assertEquals(tutorialReadingSteps(markdown, listOf(child, answer)), revised)
+    }
+
     @Test fun `moving a whole point keeps repeated annotations attached to the right point`() {
         val a = "<!-- lessplain:step a -->\n\n重复解释。\n\n"
         val b = "<!-- lessplain:step b -->\n\n重复解释。\n\n"
