@@ -47,6 +47,62 @@ class EvidenceLookupTest {
         }
     }
 
+    @Test fun historyFindsDependenciesInChildGraphsAndReadsOnlyLatestHeaders(@TempDir root: Path) {
+        UnderstandingRepository(root).use { repo ->
+            val parent = sample("root", a)
+            val step = sample("child", a.copy(path = "src/Child.kt"))
+            val dep = a.copy(path = "src/Other.kt")
+            val child = step.copy(parentId = parent.id, graph = step.graph.copy(
+                evidence = listOf(Evidence("unassigned", a, dependencies = listOf(dep))),
+            ))
+            repo.write { db ->
+                repo.insertRecord(db, parent)
+                repo.insertRecord(db, child)
+                repo.insertRecord(db, sample("another", a))
+                db.createStatement().use {
+                    it.execute("""CREATE TRIGGER unchanged_source BEFORE DELETE ON source_lookup
+                        BEGIN SELECT RAISE(ABORT, 'unexpected reindex'); END""")
+                }
+            }
+            val updated = repo.updateDisplayTitle("child", "100% 完成", 1)
+            val filtered = repo.historyRows("", 10, 0, """src\Other.kt""")
+            assertEquals(listOf("root"), filtered.map { it.record.id })
+            assertTrue(repo.historyRows("", 10, 0, "src/Other.kt2").isEmpty())
+            assertEquals(RecordHeader("child", "100% 完成", 2, "root"), repo.recordHeaders("%", 0, 1).items.single())
+            val page = repo.recordsPage("", 1, 2)
+            val headers = repo.recordHeaders("", 1, 2)
+            assertEquals(page.items.map { it.id }, headers.items.map { it.id })
+            assertEquals(page.total, headers.total)
+            assertEquals(mapOf("root" to parent, "child" to updated),
+                repo.currentRecords(listOf("child", "root", "deleted", "child")))
+            assertTrue(repo.currentRecords(emptyList()).isEmpty())
+            assertEquals(child, repo.getRecordVersion("child", 1))
+        }
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", sha256("abc"))
+    }
+
+    @Test fun rebuildsOnlyDerivedSourcesAndPreservesReviewAndHistory(@TempDir root: Path) {
+        UnderstandingRepository(root).use { repo ->
+            repo.write { repo.insertRecord(it, sample("one", a)) }
+            repo.updateDisplayTitle("one", "新标题")
+            repo.write { db -> db.createStatement().use {
+                it.execute("INSERT INTO review_notes VALUES('one','old..new','review')")
+                it.execute("UPDATE source_lookup SET path='obsolete'")
+                it.execute("PRAGMA user_version=6")
+            } }
+        }
+        UnderstandingRepository(root).use { repo ->
+            assertEquals(a.path, repo.locationsUnder("").single().path)
+            assertNull(repo.getRecordVersion("one", 1)?.displayTitle)
+            assertEquals("新标题", repo.recordHeaders("", 0, 1).items.single().title)
+            repo.connect().use { db -> db.createStatement().use { stmt ->
+                stmt.executeQuery("SELECT data FROM review_notes").use { assertTrue(it.next()); assertEquals("review", it.getString(1)) }
+                stmt.executeQuery("PRAGMA user_version").use { assertTrue(it.next()); assertEquals(7, it.getInt(1)) }
+            } }
+            assertEquals(1, repo.databasePath.parent.listDirectoryEntries("*.before-v6-*.bak").size)
+        }
+    }
+
     @Test fun migrationBackfillsOnlyActiveVersions(@TempDir root: Path) {
         UnderstandingRepository(root).use { repo ->
             repo.write { repo.insertRecord(it, sample("one", a)) }
@@ -104,10 +160,25 @@ class EvidenceLookupTest {
     @Test fun matchingUsesFocusedLinesNotDisambiguationContext() {
         val text = "header\nif x:\n    ok()\nfooter"
         val anchor = a.copy(text = text, version = sha256(text), focusStart = 7, focusEnd = 13)
-        val hunk = Hunk(1, 1, 1, 1)
-        assertTrue(hunk.touches(2, 1, anchor, text))
-        assertFalse(hunk.touches(1, 1, anchor, text))
-        assertFalse(hunk.touches(3, 1, anchor, text))
-        assertFalse(hunk.touches(2, 1, anchor, text + "!"))
+        val file = Snapshot(a.path, text, text + "!", Versions("old", "new"))
+        assertTrue(file.overlaps(Hunk(2, 1, 2, 1), anchor))
+        assertFalse(file.overlaps(Hunk(1, 1, 1, 1), anchor))
+        assertFalse(file.overlaps(Hunk(3, 1, 3, 1), anchor))
+        assertFalse(file.overlaps(Hunk(2, 0, 2, 1), anchor))
+        assertNull(file.locate(anchor.copy(version = "stale")))
+    }
+
+    @Test fun evidenceIndexKeepsDeclarationOrderAndPrimarySource() {
+        val dep = a.copy(path = "dep.kt")
+        val other = a.copy(path = "other.kt")
+        val node = GraphNode("n", "价格", anchor = a, evidenceIds = listOf("two", "one", "two"))
+        val graph = UnderstandingGraph(listOf(node, GraphNode("empty", "空")), emptyList(), listOf(
+            Evidence("one", dep, dependencies = listOf(a)),
+            Evidence("two", other, dependencies = listOf(dep)),
+        ))
+        val index = graph.evidenceByNode()
+        assertEquals(listOf(a, dep, other), index["n"])
+        assertEquals(graph.evidenceFor(node), index["n"])
+        assertEquals(emptyList(), index["empty"])
     }
 }

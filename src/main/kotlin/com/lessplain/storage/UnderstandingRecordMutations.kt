@@ -31,16 +31,7 @@ internal fun UnderstandingRepository.reviseRecordGraph(
     graph: UnderstandingGraph,
     clusterUpdate: ClusterUpdate,
 ): UnderstandingRecord {
-    val current = db.prepareStatement(
-        "SELECT v.data FROM records r JOIN record_versions v ON v.record_id=r.id " +
-            "AND v.revision=r.current_revision WHERE r.id=?",
-    ).use { statement ->
-        statement.setString(1, recordId)
-        statement.executeQuery().use { rows ->
-            if (!rows.next()) throw UnderstandingInputException("理解记录不存在")
-            gson.readUnderstandingRecord(rows.getString(1))
-        }
-    }
+    val current = currentRecord(db, recordId)
     if (current.revision != expectedRevision) throw UnderstandingRevisionConflict(current.revision)
     requireInput(current.question == question, "修订不能更改原问题")
     val merged = graph.copy(clusters = when (clusterUpdate) {
@@ -56,25 +47,7 @@ internal fun UnderstandingRepository.reviseRecordGraph(
         current.graph.edges.map { Triple(it.from, it.to, it.relation) }, "修订须保留节点关系")
     val revised = current.copy(revision = current.revision + 1,
         graph = merged)
-    db.prepareStatement(
-        "INSERT INTO record_versions(record_id, revision, question_text, answer_text, data, display_title) " +
-            "VALUES(?, ?, ?, ?, ?, ?)",
-    ).use { statement ->
-        statement.setString(1, recordId)
-        statement.setInt(2, revised.revision)
-        statement.setString(3, revised.question)
-        statement.setString(4, revised.answer)
-        statement.setString(5, gson.toJson(revised))
-        statement.setString(6, revised.displayTitle)
-        statement.executeUpdate()
-    }
-    db.prepareStatement("UPDATE records SET current_revision=? WHERE id=? AND current_revision=?").use { statement ->
-        statement.setInt(1, revised.revision)
-        statement.setString(2, recordId)
-        statement.setInt(3, expectedRevision)
-        requireInput(statement.executeUpdate() == 1, "理解记录版本已变化，请重新读取")
-    }
-    indexSources(db, revised)
+    saveVersion(db, revised, current)
     return revised
 }
 
@@ -93,35 +66,10 @@ fun UnderstandingRepository.updateDisplayTitle(recordId: String, title: String, 
     val normalized = title.trim()
     if (normalized.isEmpty()) throw UnderstandingInputException("标题不能为空")
     return write { db ->
-        val original = db.prepareStatement(
-            "SELECT v.data FROM records r JOIN record_versions v ON v.record_id=r.id " +
-                "AND v.revision=r.current_revision WHERE r.id=?",
-        ).use { statement ->
-            statement.setString(1, recordId)
-            statement.executeQuery().use { rows ->
-                if (!rows.next()) throw UnderstandingInputException("理解记录不存在")
-                gson.readUnderstandingRecord(rows.getString(1))
-            }
-        }
+        val original = currentRecord(db, recordId)
         requireInput(expectedRevision == null || original.revision == expectedRevision, "理解记录版本已变化，请重新读取")
         val updated = original.copy(revision = original.revision + 1, displayTitle = normalized)
-        db.prepareStatement(
-            "INSERT INTO record_versions(record_id, revision, question_text, answer_text, data, display_title) " +
-                "VALUES(?, ?, ?, ?, ?, ?)",
-        ).use { statement ->
-            statement.setString(1, recordId)
-            statement.setInt(2, updated.revision)
-            statement.setString(3, original.question)
-            statement.setString(4, original.answer)
-            statement.setString(5, gson.toJson(updated))
-            statement.setString(6, normalized)
-            statement.executeUpdate()
-        }
-        db.prepareStatement("UPDATE records SET current_revision=? WHERE id=?").use { statement ->
-            statement.setInt(1, updated.revision)
-            statement.setString(2, recordId)
-            statement.executeUpdate()
-        }
+        saveVersion(db, updated, original)
         updated
     }
 }

@@ -20,19 +20,23 @@ fun SourceAnchor.validate() {
     }
 }
 
+private val flowRoles = setOf("start", "end")
+private val outcomes = setOf("success", "failure")
+private val relations = setOf("control_flow", "call", "data_flow", "dependency", "structure")
+
 fun UnderstandingGraph.validate(validateAnchors: Boolean = true) {
     requireInput(nodes.isNotEmpty(), "图至少需要一个节点")
     requireInput(nodes.size <= 1000 && edges.size <= 3000, "图超过本批容量上限")
     validateClusters()
-    val nodeIds = nodes.map { it.id }
-    val edgeIds = edges.map { it.id }
-    val evidenceIds = evidence.map { it.id }
-    requireInput(nodeIds.all(String::isNotBlank) && nodeIds.distinct().size == nodeIds.size, "节点 ID 为空或重复")
-    requireInput(edgeIds.all(String::isNotBlank) && edgeIds.distinct().size == edgeIds.size, "关系 ID 为空或重复")
-    requireInput(evidenceIds.all(String::isNotBlank) && evidenceIds.distinct().size == evidenceIds.size, "证据 ID 为空或重复")
+    val nodeIds = nodes.mapTo(hashSetOf()) { it.id }
+    val edgeIds = edges.mapTo(hashSetOf()) { it.id }
+    val evidenceIds = evidence.mapTo(hashSetOf()) { it.id }
+    requireInput(nodeIds.all(String::isNotBlank) && nodeIds.size == nodes.size, "节点 ID 为空或重复")
+    requireInput(edgeIds.all(String::isNotBlank) && edgeIds.size == edges.size, "关系 ID 为空或重复")
+    requireInput(evidenceIds.all(String::isNotBlank) && evidenceIds.size == evidence.size, "证据 ID 为空或重复")
     nodes.forEach { node ->
-        requireInput(node.flowRoles.all { it in setOf("start", "end") }, "节点 ${node.id} 起止角色无效")
-        requireInput(node.endOutcome == null || node.endOutcome in setOf("success", "failure"), "节点 ${node.id} 结束结果无效")
+        requireInput(node.flowRoles.all { it in flowRoles }, "节点 ${node.id} 起止角色无效")
+        requireInput(node.endOutcome == null || node.endOutcome in outcomes, "节点 ${node.id} 结束结果无效")
         requireInput(node.endOutcome == null || "end" in node.flowRoles, "节点 ${node.id} 结束结果需要 end 角色")
         requireInput(node.label.isNotBlank(), "节点 ${node.id} 缺少标签")
         if (validateAnchors) node.anchor?.validate()
@@ -47,7 +51,7 @@ fun UnderstandingGraph.validate(validateAnchors: Boolean = true) {
     edges.forEach { edge ->
         requireInput(edge.inferred != true || !edge.coverage.isNullOrBlank(), "推断关系 ${edge.id} 需要 coverage 说明依据")
         requireInput(edge.from in nodeIds && edge.to in nodeIds, "关系 ${edge.id} 引用未知节点")
-        requireInput(edge.relation in setOf("control_flow", "call", "data_flow", "dependency", "structure"), "关系 ${edge.id} 类型无效")
+        requireInput(edge.relation in relations, "关系 ${edge.id} 类型无效")
         requireInput(edge.evidenceIds.all(evidenceIds::contains), "关系 ${edge.id} 引用未知证据")
         if (edge.relation != "control_flow") {
             requireInput(edge.condition.isNullOrBlank(), "非控制流关系不能包含分支条件")

@@ -5,17 +5,8 @@ import com.lessplain.model.*
 import java.sql.Connection
 
 /** 可重建的反查表。只存当前版本的定位键，不复制源码、问答或模型生成的摘要。 */
-internal fun createSourceLookup(db: Connection) {
+internal fun backfillSources(db: Connection) {
     db.createStatement().use { s ->
-        s.execute("""CREATE TABLE source_lookup (
-            record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
-            node_id TEXT, label TEXT NOT NULL, path TEXT NOT NULL, symbol TEXT,
-            fragment TEXT NOT NULL, secondary INTEGER NOT NULL, ref_record TEXT, ref_node TEXT,
-            role TEXT, version TEXT NOT NULL, start_line INTEGER, end_line INTEGER)""")
-        s.execute("CREATE INDEX source_record ON source_lookup(record_id)")
-        s.execute("CREATE INDEX source_path ON source_lookup(path,fragment)")
-        s.execute("CREATE INDEX source_location ON source_lookup(path,version,start_line,end_line)")
-        s.execute("CREATE INDEX source_reference ON source_lookup(ref_record,ref_node)")
         val gson = Gson()
         // 升级时只遍历一次活动版本，不展开历史版本和教程正文。
         s.executeQuery("""SELECT v.data FROM records r JOIN record_versions v
@@ -62,7 +53,8 @@ internal fun indexSources(db: Connection, record: UnderstandingRecord) {
         }
         val graph = record.graph
         val referenced = graph.nodes.flatMapTo(hashSetOf()) { it.evidenceIds }
-        graph.nodes.forEach { n -> graph.evidenceFor(n).forEachIndexed { i, a -> add(n, a, i != 0) } }
+        val sources = graph.evidenceByNode()
+        graph.nodes.forEach { n -> sources.getValue(n.id).forEachIndexed { i, a -> add(n, a, i != 0) } }
         graph.evidence.filterNot { it.id in referenced }.forEach { item ->
             (listOf(item.anchor) + item.dependencies).forEach { add(null, it, true) }
         }

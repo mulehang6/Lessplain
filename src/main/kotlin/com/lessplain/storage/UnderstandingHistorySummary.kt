@@ -29,15 +29,8 @@ internal fun UnderstandingRepository.historyRows(
                       OR child.display_title LIKE ? ESCAPE '!' OR EXISTS (
                           SELECT 1 FROM questions q WHERE q.owner_record_id = r.id AND q.text LIKE ? ESCAPE '!'))))
               AND (? IS NULL OR EXISTS (
-                  SELECT 1 FROM descendants d JOIN records r ON r.id = d.id
-                  JOIN record_versions child ON child.record_id = r.id AND child.revision = r.current_revision
-                  WHERE d.root_id = root.id AND (
-                      EXISTS (SELECT 1 FROM json_each(child.data, '$.graph.nodes') n
-                          WHERE replace(json_extract(n.value, '$.anchor.path'), char(92), '/') = ?)
-                      OR EXISTS (SELECT 1 FROM json_each(child.data, '$.graph.evidence') e
-                          WHERE replace(json_extract(e.value, '$.anchor.path'), char(92), '/') = ?
-                          OR EXISTS (SELECT 1 FROM json_each(e.value, '$.dependencies') dependency
-                              WHERE replace(json_extract(dependency.value, '$.path'), char(92), '/') = ?)))))
+                  SELECT 1 FROM descendants d JOIN source_lookup s ON s.record_id = d.id
+                  WHERE d.root_id = root.id AND s.path = ?))
             ORDER BY root.created_at DESC, root.id DESC LIMIT ? OFFSET ?
         )
         SELECT p.data,
@@ -53,9 +46,9 @@ internal fun UnderstandingRepository.historyRows(
     ).use { statement ->
         statement.setString(1, query.trim())
         (2..4).forEach { statement.setString(it, containsLikePattern(query.trim())) }
-        (5..8).forEach { statement.setString(it, filePath?.replace('\\', '/')) }
-        statement.setInt(9, limit.coerceIn(1, 500))
-        statement.setInt(10, offset.coerceAtLeast(0))
+        (5..6).forEach { statement.setString(it, filePath?.replace('\\', '/')) }
+        statement.setInt(7, limit.coerceIn(1, 500))
+        statement.setInt(8, offset.coerceAtLeast(0))
         statement.executeQuery().use { rows -> buildList {
             while (rows.next()) add(UnderstandingHistoryRow(
                 gson.readUnderstandingRecord(rows.getString(1)),

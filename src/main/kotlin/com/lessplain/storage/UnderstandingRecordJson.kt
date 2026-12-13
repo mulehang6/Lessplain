@@ -1,15 +1,12 @@
 package com.lessplain.storage
 
 import com.google.gson.Gson
-import com.google.gson.JsonArray
-import com.google.gson.JsonParser
+import com.lessplain.model.GraphCluster
 import com.lessplain.model.UnderstandingRecord
 
-/** 仅在内存中规范旧图 JSON，读取记录不改写其历史。 */
+/** 一次反序列化，省去整张图和所有源码的中间 JSON 树。缺省分组与空分组同义。 */
 internal fun Gson.readUnderstandingRecord(json: String): UnderstandingRecord {
-    val root = JsonParser.parseString(json).asJsonObject
-    root.getAsJsonObject("graph")?.let { graph ->
-        if (!graph.has("clusters") || graph.get("clusters").isJsonNull) graph.add("clusters", JsonArray())
-    }
-    return fromJson(root, UnderstandingRecord::class.java)
+    val record = fromJson(json, UnderstandingRecord::class.java)
+    val groups: List<GraphCluster>? = record.graph.clusters
+    return if (groups != null) record else record.copy(graph = record.graph.copy(clusters = emptyList()))
 }

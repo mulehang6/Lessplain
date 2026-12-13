@@ -7,7 +7,7 @@ import com.lessplain.model.*
 import com.lessplain.model.UNDERSTANDING_SCHEMA_REVISION
 import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.storage.getRecordVersion
-import com.lessplain.storage.recordsPage
+import com.lessplain.storage.recordHeaders
 import com.lessplain.storage.sha256
 import com.lessplain.tutorial.*
 import com.lessplain.tutorial.editor.toUnderstanding
@@ -56,9 +56,9 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
         "materials" -> if (id != null) durableResult { graphResult(tutorial(), graph().repository.getRecord(id), checkSources = true) }
         else result {
             val start = pageStart(limit, cursor)
-            val records = graph().repository.recordsPage(query, start, limit)
+            val records = graph().repository.recordHeaders(query, start, limit)
             page(records.items.map {
-                mapOf("id" to it.id, "title" to (it.displayTitle ?: it.question), "revision" to it.revision, "parentId" to it.parentId)
+                mapOf("id" to it.id, "title" to it.title, "revision" to it.revision, "parentId" to it.parentId)
             }, records.total, start)
         }
         else -> invalid("view", "view 为 materials、evidence（id 为图，query 为单个节点 ID）、questions 或 feedback")

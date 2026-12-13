@@ -7,7 +7,7 @@ internal data class MaterialLocation(
     val citation: GraphCitation, val question: String, val role: String,
     val label: String, val path: String, val line: Int?, val symbol: String?, val secondary: Boolean,
 ) {
-    val description get() = listOfNotNull(
+    val description = listOfNotNull(
         role, label, symbol, if (secondary) "依赖" else null, path + (line?.let { ":$it" } ?: ""),
         "$question · v${citation.revision}",
     ).joinToString("    ·    ")

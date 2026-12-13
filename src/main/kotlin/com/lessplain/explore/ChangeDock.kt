@@ -1,7 +1,7 @@
 package com.lessplain.explore
 
 import com.intellij.openapi.ui.Messages
-import com.lessplain.model.evidenceFor
+import com.lessplain.model.evidenceByNode
 import com.lessplain.storage.GraphReferenceTarget
 import com.lessplain.storage.sourceRecords
 import java.awt.BorderLayout
@@ -103,8 +103,9 @@ private fun ReadingDock.affected(change: Change) {
     load({
         service.repository.sourceRecords(setOf(change.file.path),
             setOf(change.file.oldVersion, change.file.newVersion)).flatMap { r ->
+            val sources = r.graph.evidenceByNode()
             r.graph.nodes.mapNotNull { n ->
-                val hit = r.graph.evidenceFor(n).any { change.file.overlaps(change.hunk, it) }
+                val hit = sources.getValue(n.id).any { change.file.overlaps(change.hunk, it) }
                 if (hit) inspectMaterial(project, r, n) else null
             }
         }
@@ -133,7 +134,7 @@ private fun ReadingDock.impact(change: Change, callers: List<Caller>) {
         load({
             val files = currentVersions(project, setOf(change.file.path, caller.path))
             require(files[caller.path] == caller.version &&
-                files[change.file.path] == com.lessplain.storage.sha256(change.file.after)) { "源码已变化，请重新查引用" }
+                files[change.file.path] == change.file.newVersion) { "源码已变化，请重新查引用" }
             val git = RevisionDiff(Path.of(requireNotNull(project.basePath)))
             val snapshot = requireNotNull(git.contents(change.file.versions.head, caller.path)) { "目标提交中找不到调用方" }
             val related = service.callerEvidence(caller, snapshot)

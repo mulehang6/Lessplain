@@ -53,7 +53,7 @@ internal fun reviewNote(
     caller?.let { files += it.path }
     evidencePath?.let { files += it }
     val versions = currentVersions(project, files)
-    require(versions[change.file.path] == sha256(change.file.after)) { "工作区与目标版本不同" }
+    require(versions[change.file.path] == change.file.newVersion) { "工作区与目标版本不同" }
     require(caller == null || versions[caller.path] == caller.version) { "调用方已变化，请重新查询" }
     val git = RevisionDiff(Path.of(requireNotNull(project.basePath)))
     for ((path, hash) in versions) {

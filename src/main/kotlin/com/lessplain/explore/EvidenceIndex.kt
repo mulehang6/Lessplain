@@ -4,6 +4,7 @@ import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.source.*
 import com.lessplain.model.*
+import com.lessplain.storage.currentRecords
 import com.lessplain.storage.getRecordVersion
 import com.lessplain.storage.sha256
 import com.lessplain.storage.sourceMatches
@@ -71,16 +72,19 @@ internal fun UnderstandingService.evidencePage(
 ): EvidencePage {
     val source = node?.let(record.graph::sourceAnchor)
     val matches = repository.sourceMatches(record.id, node?.id, source, broad, query, offset)
-    val cache = mutableMapOf<String, UnderstandingRecord>()
-    fun latest(id: String) = cache.getOrPut(id) { repository.getRecord(id) }
-    val origin = node?.citation?.takeIf { offset == 0 && !broad }?.let { ref ->
-        val prior = repository.getRecordVersion(ref.recordId, ref.revision) ?: return@let null
+    val selected = matches.take(MATCH_PAGE)
+    val reference = node?.citation?.takeIf { offset == 0 && !broad }
+    val latest = repository.currentRecords(selected.map { it.id } + listOfNotNull(reference?.recordId))
+    val origin = reference?.let { ref ->
+        val current = latest[ref.recordId] ?: return@let null
+        val prior = if (current.revision == ref.revision) current
+            else repository.getRecordVersion(ref.recordId, ref.revision) ?: return@let null
         val saved = prior.graph.nodes.singleOrNull { it.id == ref.nodeId } ?: return@let null
         inspectMaterial(project, prior, saved, true)?.copy(
-            historical = latest(ref.recordId).revision != ref.revision, match = "原始引用")
+            historical = current.revision != ref.revision, match = "原始引用")
     }
-    val page = matches.take(MATCH_PAGE).mapNotNull { hit ->
-        val r = latest(hit.id)
+    val page = selected.mapNotNull { hit ->
+        val r = latest[hit.id] ?: return@mapNotNull null
         if (r.revision != hit.revision) return@mapNotNull null
         val n = r.graph.nodes.singleOrNull { it.id == hit.node } ?: return@mapNotNull null
         inspectMaterial(project, r, n)?.copy(match = hit.reason)

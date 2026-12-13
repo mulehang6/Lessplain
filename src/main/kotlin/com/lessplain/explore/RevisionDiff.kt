@@ -1,49 +1,9 @@
 package com.lessplain.explore
 
-import com.lessplain.model.*
-import com.lessplain.storage.sha256
+import com.lessplain.model.UnderstandingGraph
+import com.lessplain.model.evidenceByNode
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
-
-internal data class Versions(val base: String, val head: String) {
-    val label get() = "${base.take(8)} → ${head.take(8)}"
-}
-
-internal data class Snapshot(val path: String, val before: String, val after: String, val versions: Versions) {
-    val oldVersion by lazy { sha256(before) }
-    val newVersion by lazy { sha256(after) }
-
-    fun overlaps(hunk: Hunk, source: SourceAnchor): Boolean = source.path.replace('\\', '/') == path && with(hunk) {
-        touches(old, removed, source, before, oldVersion) || touches(new, added, source, after, newVersion)
-    }
-}
-
-internal data class Hunk(val old: Int, val removed: Int, val new: Int, val added: Int) {
-    @JvmOverloads
-    fun touches(
-        start: Int, count: Int, anchor: SourceAnchor, content: String, version: String = sha256(content),
-    ): Boolean {
-        if (count == 0 || version != anchor.version.removePrefix("sha256:")) return false
-        val offset = content.indexOf(anchor.text)
-        if (offset < 0 || content.indexOf(anchor.text, offset + 1) >= 0) return false
-        // 外围 context 只用于唯一定位，只有 focus 覆盖的源码行才归入当前问题。
-        val begin = offset + (anchor.focusStart ?: 0)
-        val end = offset + (anchor.focusEnd ?: anchor.text.length)
-        if (end <= begin) return false
-        val first = content.take(begin).count { it == '\n' } + 1
-        val last = first + content.substring(begin, end - 1).count { it == '\n' }
-        return start <= last && start + count > first
-    }
-}
-
-internal data class Change(val file: Snapshot, val hunk: Hunk, val nodes: List<String>) {
-    val location get() = "${file.path}:${if (hunk.added > 0) hunk.new else hunk.old}"
-    val delta get() = "−${hunk.removed}  +${hunk.added}"
-    val summary get() = listOf(
-        file.before.lineSequence().drop((hunk.old - 1).coerceAtLeast(0)).take(hunk.removed),
-        file.after.lineSequence().drop((hunk.new - 1).coerceAtLeast(0)).take(hunk.added),
-    ).joinToString("  →  ") { lines -> lines.joinToString(" ") { it.trim() }.take(98).ifEmpty { "∅" } }
-}
 
 /** 只允许本地修订和字面路径。两个名字各解析一次，比较、读取和审查都用完整对象 ID。 */
 internal class RevisionDiff(private val root: Path) {
@@ -69,42 +29,82 @@ internal class RevisionDiff(private val root: Path) {
     fun resolve(ref: String): String {
         require(ref.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_./~^-]{0,199}"))) { "请输入本地提交、分支或标签" }
         return git("rev-parse", "--verify", "--end-of-options", "$ref^{commit}").trim().also {
-            require(it.matches(Regex("[a-f0-9]{40,64}"))) { "版本解析失败" }
+            require(it.matches(OBJECT_ID)) { "版本解析失败" }
         }
     }
 
     private val prefix by lazy { git("rev-parse", "--show-prefix").trimEnd() }
 
     fun contents(commit: String, path: String): String? {
-        require(path.split('/', '\\').none { it == ".." || it.isBlank() || ':' in it } && '\u0000' !in path)
+        checkPath(path)
         if (git("ls-tree", "-z", commit, "--", path).isEmpty()) return null
-        return git("cat-file", "blob", "$commit:$prefix$path").also { require('\u0000' !in it) { "不支持二进制文件" } }
+        return blob("$commit:$prefix$path")
+    }
+
+    private fun checkPath(path: String) {
+        require(path.split('/', '\\').none { it == ".." || it.isBlank() || ':' in it } && '\u0000' !in path)
+    }
+
+    private fun blob(id: String): String {
+        if (id.all { it == '0' }) return ""
+        return git("cat-file", "blob", id).also { require('\u0000' !in it) { "不支持二进制文件" } }
+    }
+
+    /** Git 一次列出一批字面路径中变化的对象。-z 保留空格、非 ASCII 与换行，--relative 支持子项目。 */
+    private fun changedBlobs(paths: Set<String>, versions: Versions): Map<String, Pair<String, String>> = buildMap {
+        val batch = mutableListOf<String>()
+        var length = 0
+        fun flush() {
+            if (batch.isEmpty()) return
+            val raw = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative",
+                "--raw", "--no-abbrev", "-z", versions.base, versions.head, "--", *batch.toTypedArray())
+            val fields = raw.split('\u0000')
+            require(fields.size % 2 == 1 && fields.last().isEmpty()) { "无法解析 Git 文件列表" }
+            for (i in 0 until fields.lastIndex step 2) {
+                val meta = fields[i].split(' ')
+                require(meta.size == 5 && meta[2].matches(OBJECT_ID) && meta[3].matches(OBJECT_ID))
+                put(fields[i + 1], meta[2] to meta[3])
+            }
+            batch.clear()
+            length = 0
+        }
+        for (path in paths) {
+            checkPath(path)
+            // 留出 Windows 命令行引号与 Git 参数的余量。
+            if (length + path.length > 12_000) flush()
+            batch.add(path)
+            length += path.length + 3
+        }
+        flush()
     }
 
     fun compare(graph: UnderstandingGraph, base: String, head: String): List<Change> {
         val versions = Versions(resolve(base), resolve(head))
-        val refs = graph.nodes.flatMap { n -> graph.evidenceFor(n).map { a -> n.id to a } }
+        val refs = graph.evidenceByNode().flatMap { (id, sources) -> sources.map { id to it } }
             .groupBy { it.second.path.replace('\\', '/') }
+        val changed = changedBlobs(refs.keys, versions)
         return refs.flatMap { (path, anchors) ->
-            val patch = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0",
+            val (before, after) = changed[path] ?: return@flatMap emptyList()
+            val patch = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0",
                 versions.base, versions.head, "--", path)
             val matches = HUNK.findAll(patch).toList()
             if (matches.isEmpty()) return@flatMap emptyList()
-            val file = Snapshot(path, contents(versions.base, path).orEmpty(), contents(versions.head, path).orEmpty(), versions)
+            val file = Snapshot(path, blob(before), blob(after), versions)
+            val locations = anchors.groupBy({ it.second }, { it.first }).mapNotNull { (source, ids) ->
+                file.locate(source)?.let { it to ids }
+            }
+            val order = anchors.map { it.first }.distinct()
             matches.map { match ->
                 val (_, old, removed, new, added) = match.groupValues
                 val h = Hunk(old.toInt(), removed.toIntOrNull() ?: 1, new.toInt(), added.toIntOrNull() ?: 1)
-                Change(file, h, anchors.filter { (_, a) ->
-                    file.overlaps(h, a)
-                }.map { it.first }.distinct())
+                val hits = locations.filter { it.first.overlaps(h) }.flatMapTo(hashSetOf()) { it.second }
+                Change(file, h, order.filter(hits::contains))
             }
         }
     }
 
     private companion object {
+        val OBJECT_ID = Regex("[a-f0-9]{40}|[a-f0-9]{64}")
         val HUNK = Regex("""^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@""", RegexOption.MULTILINE)
     }
 }
-
-/** 仅同文件与锚点命中是互斥范围；未能核对版本的片段也留在前者中。 */
-internal fun List<Change>.inScope(other: Boolean) = filter { it.nodes.isEmpty() == other }

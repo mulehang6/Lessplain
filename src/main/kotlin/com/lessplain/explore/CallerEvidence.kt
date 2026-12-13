@@ -3,6 +3,7 @@ package com.lessplain.explore
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.*
 import com.lessplain.storage.candidatesAt
+import com.lessplain.storage.currentRecords
 import com.lessplain.storage.sha256
 
 /** 同行多次调用，必须命中具体的关注区间。无法唯一定位的材料不进入路径。 */
@@ -15,9 +16,10 @@ internal fun Caller.coveredBy(anchor: SourceAnchor, text: String): Boolean {
 
 internal fun UnderstandingService.callerEvidence(caller: Caller, snapshot: String): List<GraphCitation> {
     require(sha256(snapshot) == caller.version) { "调用方与目标提交不一致" }
-    val cache = mutableMapOf<String, UnderstandingRecord>()
-    return repository.candidatesAt(caller.path, caller.version, caller.line).asSequence().filter { ref ->
-        val record = cache.getOrPut(ref.recordId) { repository.getRecord(ref.recordId) }
+    val candidates = repository.candidatesAt(caller.path, caller.version, caller.line)
+    val records = repository.currentRecords(candidates.map { it.recordId })
+    return candidates.asSequence().filter { ref ->
+        val record = records[ref.recordId] ?: return@filter false
         if (record.revision != ref.revision) return@filter false
         val node = record.graph.nodes.singleOrNull { it.id == ref.nodeId } ?: return@filter false
         if (record.graph.evidenceFor(node).none { caller.coveredBy(it, snapshot) }) return@filter false

@@ -41,7 +41,7 @@ class UnderstandingRepository(
             if (readOnly) {
                 if (!Files.exists(databasePath)) throw IllegalStateException("数据库不存在，无法以只读模式打开")
             } else {
-                migrateUnderstandingSchema(databasePath, ::connect)
+                initializeUnderstandingSchema(databasePath, ::connect)
             }
         } catch (failure: Exception) {
             writerLock?.release()
@@ -210,17 +210,7 @@ class UnderstandingRepository(
                 statement.setLong(4, record.createdAt)
                 statement.executeUpdate()
             }
-        db.prepareStatement("INSERT INTO record_versions(record_id, revision, question_text, answer_text, data, display_title) VALUES(?, ?, ?, ?, ?, ?)")
-            .use { statement ->
-                statement.setString(1, record.id)
-                statement.setInt(2, record.revision)
-                statement.setString(3, record.question)
-                statement.setString(4, record.answer)
-                statement.setString(5, gson.toJson(record))
-                statement.setString(6, record.displayTitle)
-                statement.executeUpdate()
-            }
-        indexSources(db, record)
+        saveVersion(db, record)
         record.questionId?.let { id ->
             db.prepareStatement("DELETE FROM questions WHERE id=?").use { statement ->
                 statement.setString(1, id)
@@ -251,67 +241,13 @@ class UnderstandingRepository(
         }
     }
 
-    fun getRecord(id: String): UnderstandingRecord = connect().use { db ->
-        db.prepareStatement("SELECT v.data FROM records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision WHERE r.id=?")
-            .use { statement ->
-                statement.setString(1, id)
-                statement.executeQuery().use { rows ->
-                    if (!rows.next()) throw UnderstandingInputException("理解记录不存在")
-                    gson.readUnderstandingRecord(rows.getString(1))
-                }
-            }
-    }
+    fun getRecord(id: String): UnderstandingRecord = connect().use { currentRecord(it, id) }
 
-    fun recentRecords(query: String = "", limit: Int = 100): List<UnderstandingRecord> = connect().use { db ->
-        val result = mutableListOf<UnderstandingRecord>()
-        db.prepareStatement(
-            "SELECT v.data FROM records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision " +
-                    "WHERE (?='' OR v.question_text LIKE ? ESCAPE '!' OR v.display_title LIKE ? ESCAPE '!' OR EXISTS " +
-                    "(SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ? ESCAPE '!')) " +
-                    "ORDER BY r.created_at DESC LIMIT ?",
-        ).use { statement ->
-            val normalized = query.trim()
-            val pattern = containsLikePattern(normalized)
-            statement.setString(1, normalized)
-            statement.setString(2, pattern)
-            statement.setString(3, pattern)
-            statement.setString(4, pattern)
-            statement.setInt(5, limit.coerceIn(1, 500))
-            statement.executeQuery().use { rows ->
-                while (rows.next()) result += gson.readUnderstandingRecord(rows.getString(1))
-            }
-        }
-        result
-    }
+    fun recentRecords(query: String = "", limit: Int = 100): List<UnderstandingRecord> =
+        recordsPage(query, 0, limit.coerceIn(1, 500)).items
 
-    /** History groups descendants and their questions under the oldest visible parent. */
-    fun recentRootRecords(query: String = "", limit: Int = 100, offset: Int = 0): List<UnderstandingRecord> = connect().use { db ->
-        val result = mutableListOf<UnderstandingRecord>()
-        db.prepareStatement(
-            "WITH RECURSIVE descendants(root_id, id) AS (" +
-                    "SELECT id, id FROM records WHERE parent_id IS NULL UNION ALL " +
-                    "SELECT d.root_id, r.id FROM records r JOIN descendants d ON r.parent_id=d.id) " +
-                    "SELECT v.data FROM records root JOIN record_versions v " +
-                    "ON v.record_id=root.id AND v.revision=root.current_revision " +
-                    "WHERE root.parent_id IS NULL AND (?='' OR EXISTS (" +
-                    "SELECT 1 FROM descendants d JOIN records r ON r.id=d.id " +
-                    "JOIN record_versions child ON child.record_id=r.id AND child.revision=r.current_revision " +
-                    "WHERE d.root_id=root.id AND (child.question_text LIKE ? ESCAPE '!' OR child.display_title LIKE ? ESCAPE '!' " +
-                    "OR EXISTS (SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ? ESCAPE '!')))) " +
-                    "ORDER BY root.created_at DESC, root.id DESC LIMIT ? OFFSET ?",
-        ).use { statement ->
-            val normalized = query.trim()
-            val pattern = containsLikePattern(normalized)
-            statement.setString(1, normalized)
-            (2..4).forEach { statement.setString(it, pattern) }
-            statement.setInt(5, limit.coerceIn(1, 500))
-            statement.setInt(6, offset.coerceAtLeast(0))
-            statement.executeQuery().use { rows ->
-                while (rows.next()) result += gson.readUnderstandingRecord(rows.getString(1))
-            }
-        }
-        result
-    }
+    fun recentRootRecords(query: String = "", limit: Int = 100, offset: Int = 0): List<UnderstandingRecord> =
+        historyRows(query, limit, offset).map { it.record }
 
     fun recordForQuestion(questionId: String): UnderstandingRecord? = connect().use { db ->
         db.prepareStatement(
@@ -411,8 +347,7 @@ class UnderstandingRepository(
 
 internal fun newId(): String = UUID.randomUUID().toString()
 
-internal fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
-    .digest(value.toByteArray(Charsets.UTF_8))
-    .joinToString("") { "%02x".format(it) }
+internal fun sha256(value: String): String =
+    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)))
 
 internal const val DELETED_REQUEST_RESPONSE = "__deleted__"
