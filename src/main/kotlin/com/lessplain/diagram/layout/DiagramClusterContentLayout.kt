@@ -24,22 +24,22 @@ internal data class DiagramClusterContent(
     )
 }
 
-internal fun layoutClusterContent(graph: UnderstandingGraph, group: DiagramCluster,
-    direction: LayoutDirection, labels: Map<String, String>): DiagramClusterContent {
-    val localGraph = UnderstandingGraph(graph.nodes.filter { it.id in group.nodeIds },
-        graph.edges.filter { it.from in group.nodeIds && it.to in group.nodeIds })
-    val input = DiagramLayoutInput.prepare(localGraph, direction, labels = labels)
-    val layout = ElkGraphLayoutAdapter.layout(reserveDiagramPorts(input, graph), separateLanes = true)
+internal fun layoutClusterContent(
+    graph: UnderstandingGraph, group: DiagramCluster, direction: LayoutDirection,
+    labels: Map<String, String>, capacities: Map<String, Int>,
+): DiagramClusterContent {
+    val input = reserveDiagramPorts(DiagramLayoutInput.prepare(graph, direction, labels = labels), capacities)
+    val layout = chainLayout(input) ?: ElkGraphLayoutAdapter.layout(input, separateLanes = true)
     val content = Rectangle2D.Double().apply {
         layout.nodes.values.firstOrNull()?.bounds?.let(::setRect)
         layout.nodes.values.drop(1).forEach { add(it.bounds) }
         layout.edges.forEach { add(it.paintBounds) }
     }
     val width = max(360.0, content.width + 56.0)
-    val top = max(84.0, DiagramClusterText.measure(group.title, width).height + 12.0)
+    val title = DiagramClusterText.measure(group.title, width)
+    val top = max(84.0, title.height + 12.0)
     val box = Rectangle2D.Double(0.0, 0.0, width, content.height + top + 52)
-    val cluster = PlacedCluster(group.id, group.title, box, group.nodeIds,
-        DiagramClusterText.measure(group.title, box.width))
+    val cluster = PlacedCluster(group.id, group.title, box, group.nodeIds, title)
     val offsetX = (width - content.width) / 2 - content.x
     val offsetY = top - content.y
     return DiagramClusterContent(cluster,

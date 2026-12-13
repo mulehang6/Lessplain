@@ -33,12 +33,16 @@ internal object ReadingClusterLayout {
         val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
         val groups = if (ungrouped.isEmpty()) specs else specs + DiagramCluster("@ungrouped", "其他步骤", ungrouped)
         val labels = structuralEdgeLabels(graph)
-        val contents = groups.associate { group ->
-            group.id to layoutClusterContent(graph, group, direction, labels)
-        }
         val owner = groups.flatMap { group -> group.nodeIds.map { it to group.id } }.toMap()
+        val nodesByGroup = graph.nodes.groupBy { owner[it.id] }
+        val (internalEdges, external) = graph.edges.partition { owner[it.from] == owner[it.to] }
+        val edgesByGroup = internalEdges.groupBy { owner[it.from] }
+        val capacities = portCapacity(graph)
+        val contents = groups.associate { group ->
+            val local = UnderstandingGraph(nodesByGroup[group.id].orEmpty(), edgesByGroup[group.id].orEmpty())
+            group.id to layoutClusterContent(local, group, direction, labels, capacities)
+        }
         val phases = readingClusterPhases(graph, groups)
-        val external = graph.edges.filter { owner[it.from] != owner[it.to] }
         val externalIds = external.mapTo(hashSetOf()) { it.id }
         val mainline = mainlineEdgeIds(graph)
         var best: UnderstandingGraphLayout? = null

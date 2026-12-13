@@ -53,7 +53,7 @@ class ClusterRoutingComparisonTest {
                 assertEquals(graph.edges.map { it.id }, layout.edges.map { it.edge.id })
                 val quality = quality(layout)
                 results += RoutingComparison(name, direction.name, version, graph.nodes.size, graph.edges.size,
-                    elapsed, layout.bounds.width, layout.bounds.height, quality)
+                    timings.first(), elapsed, layout.bounds.width, layout.bounds.height, quality)
                 val key = "$name-${direction.name.lowercase()}-$version"
                 render(layout, output.resolve("$key.png"))
                 RoutingArtifacts.writeSvg(layout, output.resolve("$key.svg"))
@@ -144,5 +144,5 @@ class ClusterRoutingComparisonTest {
 
     private data class RoutingQuality(val contentConflicts: Int, val laneConflictPairs: List<String>, val crossings: Int, val edgeLength: Double)
     private data class RoutingComparison(val sample: String, val direction: String, val version: String, val nodeCount: Int,
-        val edgeCount: Int, val layoutMs: Double, val width: Double, val height: Double, val quality: RoutingQuality)
+        val edgeCount: Int, val firstLayoutMs: Double, val layoutMs: Double, val width: Double, val height: Double, val quality: RoutingQuality)
 }

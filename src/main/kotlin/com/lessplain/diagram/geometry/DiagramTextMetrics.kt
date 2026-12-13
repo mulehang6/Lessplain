@@ -3,20 +3,28 @@ package com.lessplain.diagram.geometry
 import java.awt.Font
 import java.awt.image.BufferedImage
 import java.text.BreakIterator
+import java.util.Collections
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import javax.swing.UIManager
 
 /** 测量图中文字，不依赖活动画布的图形上下文。 */
 internal object DiagramTextMetrics {
-    private data class Key(val text: String, val font: Font, val width: Int)
-    private val lineCache = ConcurrentHashMap<Key, List<String>>()
+    private enum class Kind { LINES, NODE, QUESTION, EDGE }
+    private data class Key(val text: String, val font: Font, val width: Int, val kind: Kind)
+    // 标题来自用户输入。切换大型项目后也只保留最近用过的测量值。
+    private fun <V> cache(limit: Int): MutableMap<Key, V> = Collections.synchronizedMap(
+        object : LinkedHashMap<Key, V>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, V>?) = size > limit
+        },
+    )
+    private val lineCache = cache<List<String>>(2048)
+    private val sizeCache = cache<Pair<Double, Double>>(1024)
     private val image = ThreadLocal.withInitial { BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB) }
 
     fun font(): Font = UIManager.getFont("Label.font") ?: Font(Font.DIALOG, Font.PLAIN, 12)
 
     fun lines(text: String, width: Int, font: Font = font()): List<String> =
-        lineCache.computeIfAbsent(Key(text, font, width)) {
+        lineCache.getOrPut(Key(text, font, width, Kind.LINES)) {
             val graphics = image.get().createGraphics()
             try {
                 graphics.font = font
@@ -55,24 +63,27 @@ internal object DiagramTextMetrics {
         }
 
     fun nodeSize(label: String, question: Boolean, branch: Boolean = false, font: Font = font()): Pair<Double, Double> {
-        val graphics = image.get().createGraphics()
-        try {
-            graphics.font = font
-            val metrics = graphics.fontMetrics
+        val inset = DiagramNodeGeometry.textInset(font, branch)
+        return sizeCache.getOrPut(Key(label, font, inset, if (question) Kind.QUESTION else Kind.NODE)) {
+            val metrics = metrics(font)
             val longest = label.split('\n').maxOfOrNull(metrics::stringWidth) ?: 0
-            val inset = DiagramNodeGeometry.textInset(font, branch)
             val width = if (question) 330 else (longest + 28 + inset).coerceIn(220, 360)
             val count = lines(label, width - 24 - inset, font).size.coerceAtLeast(1)
-            return width.toDouble() to (count * metrics.height + 28).coerceAtLeast(56).toDouble()
-        } finally { graphics.dispose() }
+            width.toDouble() to (count * metrics.height + 28).coerceAtLeast(56).toDouble()
+        }
     }
 
     fun edgeLabelSize(label: String): Pair<Double, Double> {
+        val font = font()
+        val text = label.take(32)
+        return sizeCache.getOrPut(Key(text, font, 0, Kind.EDGE)) {
+            val metrics = metrics(font)
+            (metrics.stringWidth(text) + 12).toDouble() to (metrics.height + 4).toDouble()
+        }
+    }
+
+    fun metrics(font: Font): java.awt.FontMetrics {
         val graphics = image.get().createGraphics()
-        try {
-            graphics.font = font()
-            return (graphics.fontMetrics.stringWidth(label.take(32)) + 12).toDouble() to
-                (graphics.fontMetrics.height + 4).toDouble()
-        } finally { graphics.dispose() }
+        return try { graphics.getFontMetrics(font) } finally { graphics.dispose() }
     }
 }

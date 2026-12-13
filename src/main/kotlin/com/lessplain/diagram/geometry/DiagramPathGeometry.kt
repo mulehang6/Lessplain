@@ -6,6 +6,8 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 
+internal const val EDGE_CORNER_RADIUS = 7.0
+
 /** 共用圆角正交路径，使手动修复与 ELK 输出保持一致。 */
 internal fun roundedEdgePath(raw: List<Point2D.Double>): Path2D.Double {
     val points = mutableListOf<Point2D.Double>()
@@ -30,7 +32,7 @@ internal fun roundedEdgePath(raw: List<Point2D.Double>): Path2D.Double {
             val after = points[index + 1]
             val incoming = hypot(corner.x - before.x, corner.y - before.y)
             val outgoing = hypot(after.x - corner.x, after.y - corner.y)
-            val radius = min(7.0, min(incoming, outgoing) / 2)
+            val radius = min(EDGE_CORNER_RADIUS, min(incoming, outgoing) / 2)
             lineTo(corner.x - (corner.x - before.x) / incoming * radius,
                 corner.y - (corner.y - before.y) / incoming * radius)
             quadTo(corner.x, corner.y, corner.x + (after.x - corner.x) / outgoing * radius,

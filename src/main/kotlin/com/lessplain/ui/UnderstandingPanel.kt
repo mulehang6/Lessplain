@@ -201,7 +201,10 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                 if (data.history.records.isEmpty() && historyPage > 0) {
                     historyPage--
                     refresh()
-                } else updateHistory(Result.success(data))
+                } else {
+                    updateHistory(Result.success(data))
+                    service.prepareLayout()
+                }
                 return@onSuccess
             }
             val record = data.displayed

@@ -40,8 +40,8 @@ internal fun refineClusterLanes(
         var changed = false
         for (id in if (pass % 2 == 0) order else order.reversed()) {
             val original = current.getValue(id)
-            if (scene.collisionCost(original) == 0.0) continue
             val before = scene.collisionCost(original)
+            if (before == 0.0) continue
             scene.remove(id)
             val replacement = router.route(original, scene, moved = true)
             if (scene.collisionCost(replacement) < before) {

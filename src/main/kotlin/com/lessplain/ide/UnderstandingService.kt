@@ -12,6 +12,7 @@ import com.lessplain.core.StaticExplorer
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.diagram.UnderstandingVirtualFile
 import com.lessplain.diagram.editor.LoadingUnderstandingFileEditor
+import com.lessplain.diagram.layout.ElkGraphLayoutAdapter
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.canvas.GraphViewStateStore
 import com.lessplain.ide.canvas.MaterialDeletionConfirmation
@@ -192,6 +193,17 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         notifyChanged()
     }
 
+    private val layoutRequested = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** 历史页已经显示，或有新图等待查看时，在项目后台任务中提前准备布局引擎。 */
+    internal fun prepareLayout() {
+        if (layoutRequested.compareAndSet(false, true)) {
+            readBackground(ElkGraphLayoutAdapter::prepareIfIdle) { result ->
+                result.onFailure { log.debug("图布局初始化失败", it) }
+            }
+        }
+    }
+
     /** 仅在工具提交结果后调用，重放请求 ID 保持同一结果键。 */
     fun resultSaved(
         recordId: String? = null,
@@ -203,6 +215,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         val key = answerId?.let { "answer:$it" } ?: recordId?.let {
             if (revision != null && revision > 1) "record:$it:revision:$revision" else "record:$it"
         } ?: return
+        if (recordId != null && answerId == null) prepareLayout()
         // 结果已经提交，预热快照失败也必须保留待查看入口。
         recordId?.let { id -> com.lessplain.core.cancellationAwareResult { storage.loadRecord(id) }.onFailure(::storageFailed) }
         if (recordId != null && revision != null && revision > 1) {

@@ -21,49 +21,64 @@ internal class LocalEdgeRouter(
     private val incoming = orderedEdges.groupBy { it.edge.to }
 
     fun route(original: PlacedEdge, obstacles: EdgeRoutingObstacles, moved: Boolean): PlacedEdge {
-        var best = placeLabel(original, obstacles, preservePosition = !moved)
-        var bestCost = if (moved) Double.POSITIVE_INFINITY else cost(best, obstacles)
-        if (!moved && obstacles.collisionCost(best) == 0.0) return best
-        fun consider(points: List<Point2D.Double>): PlacedEdge? {
+        if (!moved) {
+            val placed = placeLabel(original, obstacles, preservePosition = true)
+            if (obstacles.collisionCost(placed) == 0.0) return placed
+        }
+        // 通常几条候选内就能找到无碰撞的路径。只有全部受阻时，才比较遮挡代价。
+        var best = original
+        var bestCost = Double.POSITIVE_INFINITY
+        fun consider(points: List<Point2D.Double>, fallback: Boolean): PlacedEdge? {
+            if (!fallback && obstacles.blockedStraightRun(points, original.edge.id)) return null
             val target = points.last()
-            val previous = points.dropLast(1).last { it.distance(target) > 0.01 }
-            val candidate = placeLabel(original.copy(path = roundedEdgePath(points), arrowX = target.x,
-                arrowY = target.y, arrowDx = target.x - previous.x, arrowDy = target.y - previous.y,
-                labelBounds = null), obstacles, preservePosition = false)
-            val collision = obstacles.collisionCost(candidate)
-            val score = collision + lengthCost(candidate)
+            val previous = points.last { it.distanceSq(target) > 0.0001 }
+            val raw = original.copy(path = roundedEdgePath(points), arrowX = target.x, arrowY = target.y,
+                arrowDx = target.x - previous.x, arrowDy = target.y - previous.y, labelBounds = null)
+            if (!fallback && !obstacles.clearPath(raw)) return null
+            val candidate = placeLabel(raw, obstacles, preservePosition = false)
+            if (!fallback) {
+                val label = candidate.resolvedLabelBounds ?: return candidate
+                return candidate.takeIf { obstacles.labelCost(label, original.edge.id) == 0.0 &&
+                    !label.intersects(candidate.arrowPath.bounds2D) }
+            }
+            val score = obstacles.collisionCost(candidate) + lengthCost(candidate)
             if (score < bestCost) {
                 best = candidate
                 bestCost = score
             }
-            return candidate.takeIf { collision == 0.0 }
+            return null
         }
-        for ((sourceSide, targetSide) in sidePairs(original)) {
-            for (variant in listOf(0.0, 12.0, -12.0, 24.0, -24.0)) {
-                for (points in candidates(original, variant, sourceSide, targetSide, obstacles)) {
-                    consider(points)?.let { return it }
+        val lanes = Lanes(original, obstacles)
+        val pairs = sidePairs(original)
+        val fixed = original.edge.id in fixedPorts
+        val variants = listOf(0.0, 12.0, -12.0, 24.0, -24.0)
+        val corridors = if (fixed) listOf(0.0, 12.0, 24.0) else variants
+        for (fallback in listOf(false, true)) {
+            if (fallback && !moved) {
+                best = placeLabel(original, obstacles, preservePosition = true)
+                bestCost = obstacles.collisionCost(best) + lengthCost(best)
+            }
+            for ((sourceSide, targetSide) in pairs) {
+                for (variant in variants) {
+                    for (points in candidates(original, variant, sourceSide, targetSide, lanes)) {
+                        consider(points, fallback)?.let { return it }
+                    }
                 }
             }
-        }
-        if (edgeObstacles[original.edge.id].orEmpty().isNotEmpty() || original.edge.id in fixedPorts) {
-            for ((sourceSide, targetSide) in sidePairs(original)) {
-                for (variant in listOf(0.0, 12.0, -12.0, 24.0, -24.0)) {
-                    val shell = candidates(original, variant, sourceSide, targetSide, obstacles).first()
-                    val boxes = nodes.values.map { it.bounds } + extras + edgeObstacles[original.edge.id].orEmpty() +
-                        obstacles.clusterBounds(original.edge.id)
+            if (!fixed && edgeObstacles[original.edge.id].isNullOrEmpty()) continue
+            val boxes = nodes.values.map { it.bounds } + extras + edgeObstacles[original.edge.id].orEmpty() +
+                obstacles.clusterBounds(original.edge.id)
+            for ((sourceSide, targetSide) in pairs) {
+                for (variant in corridors) {
+                    val shell = candidates(original, variant, sourceSide, targetSide, lanes).first()
                     val corridor = routeOrthogonalCorridor(shell[1], shell[shell.lastIndex - 1],
                         original.edge.id, boxes, obstacles) ?: continue
-                    val points = listOf(shell.first()) + corridor + shell.last()
-                    consider(points)?.let { return it }
+                    consider(listOf(shell.first()) + corridor + shell.last(), fallback)?.let { return it }
                 }
             }
         }
-        // 用户放置的节点重叠时可能无法找到畅通路线，此时保留遮挡最少的路径。
         return best
     }
-
-    private fun cost(edge: PlacedEdge, obstacles: EdgeRoutingObstacles): Double =
-        obstacles.collisionCost(edge) + lengthCost(edge)
 
     private fun lengthCost(edge: PlacedEdge): Double = edge.segments.sumOf { it.length } + edge.segments.size * 8
 
@@ -90,7 +105,7 @@ internal class LocalEdgeRouter(
     }
 
     private fun candidates(edge: PlacedEdge, variant: Double, sourceSide: RoutingSide,
-        targetSide: RoutingSide, obstacles: EdgeRoutingObstacles): Sequence<List<Point2D.Double>> = sequence {
+        targetSide: RoutingSide, lanes: Lanes): Sequence<List<Point2D.Double>> = sequence {
         val source = nodes.getValue(edge.edge.from).bounds
         val target = nodes.getValue(edge.edge.to).bounds
         val self = edge.edge.from == edge.edge.to
@@ -102,22 +117,14 @@ internal class LocalEdgeRouter(
         val stub = (if (self) 24 else 18) + abs(variant)
         val start = Point2D.Double(first.x + sourceSide.dx * stub, first.y + sourceSide.dy * stub)
         val end = Point2D.Double(last.x + targetSide.dx * stub, last.y + targetSide.dy * stub)
-        fun path(vararg middle: Point2D.Double) = listOf(first, start) + middle + listOf(end, last)
+        fun path(a: Point2D.Double, b: Point2D.Double? = null) =
+            if (b == null) listOf(first, start, a, end, last) else listOf(first, start, a, b, end, last)
         yield(path(Point2D.Double(start.x, end.y)))
         yield(path(Point2D.Double(end.x, start.y)))
-        val boxes = nodes.values.map { it.bounds } + extras + edgeObstacles[edge.edge.id].orEmpty() +
-            obstacles.clusterBounds(edge.edge.id)
         fun channels(horizontal: Boolean): List<Double> {
             val a = if (horizontal) start.y else start.x
             val b = if (horizontal) end.y else end.x
-            val midpoint = (a + b) / 2
-            val all = (listOf(midpoint + variant, a - 24, a + 24, b - 24, b + 24) +
-                boxes.flatMap { if (horizontal) listOf(it.minY - 24, it.maxY + 24)
-                    else listOf(it.minX - 24, it.maxX + 24) } +
-                obstacles.occupiedChannels(edge.edge.id, horizontal) +
-                edge.segments.flatMap { if (horizontal) listOf(it.y1 - 12, it.y1 + 12)
-                    else listOf(it.x1 - 12, it.x1 + 12) }).distinct().sorted()
-            return (all.sortedBy { abs(it - midpoint) }.take(24) + listOf(all.first(), all.last())).distinct()
+            return lanes.nearest(horizontal, a, b, variant)
         }
         val horizontalChannels = channels(true)
         val verticalChannels = channels(false)
@@ -130,6 +137,37 @@ internal class LocalEdgeRouter(
         }
     }
 
+    /** 一条边的全部端口方案共用障碍边界。只比较中点两侧最近的通道与最外侧保底通道。 */
+    private inner class Lanes(val edge: PlacedEdge, val obstacles: EdgeRoutingObstacles) {
+        private val horizontal by lazy(LazyThreadSafetyMode.NONE) { collect(true) }
+        private val vertical by lazy(LazyThreadSafetyMode.NONE) { collect(false) }
+
+        private fun collect(horizontal: Boolean): List<Double> = buildSet {
+            val boxes = nodes.values.map { it.bounds } + extras + edgeObstacles[edge.edge.id].orEmpty() +
+                obstacles.clusterBounds(edge.edge.id)
+            for (box in boxes) {
+                add((if (horizontal) box.minY else box.minX) - 24)
+                add((if (horizontal) box.maxY else box.maxX) + 24)
+            }
+            addAll(obstacles.occupiedChannels(edge.edge.id, horizontal))
+            for (line in edge.segments) {
+                val v = if (horizontal) line.y1 else line.x1
+                add(v - 12)
+                add(v + 12)
+            }
+        }.sorted()
+
+        fun nearest(across: Boolean, a: Double, b: Double, variant: Double): List<Double> {
+            val base = if (across) horizontal else vertical
+            val mid = (a + b) / 2
+            val right = base.binarySearch(mid).let { if (it < 0) -it - 1 else it }
+            val nearby = base.subList((right - 24).coerceAtLeast(0), (right + 24).coerceAtMost(base.size))
+            val local = listOf(mid + variant, a - 24, a + 24, b - 24, b + 24)
+            val ordered = (nearby + local).distinct().sortedWith(compareBy<Double> { abs(it - mid) }.thenBy { it })
+            return (ordered.take(24) + minOf(base.first(), local.min()) + maxOf(base.last(), local.max())).distinct()
+        }
+    }
+
     private fun portOffset(group: List<PlacedEdge>, edge: PlacedEdge, length: Double, variant: Double): Double {
         val index = group.indexOfFirst { it.edge.id == edge.edge.id }
         val slot = if (index == 0) 0 else (index + 1) / 2 * if (index % 2 == 1) 1 else -1
@@ -138,29 +176,41 @@ internal class LocalEdgeRouter(
         return (slot * step + variant).coerceIn(-limit, limit)
     }
 
+    private val sizes = hashMapOf<String, Pair<Double, Double>>()
+
+    /** 保留同分时的位置优先级。第一处零代价位置已最优，无需继续测量其余位置。 */
     internal fun placeLabel(edge: PlacedEdge, obstacles: EdgeRoutingObstacles, preservePosition: Boolean): PlacedEdge {
         val text = edge.layoutLabel ?: return edge
-        val (width, height) = DiagramTextMetrics.edgeLabelSize(text)
-        val positions = buildList {
-            if (preservePosition) edge.resolvedLabelBounds?.let { add(it.centerX to it.centerY) }
-            edge.segments.sortedByDescending { it.length }.take(12).forEach { segment ->
-                for (fraction in listOf(0.5, 0.25, 0.75)) {
-                    val x = segment.x1 + (segment.x2 - segment.x1) * fraction
-                    val y = segment.y1 + (segment.y2 - segment.y1) * fraction
-                    add(x to y)
-                    if (abs(segment.y1 - segment.y2) < 0.01) {
-                        add(x to y - height / 2 - 6)
-                        add(x to y + height / 2 + 6)
-                    } else {
-                        add(x - width / 2 - 6 to y)
-                        add(x + width / 2 + 6 to y)
-                    }
-                }
+        val (width, height) = sizes.getOrPut(text) { DiagramTextMetrics.edgeLabelSize(text) }
+        val arrow = edge.arrowPath.bounds2D
+        var best: Rectangle2D.Double? = null
+        var cost = Double.POSITIVE_INFINITY
+        fun check(x: Double, y: Double): Boolean {
+            val bounds = Rectangle2D.Double(x - width / 2, y - height / 2, width, height)
+            val next = obstacles.labelCost(bounds, edge.edge.id) +
+                if (bounds.intersects(arrow)) 100_000.0 else 0.0
+            if (next < cost) {
+                cost = next
+                best = bounds
+            }
+            return cost == 0.0
+        }
+        if (preservePosition) edge.resolvedLabelBounds?.let { if (check(it.centerX, it.centerY)) return edge }
+        segments@ for (segment in edge.segments.sortedByDescending { it.length }.take(12)) {
+            for (fraction in FRACTIONS) {
+                val x = segment.x1 + (segment.x2 - segment.x1) * fraction
+                val y = segment.y1 + (segment.y2 - segment.y1) * fraction
+                if (check(x, y)) break@segments
+                if (abs(segment.y1 - segment.y2) < 0.01) {
+                    if (check(x, y - height / 2 - 6) || check(x, y + height / 2 + 6)) break@segments
+                } else if (check(x - width / 2 - 6, y) || check(x + width / 2 + 6, y)) break@segments
             }
         }
-        val bounds = positions.asSequence().map { (x, y) -> Rectangle2D.Double(x - width / 2, y - height / 2, width, height) }
-            .minByOrNull { obstacles.labelCost(it, edge.edge.id) +
-                if (it.intersects(edge.arrowPath.bounds2D)) 100_000.0 else 0.0 } ?: return edge
+        val bounds = best ?: return edge
         return edge.copy(labelX = bounds.centerX, labelY = bounds.centerY, labelBounds = bounds)
+    }
+
+    private companion object {
+        val FRACTIONS = doubleArrayOf(0.5, 0.25, 0.75)
     }
 }

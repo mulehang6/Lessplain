@@ -27,7 +27,9 @@ internal fun repairEdgeRoutes(
     val scene = EdgeRoutingObstacles(nodes.values, obstacles, edgeObstacles, laneGap, minimumSharedRun, clusterBorders)
     edges.forEach(scene::add)
     val affected = movedEdgeIds.toMutableSet()
-    ordered.forEach { edge ->
+    // 所有边已分为固定与待重排两组时，扫描旧的临时路线没有意义。
+    val classified = ordered.all { it.edge.id in stableEdgeIds || it.edge.id in movedEdgeIds }
+    if (!classified) ordered.forEach { edge ->
         if (edge.edge.id in stableEdgeIds) return@forEach
         if (scene.crossesNode(edge) || scene.labelCrossesNode(edge) ||
             edge.resolvedLabelBounds?.intersects(edge.arrowPath.bounds2D) == true) affected.add(edge.edge.id)

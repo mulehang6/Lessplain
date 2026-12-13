@@ -36,11 +36,15 @@ internal data class DiagramLayoutInput(
 }
 
 /** 局部布局前预留容量，避免密集节点将独立端口挤在一起。 */
-internal fun reserveDiagramPorts(input: DiagramLayoutInput, fullGraph: UnderstandingGraph): DiagramLayoutInput {
+internal fun portCapacity(fullGraph: UnderstandingGraph): Map<String, Int> {
     val outgoing = fullGraph.edges.groupingBy { it.from }.eachCount()
     val incoming = fullGraph.edges.groupingBy { it.to }.eachCount()
+    return fullGraph.nodes.associate { it.id to max(outgoing[it.id] ?: 0, incoming[it.id] ?: 0) }
+}
+
+internal fun reserveDiagramPorts(input: DiagramLayoutInput, ports: Map<String, Int>): DiagramLayoutInput {
     return input.copy(nodeSizes = input.nodeSizes.mapValues { (id, dimensions) ->
-        val capacity = max(outgoing[id] ?: 0, incoming[id] ?: 0)
+        val capacity = ports.getValue(id)
         val length = 24.0 + capacity * DIAGRAM_LANE_GAP * 2
         if (input.direction == LayoutDirection.VERTICAL) max(dimensions.first, length) to dimensions.second
         else dimensions.first to max(dimensions.second, length)

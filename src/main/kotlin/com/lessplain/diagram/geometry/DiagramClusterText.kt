@@ -2,7 +2,6 @@ package com.lessplain.diagram.geometry
 
 import java.awt.Font
 import java.awt.geom.Rectangle2D
-import java.awt.image.BufferedImage
 import javax.swing.UIManager
 import kotlin.math.min
 
@@ -23,17 +22,11 @@ internal object DiagramClusterText {
     val titleFont: Font get() = baseFont.deriveFont(Font.BOLD)
 
     fun measure(title: String, width: Double): ClusterTextLayout {
-        val graphics = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
-        try {
-            val availableWidth = min((width - HORIZONTAL_PADDING * 2 - 56).toInt(), MAX_TEXT_WIDTH)
-                .coerceAtLeast(1)
-            val titleMetrics = graphics.getFontMetrics(titleFont)
-            val titleLines = wrap(title, availableWidth, titleMetrics::stringWidth)
-            val height = TOP_PADDING + titleLines.size * titleMetrics.height + BOTTOM_PADDING
-            return ClusterTextLayout(titleLines, titleMetrics.height, height)
-        } finally {
-            graphics.dispose()
-        }
+        val availableWidth = min((width - HORIZONTAL_PADDING * 2 - 56).toInt(), MAX_TEXT_WIDTH).coerceAtLeast(1)
+        val metrics = DiagramTextMetrics.metrics(titleFont)
+        val titleLines = wrap(title, availableWidth, metrics::stringWidth)
+        val height = TOP_PADDING + titleLines.size * metrics.height + BOTTOM_PADDING
+        return ClusterTextLayout(titleLines, metrics.height, height)
     }
 
     fun titleBounds(cluster: PlacedCluster): Rectangle2D.Double = Rectangle2D.Double(

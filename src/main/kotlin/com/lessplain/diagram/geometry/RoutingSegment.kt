@@ -9,7 +9,11 @@ import kotlin.math.min
 
 /** 障碍检查保留直线段上的短圆角，不展平整个画布。 */
 internal data class RoutingSegment(val x1: Double, val y1: Double, val x2: Double, val y2: Double) {
-    val length: Double get() = kotlin.math.hypot(x2 - x1, y2 - y1)
+    val length: Double = when {
+        x1 == x2 -> abs(y2 - y1)
+        y1 == y2 -> abs(x2 - x1)
+        else -> kotlin.math.hypot(x2 - x1, y2 - y1)
+    }
     val bounds: Rectangle2D.Double get() = Rectangle2D.Double(
         min(x1, x2) - 4, min(y1, y2) - 4, abs(x2 - x1) + 8, abs(y2 - y1) + 8,
     )

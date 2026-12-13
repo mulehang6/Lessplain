@@ -48,18 +48,19 @@ internal fun improveClusterRoutes(
                 if (abs(a.x - b.x) + abs(a.y - b.y) > length + 32) continue
                 for (raw in shortcuts(pair, lanes, vertical)) {
                     if (!keepsDirection(raw)) continue
-                    val estimate = raw.zipWithNext { p, q -> p.distance(q) }.sum()
-                    if (estimate > length + 32 + raw.size * 4) continue
+                    var estimate = 0.0
+                    for (i in 1..raw.lastIndex) estimate += raw[i - 1].distance(raw[i])
+                    if (estimate > length + 32 + raw.size * 4 || scene.blockedStraightRun(raw, id)) continue
                     val candidate = initial.copy(path = roundedEdgePath(raw), arrowX = b.x, arrowY = b.y,
                         arrowDx = -pair.target.side.dx.toDouble(), arrowDy = -pair.target.side.dy.toDouble(),
                         labelBounds = null)
                     val distance = candidate.segments.sumOf { it.length }
                     val bends = candidate.turns()
-                    if (distance > length + 32 || scene.crossesNode(candidate)) continue
+                    if (distance > length + 32 || !scene.clearPath(candidate)) continue
                     val count = scene.crossingCount(candidate)
                     if (count > crossings || count == crossings && distance + bends * 18 >= length + turns * 18 - 0.1) continue
                     val placed = router.placeLabel(candidate, scene, false)
-                    if (scene.collisionCost(placed) > 0) continue
+                    if (placed.layoutLabel != null && scene.collisionCost(placed) > 0) continue
                     // 未常显的摘要在高亮时才绘制，也需要跟着新路径走。
                     val segment = placed.segments.maxByOrNull { it.length }
                     best = if (placed.layoutLabel == null && segment != null && !placed.edge.summary.isNullOrBlank())
@@ -127,7 +128,8 @@ private fun shortcuts(pair: DiagramEdgePorts, lanes: List<Double>, vertical: Boo
     val b = pair.target.point
     val s = Point2D.Double(a.x + pair.source.side.dx * 18, a.y + pair.source.side.dy * 18)
     val t = Point2D.Double(b.x + pair.target.side.dx * 18, b.y + pair.target.side.dy * 18)
-    fun path(vararg inside: Point2D.Double) = listOf(a, s) + inside + listOf(t, b)
+    fun path(first: Point2D.Double, second: Point2D.Double? = null) =
+        if (second == null) listOf(a, s, first, t, b) else listOf(a, s, first, second, t, b)
     yield(path(Point2D.Double(s.x, t.y)))
     yield(path(Point2D.Double(t.x, s.y)))
     val mx = (s.x + t.x) / 2

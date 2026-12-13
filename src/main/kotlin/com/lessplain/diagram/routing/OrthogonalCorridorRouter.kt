@@ -6,7 +6,7 @@ import java.awt.geom.Rectangle2D
 import java.util.PriorityQueue
 import kotlin.math.abs
 
-/** 单通道折线无法绕开分组时，为固定端口对使用可见性网格回退。 */
+/** 方向是状态的一部分。曼哈顿距离是可达代价的下界，保证 A* 不会跳过更短的合法通道。 */
 internal fun routeOrthogonalCorridor(
     start: Point2D.Double,
     end: Point2D.Double,
@@ -33,51 +33,49 @@ internal fun routeOrthogonalCorridor(
     val endIndex = ys.indexOf(end.y) * columns + xs.indexOf(end.x)
     val distances = DoubleArray(size * 2) { Double.POSITIVE_INFINITY }
     val previous = IntArray(size * 2) { -1 }
-    data class Step(val state: Int, val distance: Double)
-    val pending = PriorityQueue(compareBy<Step> { it.distance }.thenBy { it.state })
+    // 同一个网格边的碰撞代价与进入方向无关。缓存只在本次请求、当前障碍集合内有效。
+    val weights = DoubleArray(size * 2) { -1.0 }
+    data class Step(val state: Int, val distance: Double, val estimate: Double)
+    val pending = PriorityQueue(compareBy<Step> { it.estimate }.thenByDescending { it.distance }.thenBy { it.state })
     for (axis in 0..1) {
         distances[startIndex * 2 + axis] = 0.0
-        pending.add(Step(startIndex * 2 + axis, 0.0))
+        pending.add(Step(startIndex * 2 + axis, 0.0, 0.0))
     }
-    fun point(index: Int): Point2D.Double = Point2D.Double(xs[index % columns], ys[index / columns])
-    var finalState = -1
+    fun point(index: Int) = Point2D.Double(xs[index % columns], ys[index / columns])
     while (pending.isNotEmpty()) {
         val step = pending.remove()
         if (step.distance > distances[step.state]) continue
         val index = step.state / 2
-        if (index == endIndex) {
-            finalState = step.state
-            break
-        }
+        if (index == endIndex) return buildList {
+            var state = step.state
+            while (state >= 0) {
+                add(point(state / 2))
+                state = previous[state]
+            }
+        }.asReversed()
         val x = index % columns
         val y = index / columns
-        val here = point(index)
-        val neighbours = listOfNotNull(
-            (index - 1).takeIf { x > 0 },
-            (index + 1).takeIf { x + 1 < columns },
-            (index - columns).takeIf { y > 0 },
-            (index + columns).takeIf { y + 1 < ys.size },
-        )
-        neighbours.forEach { next ->
-            val there = point(next)
-            val segment = RoutingSegment(here.x, here.y, there.x, there.y)
-            val axis = if (here.y == there.y) 0 else 1
+        fun relax(next: Int, axis: Int) {
             val state = next * 2 + axis
-            val distance = step.distance + segment.length + obstacles.corridorCost(segment, edgeId) +
+            val tx = xs[next % columns]
+            val ty = ys[next / columns]
+            val candidate = step.distance + abs(tx - xs[x]) + abs(ty - ys[y]) +
                 if (axis != step.state % 2) 8.0 else 0.0
-            if (distance < distances[state]) {
-                distances[state] = distance
-                previous[state] = step.state
-                pending.add(Step(state, distance))
+            if (candidate >= distances[state]) return
+            val key = minOf(index, next) * 2 + axis
+            if (weights[key] < 0.0) {
+                weights[key] = obstacles.corridorCost(RoutingSegment(xs[x], ys[y], tx, ty), edgeId)
             }
+            val cost = candidate + weights[key]
+            if (cost >= distances[state]) return
+            distances[state] = cost
+            previous[state] = step.state
+            pending.add(Step(state, cost, cost + abs(end.x - tx) + abs(end.y - ty)))
         }
+        if (x > 0) relax(index - 1, 0)
+        if (x + 1 < columns) relax(index + 1, 0)
+        if (y > 0) relax(index - columns, 1)
+        if (y + 1 < ys.size) relax(index + columns, 1)
     }
-    if (finalState < 0) return null
-    return buildList {
-        var state = finalState
-        while (state >= 0) {
-            add(point(state / 2))
-            state = previous[state]
-        }
-    }.asReversed()
+    return null
 }
