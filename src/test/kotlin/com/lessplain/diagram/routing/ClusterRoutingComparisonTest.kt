@@ -57,11 +57,20 @@ class ClusterRoutingComparisonTest {
                 val key = "$name-${direction.name.lowercase()}-$version"
                 render(layout, output.resolve("$key.png"))
                 RoutingArtifacts.writeSvg(layout, output.resolve("$key.svg"))
+                if (version != "ordinary" && (quality.contentConflicts != 0 || quality.laneConflictPairs.isNotEmpty())) {
+                    failures += "$key: $quality"
+                }
                 if (version == "separate-lanes") {
                     val repeated = layoutUnderstandingClusters(graph, groups, direction = direction)
                     assertEquals(layout.nodes.mapValues { it.value.bounds }, repeated.nodes.mapValues { it.value.bounds })
                     assertEquals(layout.edges.map { it.path.bounds2D }, repeated.edges.map { it.path.bounds2D })
-                    if (quality.contentConflicts != 0 || quality.laneConflictPairs.isNotEmpty()) {
+                    // 不准用更长的绕行换更少的交叉。为不同平台字体度量留出余量。
+                    val (maxCrossings, maxLength) = when (name) {
+                        "paid-article" -> if (direction == LayoutDirection.VERTICAL) 24 to 44000 else 21 to 57000
+                        "dense-fork-join" -> 3 to 12500
+                        else -> 4 to 12000
+                    }
+                    if (quality.crossings > maxCrossings || quality.edgeLength > maxLength) {
                         failures += "$key: $quality"
                     }
                 }

@@ -138,7 +138,7 @@ internal class LocalEdgeRouter(
         return (slot * step + variant).coerceIn(-limit, limit)
     }
 
-    private fun placeLabel(edge: PlacedEdge, obstacles: EdgeRoutingObstacles, preservePosition: Boolean): PlacedEdge {
+    internal fun placeLabel(edge: PlacedEdge, obstacles: EdgeRoutingObstacles, preservePosition: Boolean): PlacedEdge {
         val text = edge.layoutLabel ?: return edge
         val (width, height) = DiagramTextMetrics.edgeLabelSize(text)
         val positions = buildList {
@@ -158,7 +158,7 @@ internal class LocalEdgeRouter(
                 }
             }
         }
-        val bounds = positions.map { (x, y) -> Rectangle2D.Double(x - width / 2, y - height / 2, width, height) }
+        val bounds = positions.asSequence().map { (x, y) -> Rectangle2D.Double(x - width / 2, y - height / 2, width, height) }
             .minByOrNull { obstacles.labelCost(it, edge.edge.id) +
                 if (it.intersects(edge.arrowPath.bounds2D)) 100_000.0 else 0.0 } ?: return edge
         return edge.copy(labelX = bounds.centerX, labelY = bounds.centerY, labelBounds = bounds)

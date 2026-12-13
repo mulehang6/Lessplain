@@ -16,15 +16,20 @@ internal fun diagramCrossings(edges: List<PlacedEdge>): List<DiagramCrossing> = 
             if (!first.paintBounds.intersects(second.paintBounds)) continue
             val points = linkedSetOf<Pair<Double, Double>>()
             for (a in first.segments) for (b in second.segments) {
-                val horizontal = if (abs(a.y1 - a.y2) < 0.01) a else if (abs(b.y1 - b.y2) < 0.01) b else continue
-                val vertical = if (abs(a.x1 - a.x2) < 0.01) a else if (abs(b.x1 - b.x2) < 0.01) b else continue
-                if (horizontal === vertical) continue
-                val x = vertical.x1
-                val y = horizontal.y1
-                if (x > min(horizontal.x1, horizontal.x2) + 5 && x < max(horizontal.x1, horizontal.x2) - 5 &&
-                    y > min(vertical.y1, vertical.y2) + 5 && y < max(vertical.y1, vertical.y2) - 5) points += x to y
+                crossingPoint(a, b)?.let(points::add)
             }
             points.forEach { (x, y) -> add(DiagramCrossing(first.edge.id, second.edge.id, Point2D.Double(x, y))) }
         }
     }
+}
+
+/** 计分与绘制使用同一套桥接条件。 */
+internal fun crossingPoint(a: RoutingSegment, b: RoutingSegment): Pair<Double, Double>? {
+    val h = if (abs(a.y1 - a.y2) < 0.01) a else if (abs(b.y1 - b.y2) < 0.01) b else return null
+    val v = if (h === a) b else a
+    if (abs(v.x1 - v.x2) >= 0.01) return null
+    val x = v.x1
+    val y = h.y1
+    return if (x > min(h.x1, h.x2) + 5 && x < max(h.x1, h.x2) - 5 &&
+        y > min(v.y1, v.y2) + 5 && y < max(v.y1, v.y2) - 5) x to y else null
 }

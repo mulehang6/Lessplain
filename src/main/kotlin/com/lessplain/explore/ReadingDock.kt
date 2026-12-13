@@ -102,6 +102,7 @@ internal class ReadingDock(
         job?.close()
         generation++
         layers.changes = emptySet()
+        layers.highlightedLink = null
         body.removeAll()
         body.isVisible = false
         refresh()
@@ -218,11 +219,17 @@ internal class ReadingDock(
         val expand = button("展开") { choices.getOrNull(selector.selectedIndex)?.ids?.forEach(layers::unfold) }
         expand.isEnabled = groups.isNotEmpty()
         fold.isEnabled = groups.isNotEmpty()
+        val links = button("跨组连线") {
+            connections(choices.getOrNull(selector.selectedIndex)?.ids.orEmpty(), ::views)
+        }.apply {
+            isEnabled = diagram.layout.connections.isNotEmpty()
+            toolTipText = "选择一条连线，查看两端的分组与源码节点"
+        }
         showContent(row(selector, fold, expand, button("全部展开") {
             layers.semanticZoom = false
             automatic.isSelected = false
             layers.reset()
-        }), buttons(map, automatic), modes)
+        }), buttons(links, map, automatic), modes)
     }
 }
 
@@ -236,7 +243,23 @@ internal fun JTextField.onText(change: () -> Unit) {
 }
 
 internal fun button(text: String, icon: Icon? = null, action: () -> Unit) = object : JButton(text, icon) {
+    private var rollover = 0f
+    private val fade = Timer(16) { event ->
+        val target = if (model.isRollover) 1f else 0f
+        rollover = (rollover + if (target > rollover) 0.16f else -0.16f).coerceIn(0f, 1f)
+        if (rollover == target || !isShowing) (event.source as Timer).stop()
+        repaint()
+    }
+
     init {
+        isRolloverEnabled = true
+        model.addChangeListener {
+            val target = if (model.isRollover) 1f else 0f
+            if (!isShowing || java.lang.Boolean.getBoolean("lessplain.reduceMotion")) {
+                fade.stop()
+                rollover = target
+            } else if (rollover != target) fade.start() else fade.stop()
+        }
         isOpaque = false
         isContentAreaFilled = false
         isBorderPainted = false
@@ -245,6 +268,12 @@ internal fun button(text: String, icon: Icon? = null, action: () -> Unit) = obje
         getAccessibleContext().accessibleName = text
         cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         addActionListener { uiRead(action) }
+    }
+
+    override fun removeNotify() {
+        fade.stop()
+        rollover = 0f
+        super.removeNotify()
     }
 
     override fun paintComponent(g: Graphics) {
@@ -256,8 +285,9 @@ internal fun button(text: String, icon: Icon? = null, action: () -> Unit) = obje
                 model.isSelected -> Theme.listSelection
                 else -> Theme.controlHover
             }
-            if (isSelected || model.isRollover || model.isPressed || isFocusOwner)
-                gg.fillRoundRect(0, 0, width, height, Theme.CONTROL_ARC, Theme.CONTROL_ARC)
+            if (!isSelected && !model.isPressed && !isFocusOwner)
+                gg.composite = AlphaComposite.SrcOver.derive(rollover)
+            gg.fillRoundRect(0, 0, width, height, Theme.CONTROL_ARC, Theme.CONTROL_ARC)
             if (isFocusOwner) {
                 gg.color = Theme.accent
                 gg.drawRoundRect(0, 0, width - 1, height - 1, Theme.CONTROL_ARC, Theme.CONTROL_ARC)

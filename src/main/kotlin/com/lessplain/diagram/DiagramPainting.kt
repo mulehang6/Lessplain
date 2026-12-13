@@ -14,7 +14,7 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
         pendingNoteCounts,
         startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
-        routeChoice.edgeIds, routeChoice.focusedEdgeId, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes()))
+        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes()))
     if (!layoutReady || layoutFailure != null) {
         val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
         graphics.font = DiagramTextMetrics.font()

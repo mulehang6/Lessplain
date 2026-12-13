@@ -1,6 +1,7 @@
 package com.lessplain.diagram
 
 import com.lessplain.diagram.geometry.PlacedCluster
+import com.lessplain.diagram.render.paintFramePorts
 import com.lessplain.diagram.interaction.centerOnNode
 import com.lessplain.diagram.interaction.screenToWorld
 import com.lessplain.diagram.interaction.selectUnderstandingNode
@@ -18,6 +19,19 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     private val expanded = mutableSetOf<String>()
     var semanticZoom = false
     var changes = emptySet<String>()
+    var highlightedLink: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            diagram.repaint()
+        }
+    var hoveredLink: String? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            diagram.repaint()
+        }
+    val activeLink get() = (hoveredLink ?: highlightedLink)?.takeIf { it in diagram.layout.connections }
     var closeDock: (() -> Unit)? = null
     @Volatile var perspective: List<DiagramCluster>? = null
         private set
@@ -46,6 +60,8 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     }
 
     fun reset() {
+        hoveredLink = null
+        highlightedLink = null
         folded.clear()
         expanded.clear()
         diagram.repaint()
@@ -118,17 +134,24 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 g.color = Theme.canvas
                 g.drawString(text, left + 6, top + 15)
             }
-            for (c in diagram.clusters.filter(::collapsed)) {
+            val hidden = diagram.clusters.filter(::collapsed)
+            val active = diagram.layout.connections[activeLink]
+            for (c in hidden) {
                 val b = c.bounds
                 val r = Rectangle(x(b.x), y(b.y), (b.width * z).toInt(), (b.height * z).toInt())
                 val clip = g.clip
                 g.clip(r)
                 g.color = Theme.group
                 g.fill(r)
-                g.color = if (diagram.currentNodeId in c.nodeIds) Theme.graphSelection else Theme.border
+                g.color = when {
+                    active?.from == c || active?.to == c -> Theme.accent
+                    diagram.currentNodeId in c.nodeIds -> Theme.graphSelection
+                    else -> Theme.border
+                }
                 g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 12, 12)
                 val full = c.title.substringAfterLast("  ›  ")
-                val suffix = "  ·  ${c.nodeIds.size}"
+                val edits = c.nodeIds.count { it in changes }
+                val suffix = "  ·  ${c.nodeIds.size}" + if (edits > 0) "  Δ$edits" else ""
                 var name = full
                 while (name.isNotEmpty() && g.fontMetrics.stringWidth("+  $name…$suffix") > r.width - 8) {
                     name = name.dropLast(1)
@@ -138,6 +161,8 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 g.drawString(label, r.x + ((r.width - g.fontMetrics.stringWidth(label)) / 2).coerceAtLeast(3), r.y + r.height / 2 + 5)
                 g.clip = clip
             }
+            if (hidden.isNotEmpty()) paintFramePorts(g, diagram.layout.connections.values,
+                hidden.mapTo(hashSetOf()) { it.id }, diagram.highlightedEdgeIds, activeLink, ::x, ::y, z)
         } finally {
             g.dispose()
         }

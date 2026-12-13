@@ -12,6 +12,7 @@ import com.lessplain.diagram.routing.clusterBorderBounds
 import com.lessplain.diagram.routing.clusterRouteDefects
 import com.lessplain.diagram.routing.clusterRoutingObstacles
 import com.lessplain.diagram.routing.refineClusterLanes
+import com.lessplain.diagram.routing.improveClusterRoutes
 import com.lessplain.diagram.routing.repairEdgeRoutes
 import com.lessplain.diagram.routing.rerouteClusterConflicts
 import com.lessplain.diagram.routing.unrelatedClusterObstacles
@@ -73,9 +74,15 @@ internal object ReadingClusterLayout {
                 best = result
                 bestDefects = defects
             }
-            if (defects == 0) return result
+            if (defects == 0) break
         }
-        return requireNotNull(best)
+        val selected = requireNotNull(best)
+        val local = selected.edges.filter { it.edge.id !in externalIds }
+        val ports = allocateClusterPorts(selected.nodes, local, external, direction)
+        val improved = improveClusterRoutes(selected, ports, direction)
+        val bounds = graphBounds(selected.nodes.values, improved)
+        selected.clusters.forEach { bounds.add(it.bounds) }
+        return selected.copy(edges = improved, bounds = bounds)
     }
 }
 
@@ -86,7 +93,15 @@ internal fun readingClusterPhases(graph: UnderstandingGraph, groups: List<Diagra
     val ordered = groups.sortedWith(compareBy<DiagramCluster> {
         it.nodeIds.minOfOrNull { id -> nodeOrder[id] ?: Int.MAX_VALUE } ?: Int.MAX_VALUE
     }.thenBy { it.id })
-    val cross = forwardReadingEdges(graph).mapNotNull { edge ->
+    // 只有多个组的输出共同汇入没有控制入口的组时，数据依赖才补充阶段。
+    // 这样“分发 → 多个消费者 → 汇总 → 重试”不会把汇总组误排到入口之前。
+    val calls = graph.edges.filter { it.relation == "call" || it.relation == "control_flow" }
+    val entered = calls.filter { owner[it.from] != owner[it.to] }.mapTo(hashSetOf()) { owner[it.to] }
+    val joins = graph.edges.filter { it.relation == "data_flow" && owner[it.from] != owner[it.to] &&
+        owner[it.to] !in entered }.groupBy { owner[it.to] }.values.filter { incoming ->
+        incoming.map { owner[it.from] }.distinct().size >= 2
+    }.flatten().map { it.copy(relation = "control_flow") }
+    val cross = forwardReadingEdges(graph.copy(edges = calls + joins)).mapNotNull { edge ->
         val from = owner[edge.from] ?: return@mapNotNull null
         val to = owner[edge.to] ?: return@mapNotNull null
         if (from == to) null else edge.copy(from = from, to = to)

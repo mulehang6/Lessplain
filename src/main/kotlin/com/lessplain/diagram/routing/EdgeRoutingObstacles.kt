@@ -1,6 +1,7 @@
 package com.lessplain.diagram.routing
 
 import com.lessplain.diagram.geometry.RoutingSegment
+import com.lessplain.diagram.geometry.crossingPoint
 import com.lessplain.diagram.geometry.PlacedEdge
 import com.lessplain.diagram.geometry.PlacedNode
 import java.awt.geom.Rectangle2D
@@ -105,6 +106,13 @@ internal class EdgeRoutingObstacles(
         val arrow = edge.arrowPath.bounds2D
         edgeIndex.query(arrow).filter { it.edgeId != edge.edge.id }.forEach {
             if (it.segment?.crosses(arrow) ?: arrow.intersects(it.bounds)) add(it.edgeId)
+        }
+    }
+
+    /** 对正常交叉单独计数，避免把必要的交叉当成共线或遮挡。 */
+    fun crossingCount(edge: PlacedEdge): Int = edge.segments.sumOf { segment ->
+        edgeIndex.query(segment.bounds).count { other ->
+            other.edgeId != edge.edge.id && other.segment?.let { crossingPoint(segment, it) } != null
         }
     }
 

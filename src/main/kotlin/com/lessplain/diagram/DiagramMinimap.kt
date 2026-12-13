@@ -18,6 +18,8 @@ internal class MapProjection(val world: Rectangle2D, width: Int, height: Int) {
     private val dy = height / 2.0 - world.centerY * scale
     fun project(b: Rectangle2D) = Rectangle2D.Double(dx + scale * b.x, dy + scale * b.y,
         (scale * b.width).coerceAtLeast(1.5), (scale * b.height).coerceAtLeast(1.5))
+    fun project(path: Shape): Shape = java.awt.geom.AffineTransform(scale, 0.0, 0.0, scale, dx, dy)
+        .createTransformedShape(path)
     fun inverse(p: Point2D) = Point2D.Double(
         ((p.x - dx) / scale).coerceIn(world.minX, world.maxX),
         ((p.y - dy) / scale).coerceIn(world.minY, world.maxY),
@@ -92,6 +94,15 @@ internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPane
             for ((id, node) in diagram.layout.nodes) {
                 g.color = if (id == diagram.currentNodeId) Theme.graphSelection else Theme.muted
                 g.fill(m.project(node.bounds))
+            }
+            diagram.layout.connections[diagram.layers.activeLink]?.let { link ->
+                g.stroke = BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+                g.color = Theme.accent
+                g.draw(m.project(link.line.path))
+                listOf(link.line.edge.from, link.line.edge.to).forEach { id ->
+                    val node = m.project(diagram.layout.nodes.getValue(id).bounds)
+                    g.fillOval(node.centerX.toInt() - 2, node.centerY.toInt() - 2, 5, 5)
+                }
             }
             val box = m.project(viewport).createIntersection(Rectangle(3, 3, width - 6, height - 6))
             if (!box.isEmpty) {

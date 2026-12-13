@@ -49,6 +49,7 @@ internal class DiagramMouseInteraction(
         if ((pressPoint?.distance(event.point) ?: 0.0) > 3.0) dragged = true
         if (!panning && draggedNodeId == null) return
         if (!dragged) return
+        diagram.layers.hoveredLink = null
         diagram.cameraTimer.stop()
         if (panning) diagram.cursor = Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR)
         val nodeId = draggedNodeId
@@ -129,6 +130,9 @@ internal class DiagramMouseInteraction(
         val edge = diagram.candidateEdgeAt(event.point)
         if (edge != null) diagram.routeNavigation?.previewEdge(edge)
         else if (hover in diagram.choiceTargets) diagram.routeNavigation?.previewCandidateNode(hover)
+        diagram.layers.hoveredLink = if (hover == null && diagram.layout.connections.isNotEmpty() &&
+            diagram.routeChoice.edgeIds.isEmpty()) diagram.edgeAt(event.point)?.id?.takeIf { it in diagram.layout.connections }
+            else null
         diagram.hoveredNodeId = hover
         diagram.hoveredAction = when {
             diagram.copyActionAt(event.point) != null -> DiagramNodeAction.COPY
@@ -145,6 +149,7 @@ internal class DiagramMouseInteraction(
     }
 
     override fun mouseExited(event: MouseEvent) {
+        diagram.layers.hoveredLink = null
         diagram.hoveredNodeId = null
         diagram.hoveredAction = null
         diagram.overlays.exited()
@@ -154,6 +159,7 @@ internal class DiagramMouseInteraction(
     override fun mouseWheelMoved(event: MouseWheelEvent) {
         if (event.isConsumed || event.preciseWheelRotation == 0.0) return
         diagram.cameraTimer.stop()
+        diagram.layers.hoveredLink = null
         if (event.isControlDown) {
             val before = diagram.screenToWorld(event.point)
             diagram.zoom *= 1.12.pow(-event.preciseWheelRotation)

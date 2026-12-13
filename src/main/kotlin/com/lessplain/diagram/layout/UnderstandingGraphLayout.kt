@@ -35,8 +35,7 @@ internal fun positionUnderstandingNodes(
             point.x, point.y, placed.bounds.width, placed.bounds.height,
         ))
     }
-    val edges = routeMovedEdges(base, nodes, mainlineEdgeIds(graph))
-    val clusters = base.clusters.map { cluster ->
+    val frames = base.clusters.map { cluster ->
         if (positions.keys.none { it in cluster.nodeIds })
             return@map cluster
         val bounds = Rectangle2D.Double().apply { setRect(cluster.bounds) }
@@ -44,6 +43,12 @@ internal fun positionUnderstandingNodes(
             val b = placed.bounds
             bounds.add(Rectangle2D.Double(b.x - 24, b.y - 42, b.width + 48, b.height + 94))
         }
+        cluster.copy(bounds = bounds)
+    }
+    val edges = routeMovedEdges(base.copy(clusters = frames), nodes, mainlineEdgeIds(graph))
+    val clusters = frames.map { cluster ->
+        if (positions.keys.none { it in cluster.nodeIds }) return@map cluster
+        val bounds = Rectangle2D.Double().apply { setRect(cluster.bounds) }
         edges.filter { it.edge.from in cluster.nodeIds && it.edge.to in cluster.nodeIds }
             .forEach { edge ->
                 val b = edge.path.bounds2D

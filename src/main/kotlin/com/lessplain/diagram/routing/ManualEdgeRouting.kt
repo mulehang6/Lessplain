@@ -14,5 +14,13 @@ internal fun routeMovedEdges(
         nodes.getValue(edge.edge.from).bounds != base.nodes.getValue(edge.edge.from).bounds ||
             nodes.getValue(edge.edge.to).bounds != base.nodes.getValue(edge.edge.to).bounds
     }.mapTo(hashSetOf()) { it.edge.id }
-    return repairEdgeRoutes(nodes, base.edges, mainlineIds, movedIds, clusterRoutingObstacles(base.clusters))
+    val frames = base.clusters
+    val headers = clusterRoutingObstacles(frames)
+    if (frames.size < 2) return repairEdgeRoutes(nodes, base.edges, mainlineIds, movedIds, headers)
+    return repairEdgeRoutes(
+        nodes, base.edges, mainlineIds, movedIds, headers,
+        edgeObstacles = unrelatedClusterObstacles(frames, base.edges),
+        laneGap = DIAGRAM_LANE_GAP, minimumSharedRun = 0.01,
+        clusterBorders = clusterBorderBounds(frames, base.edges),
+    )
 }
