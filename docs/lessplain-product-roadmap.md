@@ -17,9 +17,12 @@ Lessplain 帮助开发者在 JetBrains IDE 里弄清代码如何工作。从一�
 | 场景 | 本分支的证据与边界 |
 | --- | --- |
 | 找位置 | 24 个节点、6 个分组，按目标已知且恢复原比例计，小地图跳转再点节点共 2 步，全图、选节点、恢复比例共 3 步。本次事件处理各约 0.46 ms 和 0.03 ms，不含绘制和人找目标的时间。分组支持父路径与原位折叠，视角重组会重新排版。 |
+| 跨组连线 | 付费文章图（8 组、50 条边）的全图交叉点从纵向 34、横向 24 降到 19、18。密集分支图由 4、5 降到 1、1。三张图、两个方向、两种分组共 12 组均未发现穿节点、标签遮挡或线道冲突。数字来自固定布局样例，未测真人阅读速度。 |
 | 复用 | 本地索引默认按源码、符号与引用找候选，每页最多 8 条，原始出处另取。演示中的新问题只选了旧图 9 个节点中的门槛节点，MCP 读回 1 条来源。未测 Agent 重复分析量与 Token。 |
-| 变更与审查 | 两文件 3 处改动中 2 处与关注行重叠，小票宽度在「同文件其他」。相邻的改动若位于同一个 Git 改动块，仍需人工区分。原生 Diff 可定位和返回。IDEA Java 索引检出同一行的两处调用，排除了注释和同名重载。其他语言尚缺实机验收。审查按版本对、片段及调用方保存，人工核验与测试记录分开。 |
-| 项目知识 | 原生项目树右键可查已探索范围并临时组合。仅显式引用跨图连线。Understand Anything 导入已按类型定义构造本地样例验证，未验证大规模导出。全项目语义合并、间接影响和自动归纳仍属后续验证。 |
+| 变更与审查 | 两文件 3 处改动中 2 处与关注行重叠，小票宽度在「同文件其他」。相邻的改动若位于同一个 Git 改动块，仍需人工区分。双击只看所选块，完整文件另开，原生 Diff 支持返回图。IDEA Java 索引检出同一行的两处调用，排除了注释和同名重载。定位与证据匹配可区分同行的不同调用。其他语言尚缺实机验收。审查按版本对、片段及调用方保存，人工核验与测试记录分开。 |
+| 项目知识 | 原生项目树右键可按职责查已探索范围，跨目录筛选并核验节点。多选问题可临时组合。仅显式引用跨图连线。Understand Anything 导入已按类型定义构造本地样例验证，未验证大规模导出。全项目语义合并、间接影响和自动归纳仍属后续验证。 |
+
+**布线依据**　参考 [Ware 等的图阅读研究](https://doi.org/10.1057/palgrave.ivs.9500013)、[ELK 分层布局](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)和 [yFiles 正交路由](https://docs.yworks.com/yfiles/doc/developers-guide/orthogonal_edge_router.html)。先保证通道与标签留白，再比较交叉、转弯和线长。长回边支持在小地图上单独跟随。
 
 **设计依据**　[Code Canvas](https://www.microsoft.com/en-us/research/publication/code-canvas-zooming-towards-better-development-environments/) 与 [React Flow MiniMap](https://reactflow.dev/api-reference/components/minimap) 用于比较概览与局部定位。[ICSE 2013 代码审查研究](https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/)、[Diffcore](https://github.com/jamesaphoenix/diff-core) 和 [CodeBoarding](https://github.com/CodeBoarding/CodeBoarding) 支持按机制组织变更并允许回到实现。导入字段参照 [Understand Anything 类型定义](https://github.com/Egonex-AI/Understand-Anything/blob/main/understand-anything-plugin/packages/core/src/types.ts)。
 
