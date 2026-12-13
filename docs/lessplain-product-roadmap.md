@@ -10,14 +10,14 @@ Lessplain 帮助开发者在 JetBrains IDE 里弄清代码如何工作。从一�
 
 ## 分支验收
 
-[58 秒演示](media/lessplain-islands.mp4) · [回归用例](../src/test/kotlin/com/lessplain/explore)。本分支实现版本为 [21fffcd](https://github.com/mulehang6/Lessplain/commit/21fffcda24ac046ef0f4d3a6b51f17227e417d6e)。干净检出通过 559 项测试，随后单独通过 [Java 直接引用测试](../src/test/kotlin/com/lessplain/explore/ImpactPlatformTest.kt)。Plugin Verifier 在 IDEA 2026.1.5、2026.2.3 均判定兼容。下文保留 main 的基线与阶段目标。
+[2 分 50 秒操作演示](media/lessplain-walkthrough.mp4) · [58 秒概览](media/lessplain-islands.mp4) · [回归用例](../src/test/kotlin/com/lessplain/explore)。[插件版本 b2cc7a9](https://github.com/mulehang6/Lessplain/commit/b2cc7a9dc40079a08d8e45b996acfd292f98970d) 经 Plugin Verifier 检查，兼容 IDEA 2026.1.5 和 2026.2.3。下文保留 main 的基线与阶段目标。
 
 | 场景 | 本分支的证据与边界 |
 | --- | --- |
 | 找位置 | 24 个节点、6 个分组，按目标已知且恢复原比例计，小地图跳转再点节点共 2 步，全图、选节点、恢复比例共 3 步。本次事件处理各约 0.46 ms 和 0.03 ms，不含绘制和人找目标的时间。分组支持父路径与原位折叠，视角重组会重新排版。 |
-| 复用 | 在 IDEA 平台测试项目中通过 MCP 工具两次建图，第二张引用第一张的指定版本。修改标题保留旧出处，删除原图阻止继续复用。未测 Agent 重复分析量与 Token。 |
-| 真实执行 | Python 单线程，三次阈值判断，21 次观测。两个 Git 提交运行同一输入，输出 288 与 278。回放来源为用户导入的记录，插件检查一致性，不为外部数据真实性背书。 |
-| 变更与审查 | 两文件变更匹配两个分组，原生 Diff 请求的文本、左右侧、行号和返回动作有测试。IDEA Java 索引检出同一行的两处调用，排除了注释和同名重载。其他语言尚缺实机验收。审查按版本对、片段及调用方保存，人工核验与测试记录分开。 |
+| 复用 | 本地索引默认按源码、符号与引用找候选，每页最多 8 条，原始出处另取。演示中的新问题只选了旧图 9 个节点中的门槛节点，MCP 读回 1 条来源。未测 Agent 重复分析量与 Token。 |
+| 真实执行 | Python 单线程，三次阈值判断，21 次观测。两个 Git 提交运行同一输入，输出 288 与 278。导入只检查一致性。片尾的 [JDI 实验](examples/jdi/ThresholdTrace.java) 通过短暂挂起命中线程读取参数，未集成进插件。 |
+| 变更与审查 | 两文件 3 处改动中 2 处与关注行重叠，小票宽度在「同文件其他」。相邻的改动若位于同一个 Git 改动块，仍需人工区分。原生 Diff 可定位和返回。IDEA Java 索引检出同一行的两处调用，排除了注释和同名重载。其他语言尚缺实机验收。审查按版本对、片段及调用方保存，人工核验与测试记录分开。 |
 | 项目知识 | 原生项目树右键可查已探索范围并临时组合。仅显式引用跨图连线。Understand Anything 导入已按类型定义构造本地样例验证，未验证大规模导出。全项目语义合并、异步追踪、间接影响和自动归纳仍属后续验证。 |
 
 **设计依据**　[Code Canvas](https://www.microsoft.com/en-us/research/publication/code-canvas-zooming-towards-better-development-environments/) 与 [React Flow MiniMap](https://reactflow.dev/api-reference/components/minimap) 用于比较概览与局部定位。[ICSE 2013 代码审查研究](https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/)、[Diffcore](https://github.com/jamesaphoenix/diff-core) 和 [CodeBoarding](https://github.com/CodeBoarding/CodeBoarding) 支持按机制组织变更并允许回到实现。导入字段参照 [Understand Anything 类型定义](https://github.com/Egonex-AI/Understand-Anything/blob/main/understand-anything-plugin/packages/core/src/types.ts)，采集遵循 [Python 行事件](https://docs.python.org/3/library/sys.html#sys.settrace)。
