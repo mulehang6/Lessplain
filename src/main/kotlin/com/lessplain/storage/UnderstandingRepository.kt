@@ -220,6 +220,7 @@ class UnderstandingRepository(
                 statement.setString(6, record.displayTitle)
                 statement.executeUpdate()
             }
+        indexSources(db, record)
         record.questionId?.let { id ->
             db.prepareStatement("DELETE FROM questions WHERE id=?").use { statement ->
                 statement.setString(1, id)

@@ -6,7 +6,8 @@ import com.lessplain.ide.source.*
 import com.lessplain.model.*
 import com.lessplain.storage.getRecordVersion
 import com.lessplain.storage.sha256
-import com.lessplain.storage.sourceRecords
+import com.lessplain.storage.sourceMatches
+import com.lessplain.storage.MATCH_PAGE
 
 /** 位置、文件指纹、材料来源分别呈现；未解析到的同名实体不自动合并。 */
 internal data class Material(
@@ -17,6 +18,7 @@ internal data class Material(
     val reason: String?,
     val origin: Boolean = false,
     val historical: Boolean = false,
+    val match: String = "",
 ) {
     val citation get() = GraphCitation(record.id, record.revision, node.id)
     val title get() = record.displayTitle ?: record.question
@@ -58,33 +60,32 @@ internal fun inspectMaterial(project: Project, record: UnderstandingRecord, node
     }
 }
 
-internal fun UnderstandingService.related(record: UnderstandingRecord, node: GraphNode?, projectWide: Boolean): List<Material> {
+internal data class EvidencePage(val items: List<Material>, val hasNext: Boolean)
+
+internal fun UnderstandingService.related(record: UnderstandingRecord, node: GraphNode?, projectWide: Boolean) =
+    evidencePage(record, node, projectWide, "", 0).items
+
+/** 先用本地键取一页候选，最多检查八个节点和一条固定出处。核验结果与匹配缘由分开。 */
+internal fun UnderstandingService.evidencePage(
+    record: UnderstandingRecord, node: GraphNode?, broad: Boolean, query: String, offset: Int,
+): EvidencePage {
     val source = node?.let(record.graph::sourceAnchor)
-    val ref = node?.citation
-    val pinned = ref?.let { repository.getRecordVersion(it.recordId, it.revision) }
-    val active = repository.sourceRecords()
-    val candidates = (listOfNotNull(pinned, record) + active)
-        .distinctBy { it.id to it.revision }
-    val revisions = active.associate { it.id to it.revision }
-    return candidates.flatMap { r ->
-        r.graph.nodes.mapNotNull { n ->
-            val anchor = r.graph.sourceAnchor(n) ?: return@mapNotNull null
-            val original = r == pinned && ref.nodeId == n.id
-            if (!projectWide && !original && anchor.path != source?.path && n.citation?.recordId != record.id) null
-            else Triple(r, n, original)
-        }
-    }.sortedBy { (r, n, original) ->
-        when {
-            original -> 0
-            n.citation?.recordId == record.id && n.citation.nodeId == node?.id -> 1
-            r == record && n == node -> 2
-            source?.let { r.graph.sourceAnchor(n)?.sameExcerpt(it) } == true -> 3
-            else -> 4
-        }
-    }.mapNotNull { (r, n, original) ->
-        val m = inspectMaterial(project, r, n, original) ?: return@mapNotNull null
-        m.copy(historical = revisions[r.id] != r.revision)
+    val matches = repository.sourceMatches(record.id, node?.id, source, broad, query, offset)
+    val cache = mutableMapOf<String, UnderstandingRecord>()
+    fun latest(id: String) = cache.getOrPut(id) { repository.getRecord(id) }
+    val origin = node?.citation?.takeIf { offset == 0 && !broad }?.let { ref ->
+        val prior = repository.getRecordVersion(ref.recordId, ref.revision) ?: return@let null
+        val saved = prior.graph.nodes.singleOrNull { it.id == ref.nodeId } ?: return@let null
+        inspectMaterial(project, prior, saved, true)?.copy(
+            historical = latest(ref.recordId).revision != ref.revision, match = "原始引用")
     }
+    val page = matches.take(MATCH_PAGE).mapNotNull { hit ->
+        val r = latest(hit.id)
+        if (r.revision != hit.revision) return@mapNotNull null
+        val n = r.graph.nodes.singleOrNull { it.id == hit.node } ?: return@mapNotNull null
+        inspectMaterial(project, r, n)?.copy(match = hit.reason)
+    }
+    return EvidencePage((listOfNotNull(origin) + page).distinctBy { it.citation }, matches.size > MATCH_PAGE)
 }
 
 internal fun UnderstandingService.reuse(material: Material, question: String): Map<String, Any> {
@@ -99,7 +100,7 @@ internal fun UnderstandingService.reuse(material: Material, question: String): M
         "question" to question.trim(), "contextId" to context.token,
         "citation" to material.citation, "path" to anchor.path, "version" to anchor.version,
         "focus" to anchor.focusedText.take(480),
-        "task" to "用 lessplain_graph_read(view=evidence, id=citation.recordId, query=citation.nodeId) 只读取此节点。核验后用 lessplain_graph_create 建立独立理解图，在复用节点保留 sourceId 和 citation。只分析新问题缺少的部分。",
+        "task" to "用 lessplain_graph_read(view=evidence, id=citation.recordId, query=citation.nodeId) 只读取此节点。先判断该片段能回答新问题的哪一部分，若无关则舍弃。用 lessplain_graph_create 建立独立理解图，仅对实际复用的节点保留 sourceId 和 citation。补查新问题缺少的部分。",
     )
 }
 

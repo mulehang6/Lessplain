@@ -8,12 +8,16 @@ import com.lessplain.storage.GraphReferenceTarget
 import com.lessplain.storage.sha256
 import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import javax.swing.*
+import com.lessplain.storage.MATCH_PAGE
 
-internal fun ReadingDock.materials(all: Boolean) {
+internal fun ReadingDock.materials(all: Boolean, q: String = "", offset: Int = 0) {
     val current = record.graph.nodes.firstOrNull { it.id == diagram.currentNodeId }
-    load({ service.related(record, current, all) }) { items ->
-        val search = JTextField()
-        val stale = JCheckBox("待核验")
+    load({ service.evidencePage(record, current, all, q, offset) }) { page ->
+        val items = page.items
+        val search = JTextField(q)
+        search.toolTipText = "按节点、符号、路径或标题检索项目，按 Enter 搜索"
+        search.addActionListener { materials(true, search.text.trim()) }
+        val stale = JCheckBox("本页待核验")
         val model = DefaultListModel<String>()
         val list = rows(model)
         val preview = label("")
@@ -49,14 +53,10 @@ internal fun ReadingDock.materials(all: Boolean) {
             reuse.isEnabled = m != null && m.reason == null && !m.historical
         }
         fun refresh() {
-            val q = search.text.trim()
-            visible = items.filter {
-                (!stale.isSelected || it.reason != null) &&
-                    listOf(it.title, it.node.label, it.anchor.path, it.anchor.symbol.orEmpty()).any { value -> value.contains(q, true) }
-            }
+            visible = items.filter { !stale.isSelected || it.reason != null }
             model.clear()
             model.addAll(visible.map { item ->
-                (if (item.origin) "↖ 原始引用  " else "") + (if (item.reason != null) "△  " else "") +
+                (if (item.reason != null) "△  " else "") + "${item.match}   ·   " +
                     "${item.node.label}   ·   ${item.title}  v${item.record.revision}   ·   ${item.anchor.path}"
             })
             if (visible.isNotEmpty()) list.selectedIndex = 0
@@ -64,45 +64,50 @@ internal fun ReadingDock.materials(all: Boolean) {
         }
         list.addListSelectionListener { update() }
         list.open { link.doClick() }
-        search.onText(::refresh)
         stale.addActionListener { refresh() }
-        val scope = button(if (all) "当前文件" else "项目材料") { materials(!all) }
+        val scope = button(if (all) "回到当前节点" else "项目搜索") { materials(!all, if (all) "" else search.text.trim()) }
+        val controls = mutableListOf<java.awt.Component>(stale, scope)
+        if (offset > 0) controls.add(button("上一页") { materials(all, q, offset - MATCH_PAGE) })
+        if (page.hasNext) controls.add(button("下一页") { materials(all, q, offset + MATCH_PAGE) })
         val ua = button("导入") { chooseExternal() }
+        if (all) search.putClientProperty("JTextField.placeholderText", "输入关键词，回车搜索")
         refresh()
         showContent(scroller(list), JPanel(java.awt.BorderLayout()).apply {
             add(preview, java.awt.BorderLayout.NORTH)
             add(buttons(link, reuse, repair, ua))
-        }, row(search, stale, scope))
+        }, row(search, *controls.toTypedArray()))
     }
 }
 
 private fun ReadingDock.chooseExternal() {
     jsonFile { json ->
-        load({ loadUA(project, json) }) { valid ->
-            val list = rows(valid.map { "${it.name}    ${it.anchor.path}:${it.anchor.lineHint}    ${it.commit.take(8)}" })
-            val save = button("保存所选") {
-                val item = valid.getOrNull(list.selectedIndex) ?: return@button
-                // 先在项目作用域校验文档，界面关闭后禁止从写队列等待 PSI。
-                service.readBackground({
-                    val graph = UnderstandingGraph(listOf(GraphNode("origin", item.name, anchor = item.anchor,
-                        evidenceIds = listOf("ua"))), emptyList(),
-                        listOf(Evidence("ua", item.anchor, "Understand Anything · ${item.externalId} @ ${item.commit}")))
-                    com.lessplain.ide.source.prepareGraphAnchors(project, graph)
-                }) { prepared ->
-                    prepared.onSuccess { graph ->
-                        service.confirmedWrites.dispatch({
-                            com.lessplain.core.UnderstandingCore(service.repository).present(
-                                UNDERSTANDING_SCHEMA_REVISION, sha256("ua:${item.commit}:${item.externalId}:${item.anchor}"),
-                                "从 ${item.name} 开始探索", graph, "root")
-                        }) { result ->
-                            result.onSuccess { if (!diagram.disposed) service.showRoot(it) }.onFailure { error(it.message.orEmpty()) }
-                        }
-                    }.onFailure { error(it.message.orEmpty()) }
+        load({ loadUA(project, json) }, ::importPreview)
+    }
+}
+
+internal fun ReadingDock.importPreview(valid: List<ImportedNode>) {
+    val list = rows(valid.map { "${it.name}    ${it.anchor.path}:${it.anchor.lineHint}    ${it.commit.take(8)}" })
+    val save = button("保存所选") {
+        val item = valid.getOrNull(list.selectedIndex) ?: return@button
+        // 先在项目作用域校验文档，界面关闭后禁止从写队列等待 PSI。
+        service.readBackground({
+            val graph = UnderstandingGraph(listOf(GraphNode("origin", item.name, anchor = item.anchor,
+                evidenceIds = listOf("ua"))), emptyList(),
+                listOf(Evidence("ua", item.anchor, "Understand Anything · ${item.externalId} @ ${item.commit}")))
+            com.lessplain.ide.source.prepareGraphAnchors(project, graph)
+        }) { prepared ->
+            prepared.onSuccess { graph ->
+                service.confirmedWrites.dispatch({
+                    com.lessplain.core.UnderstandingCore(service.repository).present(
+                        UNDERSTANDING_SCHEMA_REVISION, sha256("ua:${item.commit}:${item.externalId}:${item.anchor}"),
+                        "从 ${item.name} 开始探索", graph, "root")
+                }) { result ->
+                    result.onSuccess { if (!diagram.disposed) service.showRoot(it) }.onFailure { error(it.message.orEmpty()) }
                 }
-            }
-            save.isEnabled = valid.isNotEmpty()
-            showContent(scroller(list), buttons(button("返回") { materials(true) }, save),
-                label("Understand Anything   ·   ${valid.size} 项版本一致且片段唯一"))
+            }.onFailure { error(it.message.orEmpty()) }
         }
     }
+    save.isEnabled = valid.isNotEmpty()
+    showContent(scroller(list), buttons(button("返回") { materials(true) }, save),
+        label("Understand Anything   ·   ${valid.size} 项版本一致且片段唯一"))
 }

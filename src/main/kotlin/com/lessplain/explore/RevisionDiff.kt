@@ -15,8 +15,13 @@ internal data class Hunk(val old: Int, val removed: Int, val new: Int, val added
         if (count == 0 || sha256(content) != anchor.version.removePrefix("sha256:")) return false
         val offset = content.indexOf(anchor.text)
         if (offset < 0 || content.indexOf(anchor.text, offset + 1) >= 0) return false
-        val line = content.take(offset).count { it == '\n' } + 1
-        return start <= line + anchor.text.count { it == '\n' } && start + count > line
+        // 外围 context 只用于唯一定位，只有 focus 覆盖的源码行才归入当前问题。
+        val begin = offset + (anchor.focusStart ?: 0)
+        val end = offset + (anchor.focusEnd ?: anchor.text.length)
+        if (end <= begin) return false
+        val first = content.take(begin).count { it == '\n' } + 1
+        val last = first + content.substring(begin, end - 1).count { it == '\n' }
+        return start <= last && start + count > first
     }
 }
 
@@ -89,3 +94,6 @@ internal class RevisionDiff(private val root: Path) {
         val HUNK = Regex("""^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@""", RegexOption.MULTILINE)
     }
 }
+
+/** 仅同文件与锚点命中是互斥范围；未能核对版本的片段也留在前者中。 */
+internal fun List<Change>.inScope(other: Boolean) = filter { it.nodes.isEmpty() == other }

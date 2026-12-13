@@ -11,7 +11,8 @@ import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.*
 import com.lessplain.storage.GraphReferenceTarget
-import com.lessplain.storage.sourceRecords
+import com.lessplain.storage.MaterialSummary
+import com.lessplain.storage.materialsUnder
 import java.awt.BorderLayout
 import java.nio.file.Path
 import javax.swing.*
@@ -29,62 +30,30 @@ class ProjectMaterialsAction : DumbAwareAction() {
         val root = Path.of(project.basePath ?: return)
         val selected = e.getData(CommonDataKeys.VIRTUAL_FILE)?.takeIf { it.isInLocalFileSystem }
             ?.toNioPath()?.takeIf { it.startsWith(root) } ?: root
-        service.readBackground({
-            service.repository.sourceRecords().filter { r ->
-                r.graph.nodes.any { node -> r.graph.evidenceFor(node).any { root.resolve(it.path).normalize().startsWith(selected) } }
-            }
-        }) { result ->
-            result.onSuccess { showChooser(service, it, root.relativize(selected).toString()) }
+        val scope = root.relativize(selected).toString().replace('\\', '/')
+        service.readBackground({ service.repository.materialsUnder(scope) }) { result ->
+            result.onSuccess { showChooser(service, it, scope) }
                 .onFailure { service.contentActions.notifyQuestionCopy(it.message.orEmpty(), true) }
         }
     }
 
-    private fun showChooser(service: UnderstandingService, records: List<UnderstandingRecord>, scope: String) {
+    private fun showChooser(service: UnderstandingService, records: List<MaterialSummary>, scope: String) {
         val field = JTextField()
-        val model = DefaultListModel<String>()
-        val list = rows(model).apply { selectionMode = ListSelectionModel.MULTIPLE_INTERVAL_SELECTION }
-        var filtered = records
-        val content = JPanel(BorderLayout(4, 4))
-        val popup = JBPopupFactory.getInstance().createComponentPopupBuilder(content, field)
-            .setTitle("Lessplain   ·   ${scope.ifBlank { "项目材料" }}").setResizable(true).setRequestFocus(true).createPopup()
-        fun go() {
-            val r = filtered.getOrNull(list.selectedIndex) ?: return
+        lateinit var popup: com.intellij.openapi.ui.popup.JBPopup
+        val content = materialChooser(records, field, { id ->
             popup.cancel()
-            service.openGraphReference(GraphReferenceTarget(r.id), false)
-        }
-        val open = button("打开问题") { go() }
-        val combine = button("组合查看") {
-            val picked = list.selectedIndices.map(filtered::get)
+            service.openGraphReference(GraphReferenceTarget(id), false)
+        }) { picked ->
             popup.cancel()
-            showComposition(service, picked)
-        }
-        fun refresh() {
-            combine.isEnabled = list.selectedIndices.size > 1
-            open.isEnabled = list.selectedIndex >= 0
-        }
-        list.open(::go)
-        list.addListSelectionListener { refresh() }
-        fun search() {
-            filtered = records.filter { r ->
-                val q = field.text.trim()
-                r.question.contains(q, true) || r.displayTitle?.contains(q, true) == true ||
-                    r.graph.nodes.any { n -> n.label.contains(q, true) || r.graph.sourceAnchor(n)?.path?.contains(q, true) == true }
+            service.readBackground({ picked.map { summary ->
+                service.repository.getRecord(summary.id).also { require(it.revision == summary.revision) { "材料已更新，请重新选择" } }
+            } }) { result ->
+                result.onSuccess { showComposition(service, it) }
+                    .onFailure { service.contentActions.notifyQuestionCopy(it.message.orEmpty(), true) }
             }
-            model.clear()
-            model.addAll(filtered.map { "${it.displayTitle ?: it.question}   ·   v${it.revision}   ·   ${it.graph.nodes.size} 节点" })
-            if (filtered.isNotEmpty()) list.selectedIndex = 0
-            refresh()
         }
-        field.onText(::search)
-        field.addActionListener { go() }
-        search()
-        content.apply {
-            preferredSize = JBUI.size(500, 310)
-            border = JBUI.Borders.empty(8)
-            add(field, BorderLayout.NORTH)
-            add(scroller(list))
-            add(row(label(if (records.isEmpty()) "暂无记录" else "多选问题可在同一画布查看"), open, combine), BorderLayout.SOUTH)
-        }
+        popup = JBPopupFactory.getInstance().createComponentPopupBuilder(content, field)
+            .setTitle("Lessplain   ·   ${scope.ifBlank { "项目材料" }}").setResizable(true).setRequestFocus(true).createPopup()
         popup.showCenteredInCurrentWindow(service.project)
     }
 
@@ -140,4 +109,46 @@ internal fun composeRecords(records: List<UnderstandingRecord>): Composition {
     }
     val graph = UnderstandingGraph(nodes, edges, evidence, groups)
     return Composition(UnderstandingRecord("view", 1, null, null, "${records.size} 个问题", "", null, graph, 0), targets)
+}
+
+/** 保留原问题和版本，选择后才读取图内容。 */
+internal fun materialChooser(
+    records: List<MaterialSummary>, field: JTextField, openRecord: (String) -> Unit,
+    compose: (List<MaterialSummary>) -> Unit,
+): JPanel {
+    val model = DefaultListModel<String>()
+    val list = rows(model).apply { selectionMode = ListSelectionModel.MULTIPLE_INTERVAL_SELECTION }
+    var filtered = records
+    val content = JPanel(BorderLayout(4, 4))
+    fun go() {
+        filtered.getOrNull(list.selectedIndex)?.let { openRecord(it.id) }
+    }
+    val open = button("打开问题") { go() }
+    val combine = button("组合查看") { compose(list.selectedIndices.map(filtered::get)) }
+    fun refresh() {
+        combine.isEnabled = list.selectedIndices.size > 1
+        open.isEnabled = list.selectedIndex >= 0
+    }
+    list.open(::go)
+    list.addListSelectionListener { refresh() }
+    fun search() {
+        filtered = records.filter { r ->
+            val q = field.text.trim()
+            r.title.contains(q, true) || r.labels.contains(q, true)
+        }
+        model.clear()
+        model.addAll(filtered.map { "${it.title}   ·   v${it.revision}   ·   ${it.count} 个相关节点" })
+        if (filtered.isNotEmpty()) list.selectedIndex = 0
+        refresh()
+    }
+    field.onText(::search)
+    field.addActionListener { go() }
+    search()
+    return content.apply {
+        preferredSize = JBUI.size(500, 310)
+        border = JBUI.Borders.empty(8)
+        add(field, BorderLayout.NORTH)
+        add(scroller(list))
+        add(row(label(if (records.isEmpty()) "暂无记录" else "多选问题可在同一画布查看"), open, combine), BorderLayout.SOUTH)
+    }
 }

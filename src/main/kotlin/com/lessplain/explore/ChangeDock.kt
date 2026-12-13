@@ -17,7 +17,7 @@ internal fun ReadingDock.revisions(edit: Boolean = false) {
     val base = JTextField(previous?.base ?: "HEAD~1")
     val head = JTextField(previous?.head ?: "HEAD")
     val refs = JPanel(GridLayout(1, 2, 6, 0)).apply { add(base); add(head) }
-    val info = label("基准 → 目标   ·   范围为当前图引用的源码文件")
+    val info = label("基准 → 目标   ·   先看与当前图证据重叠的改动")
     val compare = button("比较") {
         val a = base.text.trim()
         val b = head.text.trim()
@@ -32,7 +32,20 @@ internal fun ReadingDock.revisions(edit: Boolean = false) {
     showContent(row(refs, compare), top = info)
 }
 
-internal fun ReadingDock.changes(items: List<Change>, focus: Int = 0) {
+internal fun ReadingDock.changes(all: List<Change>, focus: Int = 0, other: Boolean = false) {
+    val items = all.inScope(other)
+    val toggle = button(if (other) "问题内 · ${all.size - items.size}" else "同文件其他 · ${all.size - items.size}") {
+        changes(all, other = !other)
+    }
+    toggle.toolTipText = "按固定版本和关注片段的行范围分开。其他改动可能仍有影响，需另外核对。"
+    val edit = button("换版本") { revisions(true) }
+    layers.changes = items.flatMapTo(mutableSetOf()) { it.nodes }
+    diagram.repaint()
+    if (items.isEmpty()) {
+        showContent(label(if (other) "没有其他改动" else "没有命中当前证据。版本不同或片段外的改动可在同文件其他中检查。"),
+            buttons(toggle, edit))
+        return
+    }
     val graph = record.graph
     val byId = graph.nodes.associateBy { it.id }
     val list = rows(items.map { change ->
@@ -41,18 +54,18 @@ internal fun ReadingDock.changes(items: List<Change>, focus: Int = 0) {
     })
     list.selectedIndex = focus
     list.ensureIndexIsVisible(focus)
-    layers.changes = items.flatMapTo(mutableSetOf()) { it.nodes }
     val code = label("")
-    val details = JLabel()
+    val details = label("")
     fun selected() = items[list.selectedIndex]
     fun update() {
         val item = selected()
         code.text = item.summary
         code.toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(item.summary).toString()
-        details.text = "${item.file.versions.label}  ·  ${items.size} 处"
+        details.text = "${if (other) "归属未定" else "问题内"} · ${items.size}    ${item.file.versions.label}"
+        details.toolTipText = details.text
         item.nodes.firstOrNull()?.let { layers.jump(it) }
     }
-    val diff = button("原生 Diff") {
+    val diff = button("整文件 Diff") {
         val item = selected()
         showNativeDiff(project, item, item.nodes.associateWith { byId.getValue(it).label }) { id ->
             if (!diagram.disposed) layers.jump(id)
@@ -69,17 +82,22 @@ internal fun ReadingDock.changes(items: List<Change>, focus: Int = 0) {
     showContent(scroller(list), JPanel(BorderLayout()).apply {
         add(code, BorderLayout.NORTH)
         add(buttons(diff, impact, review, button("受影响材料") { affected(selected()) }))
-    }, row(details, button("审查顺序") { reviewOrder(items, list.selectedIndex) }, button("换版本") { revisions(true) }))
+    }, row(details, toggle, button("审查顺序") { reviewOrder(items, list.selectedIndex) }, edit))
     update()
 }
 
 private fun ReadingDock.back(change: Change) = button("返回") {
-    comparison?.let { changes(it, it.indexOf(change).coerceAtLeast(0)) }
+    locateChange(change)
+}
+
+private fun ReadingDock.locateChange(change: Change) {
+    val other = change.nodes.isEmpty()
+    comparison?.let { changes(it, it.inScope(other).indexOf(change).coerceAtLeast(0), other) }
 }
 
 private fun ReadingDock.affected(change: Change) {
     load({
-        service.repository.sourceRecords().flatMap { r ->
+        service.repository.sourceRecords(setOf(change.file.path)).flatMap { r ->
             r.graph.nodes.mapNotNull { n ->
                 val hit = r.graph.evidenceFor(n).any { a ->
                     a.path == change.file.path && with(change.hunk) {
@@ -106,7 +124,7 @@ private fun ReadingDock.affected(change: Change) {
 }
 
 private fun ReadingDock.impact(change: Change, callers: List<Caller>) {
-    val list = rows(callers.map { it.label })
+    val list = rows(callers.map { "${it.label}    ${it.excerpt}" })
     val code = label(callers.firstOrNull()?.excerpt.orEmpty())
     list.addListSelectionListener { code.text = callers.getOrNull(list.selectedIndex)?.excerpt.orEmpty() }
     val handoff = button("复制单条路径") {
@@ -119,7 +137,7 @@ private fun ReadingDock.impact(change: Change, callers: List<Caller>) {
             require(git.contents(change.file.versions.head, caller.path)?.let { com.lessplain.storage.sha256(it) } == caller.version) {
                 "调用方与目标提交不一致"
             }
-            val related = service.repository.sourceRecords().mapNotNull { r ->
+            val related = service.repository.sourceRecords(setOf(caller.path)).mapNotNull { r ->
                 r.graph.nodes.firstOrNull { n -> r.graph.evidenceFor(n).any { a ->
                     a.path == caller.path && a.version == caller.version && a.lineHint == caller.line
                 } }?.let { listOf(r.id, r.revision, it.id) }
@@ -195,7 +213,7 @@ private fun ReadingDock.reviewOrder(items: List<Change>, focus: Int) {
     }) { order ->
         val list = rows(order.map { "${it.change.location}    ${it.reasons.joinToString(" · ")}" })
         fun selected() = order[list.selectedIndex].change
-        fun locate() = changes(items, items.indexOf(selected()))
+        fun locate() = locateChange(selected())
         list.open(::locate)
         showContent(scroller(list), buttons(back(items[focus]), button("定位") { locate() },
             button("审查") { review(selected(), null) }), label("建议先看   ·   旧依据变化、测试缺口与分支"))

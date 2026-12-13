@@ -75,7 +75,7 @@ internal class SourceMaterialIndex(private val project: Project) : Disposable {
         factory.addEditorFactoryListener(object : EditorFactoryListener {
             override fun editorCreated(event: EditorFactoryEvent) = track(event.editor)
             override fun editorReleased(event: EditorFactoryEvent) {
-                if (editors.remove(event.editor)) documentsChanged.restart()
+                if (editors.remove(event.editor)) { documentsChanged.restart(); materialsChanged.restart() }
             }
         }, this)
         factory.eventMulticaster.addDocumentListener(object : DocumentListener {
@@ -85,17 +85,27 @@ internal class SourceMaterialIndex(private val project: Project) : Disposable {
     }
 
     fun track(editor: Editor) {
-        if (editor.editorKind == EditorKind.MAIN_EDITOR && editor.project == project && editors.add(editor)) documentsChanged.restart()
+        if (editor.editorKind == EditorKind.MAIN_EDITOR && editor.project == project && editors.add(editor)) {
+            documentsChanged.restart()
+            materialsChanged.restart()
+        }
     }
 
     fun hits(editor: Editor): List<ResolvedMaterialHit> =
         if (editor.isDisposed || editor.editorKind != EditorKind.MAIN_EDITOR || editor.project != project) emptyList()
         else resolved[editor.document]?.takeIf { it.stamp == editor.document.modificationStamp }?.hits.orEmpty()
 
-    private fun loadMaterials() = loader.request {
+    private fun loadMaterials() {
+        val paths = editors.filterNot(Editor::isDisposed).mapNotNull { editor ->
+            FileDocumentManager.getInstance().getFile(editor.document)?.path?.let { projectSourcePath(root, it) }
+        }.toSet()
+        loader.request { materialsFor(paths) }
+    }
+
+    private fun materialsFor(paths: Set<String>): Map<String, List<IndexedMaterialRef>> {
         // 通过后端读取初始化教程存储，编辑器打开时只创建动作。
         val tutorials = project.getService(TutorialService::class.java)
-        val graphRefs = graphs.repository.sourceRecords().flatMap(::graphMaterials)
+        val graphRefs = graphs.repository.sourceRecords(paths).flatMap(::graphMaterials)
         val tutorialRefs = tutorials.store.list().flatMap { record ->
             val steps = tutorialSteps(record.markdown)
             val bound = steps.mapNotNull { it.sourceId }.toSet()
@@ -108,7 +118,7 @@ internal class SourceMaterialIndex(private val project: Project) : Disposable {
                     SourceAnchor(source.path, null, source.context, source.version, focusStart = source.start, focusEnd = source.end))
             }
         }
-        (graphRefs + tutorialRefs).groupBy { materialPathKey(it.anchor.path) }
+        return (graphRefs + tutorialRefs).groupBy { materialPathKey(it.anchor.path) }
     }
 
     private fun resolveOpenFiles() {

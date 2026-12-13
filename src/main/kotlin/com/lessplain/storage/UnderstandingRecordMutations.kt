@@ -74,6 +74,7 @@ internal fun UnderstandingRepository.reviseRecordGraph(
         statement.setInt(3, expectedRevision)
         requireInput(statement.executeUpdate() == 1, "理解记录版本已变化，请重新读取")
     }
+    indexSources(db, revised)
     return revised
 }
 

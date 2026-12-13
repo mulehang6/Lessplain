@@ -21,7 +21,11 @@ class CheckoutTest {
         assertFails { case.record.parseRun(json.replace("pricing.py", "another.py")) }
         val changes = case.compare()
         assertEquals(setOf("gate", "paid"), changes.flatMap { it.nodes }.toSet())
-        val diff = changes.single { it.file.path == "pricing.py" }
+        assertEquals(2, changes.inScope(false).size)
+        val other = changes.inScope(true).single()
+        assertEquals("pricing.py", other.file.path)
+        assertContains(other.summary, "RECEIPT_WIDTH")
+        val diff = changes.inScope(false).single { it.file.path == "pricing.py" }
         assertEquals(2, diff.hunk.new)
         assertTrue(diff.summary.contains(">="))
         val git = RevisionDiff(root)

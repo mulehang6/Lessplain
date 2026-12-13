@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
 
-private const val DATABASE_SCHEMA_VERSION = 4
+private const val DATABASE_SCHEMA_VERSION = 5
 
 /** 在独占写锁内备份并升级旧数据库，再提交已校验的表结构。 */
 internal fun migrateUnderstandingSchema(databasePath: Path, connect: () -> Connection) {
@@ -46,6 +46,7 @@ internal fun migrateUnderstandingSchema(databasePath: Path, connect: () -> Conne
                     "record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, " +
                     "comparison TEXT NOT NULL, data TEXT NOT NULL)")
                 statement.execute("CREATE INDEX IF NOT EXISTS review_scope ON review_notes(record_id, comparison)")
+                createSourceLookup(db)
                 verifySchema(db)
                 statement.execute("PRAGMA user_version=$DATABASE_SCHEMA_VERSION")
             }
@@ -73,6 +74,7 @@ private fun verifySchema(db: Connection) {
         "answers" to setOf("id", "question_id", "answer_text", "data"),
         "requests" to setOf("request_id", "operation", "payload_hash", "response"),
         "material_references" to setOf("graph_id", "node_id", "tutorial_kind", "tutorial_id", "step_id"),
+        "source_lookup" to setOf("record_id", "node_id", "label", "path", "symbol", "fragment", "secondary", "ref_record", "ref_node"),
         "review_notes" to setOf("record_id", "comparison", "data"),
         "browse_state" to setOf("record_id", "data"),
     )

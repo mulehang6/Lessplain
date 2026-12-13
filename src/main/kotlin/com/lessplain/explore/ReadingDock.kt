@@ -54,6 +54,13 @@ internal class ReadingDock(
                 }
                 refresh()
             }
+            b.toolTipText = when (label) {
+                "查找" -> "在当前图查节点、分组和路径 · Ctrl+F"
+                "视角" -> "切换分组方式、折叠和小地图"
+                "证据" -> "按当前节点找依据，核验后带入新问题"
+                "运行" -> "导出 Python 记录器，导入后按事件回放"
+                else -> "比较两个 Git 版本，追到调用方与测试"
+            }
             actions[b] = label
             bar.add(b)
         }
@@ -81,7 +88,10 @@ internal class ReadingDock(
                 diagram.requestFocusInWindow()
             }
         })
-        layers.closeDock = { job?.close(); generation++ }
+        val subscription = diagram.onNodeSelected {
+            if (page == "证据") materials(false)
+        }
+        layers.closeDock = { subscription.close(); job?.close(); generation++ }
     }
 
     override fun doLayout() {

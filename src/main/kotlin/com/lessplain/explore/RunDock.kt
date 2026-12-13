@@ -45,30 +45,33 @@ internal fun ReadingDock.runtime() {
         generate.isEnabled = count > 0
         showContent(example, buttons(generate, loadRun), label(
             if (count == 0) "此版本需带 Python 源码行的图"
-            else "$count 个观测点  ·  在项目根目录运行，替换变量和入口"))
+            else "$count 个观测点  ·  导出后在项目根目录运行，再导入 JSON，无需断点"))
         return
     }
     diagram.routeNavigation?.cancelChoice()
     layers.observations = run.counts()
     val events = run.events
-    val position = JSlider(0, events.lastIndex, lastEvent)
+    val position = JSlider(0, events.lastIndex, lastEvent).apply {
+        toolTipText = "按观测事件的先后顺序回放，拖动后松开定位。间距不表示耗时。"
+        getAccessibleContext().accessibleName = "观测事件序号"
+    }
     val text = label("")
     val values = JTextField().apply { isEditable = false }
     values.toolTipText = "当前行执行前的局部变量。未采集的值不作推测。"
-    val prev = button("上次", AllIcons.Actions.Back) { position.value-- }
-    val next = button("下次", AllIcons.Actions.Forward) { position.value++ }
+    val prev = button("上一条", AllIcons.Actions.Back) { position.value-- }
+    val next = button("下一条", AllIcons.Actions.Forward) { position.value++ }
     fun step() {
         lastEvent = position.value
         val e = events[lastEvent]
         layers.traceEdges = run.edgeAt(record, lastEvent)
         val visits = events.take(e.seq).count { it.at.node == e.at.node }
         val status = when (run.status) {
-            "complete" -> "导入观测"
+            "complete" -> "回放"
             "exception" -> "异常结束"
             else -> "已截断"
         }
         val prefix = if (runStale) "旧版运行 · 待核验" else status
-        text.text = "$prefix   ${e.seq} / ${events.size}   ·   ${e.at.path}:${e.at.line}   ·   第 $visits 次   ·   ${e.at.version.take(8)}"
+        text.text = "$prefix   事件 ${e.seq} / ${events.size}   ·   ${e.at.path}:${e.at.line}   ·   本行第 $visits 次   ·   ${e.at.version.take(8)}"
         text.toolTipText = com.intellij.openapi.util.text.HtmlChunk.text(listOfNotNull(text.text, run.entry, run.runId).joinToString(" · ")).toString()
         values.text = e.values.entries.joinToString("      ") { (k, v) -> "$k = $v" }.ifBlank { "此行执行前没有指定变量" }
         values.caretPosition = 0
@@ -95,6 +98,6 @@ internal fun ReadingDock.runtime() {
         hits.open(::pick)
         showContent(scroller(hits), buttons(button("返回") { runtime() }, button("跳到命中") { pick() }))
     }
-    showContent(values, row(position, prev, next), row(text, loadRun))
+    showContent(row(values, label("行执行前")), row(position, prev, next), row(text, loadRun))
     step()
 }

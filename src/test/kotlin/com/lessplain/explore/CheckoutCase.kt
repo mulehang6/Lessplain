@@ -25,6 +25,8 @@ internal class CheckoutCase(val dir: Path) {
             if amount >= 100:
                 return 0.9
             return 1.0
+
+        RECEIPT_WIDTH = 48
     """.trimIndent() + "\n"
 
     private fun run(vararg args: String): String {
@@ -42,7 +44,7 @@ internal class CheckoutCase(val dir: Path) {
         run("git", "init", "-q")
         for (current in listOf(false, true)) {
             dir.resolve("cart.py").writeText(if (current) cart else cart.replace("round(", "int("))
-            dir.resolve("pricing.py").writeText(if (current) rule else rule.replace(">=", ">"))
+            dir.resolve("pricing.py").writeText(if (current) rule else rule.replace(">=", ">").replace("48", "32"))
             run("git", "add", "cart.py", "pricing.py")
             run("git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                 "-c", "commit.gpgsign=false", "commit", "-qm", if (current) "include threshold" else "initial")
