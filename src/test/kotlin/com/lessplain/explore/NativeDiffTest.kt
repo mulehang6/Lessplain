@@ -11,6 +11,19 @@ import kotlin.test.*
 import org.junit.jupiter.api.Test
 
 class NativeDiffTest {
+    @Test fun adjacentUnrelatedChangesStayOutOfTheFragment() {
+        val file = Snapshot("cart.kt", "wide\ncart\npriceA\ntax\nred", "narrow\ncart\npriceB\ntax\ngreen",
+            Versions("one", "two"))
+        val change = Change(file, Hunk(3, 1, 3, 1), listOf("fee"))
+        assertEquals(DiffExcerpt("cart\npriceA\ntax\n", "cart\npriceB\ntax\n", 2, 2, 1), change.excerpt())
+        val inserted = change.copy(file = file.copy(before = "", after = "new\n"), hunk = Hunk(0, 0, 1, 1))
+        assertEquals(DiffExcerpt("", "new\n", 1, 1, 0), inserted.excerpt())
+        val removed = change.copy(file = file.copy(before = "x\ny", after = "y"), hunk = Hunk(1, 1, 0, 0))
+        assertEquals(DiffExcerpt("x\ny", "y", 1, 1, 0), removed.excerpt())
+        val newline = change.copy(file = file.copy(before = "x", after = "x\n"), hunk = Hunk(1, 1, 1, 1))
+        assertEquals("x\n", newline.excerpt().after)
+    }
+
     @Test fun pinnedTextLineAndReturnTarget() {
         TutorialMcpFixture("NativeDiffTarget").use { f ->
             val file = Snapshot("fee.txt", "rate\nfull", "rate\nsale", Versions("before", "after"))
@@ -27,6 +40,9 @@ class NativeDiffTest {
                 back.actionPerformed(AnActionEvent.createFromAnAction(back, null, ActionPlaces.UNKNOWN, DataContext.EMPTY_CONTEXT))
                 assertEquals("gate", destination)
                 val removed = change.copy(hunk = Hunk(2, 1, 1, 0), file = file.copy(after = "rate"))
+                val partial = nativeRequest(f.project, removed, emptyMap(), fragment = true) {}
+                assertContains(partial.title.orEmpty(), "fee.txt:2")
+                assertEquals(Side.LEFT, partial.getUserData(DiffUserDataKeys.SCROLL_TO_LINE)?.first)
                 val deleted = nativeRequest(f.project, removed, emptyMap()) {}
                 assertEquals(Side.LEFT, deleted.getUserData(DiffUserDataKeys.SCROLL_TO_LINE)?.first)
             }

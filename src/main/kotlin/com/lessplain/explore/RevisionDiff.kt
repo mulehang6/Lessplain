@@ -9,10 +9,21 @@ internal data class Versions(val base: String, val head: String) {
     val label get() = "${base.take(8)} → ${head.take(8)}"
 }
 
-internal data class Snapshot(val path: String, val before: String, val after: String, val versions: Versions)
+internal data class Snapshot(val path: String, val before: String, val after: String, val versions: Versions) {
+    val oldVersion by lazy { sha256(before) }
+    val newVersion by lazy { sha256(after) }
+
+    fun overlaps(hunk: Hunk, source: SourceAnchor): Boolean = source.path.replace('\\', '/') == path && with(hunk) {
+        touches(old, removed, source, before, oldVersion) || touches(new, added, source, after, newVersion)
+    }
+}
+
 internal data class Hunk(val old: Int, val removed: Int, val new: Int, val added: Int) {
-    fun touches(start: Int, count: Int, anchor: SourceAnchor, content: String): Boolean {
-        if (count == 0 || sha256(content) != anchor.version.removePrefix("sha256:")) return false
+    @JvmOverloads
+    fun touches(
+        start: Int, count: Int, anchor: SourceAnchor, content: String, version: String = sha256(content),
+    ): Boolean {
+        if (count == 0 || version != anchor.version.removePrefix("sha256:")) return false
         val offset = content.indexOf(anchor.text)
         if (offset < 0 || content.indexOf(anchor.text, offset + 1) >= 0) return false
         // 外围 context 只用于唯一定位，只有 focus 覆盖的源码行才归入当前问题。
@@ -73,7 +84,7 @@ internal class RevisionDiff(private val root: Path) {
     fun compare(graph: UnderstandingGraph, base: String, head: String): List<Change> {
         val versions = Versions(resolve(base), resolve(head))
         val refs = graph.nodes.flatMap { n -> graph.evidenceFor(n).map { a -> n.id to a } }
-            .groupBy { it.second.path }
+            .groupBy { it.second.path.replace('\\', '/') }
         return refs.flatMap { (path, anchors) ->
             val patch = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--unified=0",
                 versions.base, versions.head, "--", path)
@@ -84,7 +95,7 @@ internal class RevisionDiff(private val root: Path) {
                 val (_, old, removed, new, added) = match.groupValues
                 val h = Hunk(old.toInt(), removed.toIntOrNull() ?: 1, new.toInt(), added.toIntOrNull() ?: 1)
                 Change(file, h, anchors.filter { (_, a) ->
-                    h.touches(h.old, h.removed, a, file.before) || h.touches(h.new, h.added, a, file.after)
+                    file.overlaps(h, a)
                 }.map { it.first }.distinct())
             }
         }

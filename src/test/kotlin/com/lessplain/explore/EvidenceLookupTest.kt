@@ -65,6 +65,42 @@ class EvidenceLookupTest {
         }
     }
 
+    @Test fun scopedResponsibilitiesAndOffsetsSurviveUpgradeFromV5(@TempDir root: Path) {
+        val text = "cart\nprice(80) + price(100)\nfooter"
+        val anchor = a.copy(text = text, lineHint = 1, version = "sha256:" + sha256(text),
+            focusStart = text.lastIndexOf("price"), focusEnd = text.lastIndexOf("\n"))
+        val r = sample("cart", anchor)
+        val group = GraphCluster("discount", "门槛", listOf("gate"), parents = listOf("结算"))
+        UnderstandingRepository(root).use { repo ->
+            repo.write { repo.insertRecord(it, r.copy(graph = r.graph.copy(clusters = listOf(group)))) }
+            repo.renameNodeLabel(r.id, "gate", "判断优惠", 1)
+            repo.write { db -> db.createStatement().use {
+                it.execute("DROP TABLE source_lookup")
+                it.execute("CREATE TABLE source_lookup (record_id TEXT, node_id TEXT, label TEXT, path TEXT, symbol TEXT," +
+                    " fragment TEXT, secondary INTEGER, ref_record TEXT, ref_node TEXT)")
+                it.execute("PRAGMA user_version=5")
+            } }
+        }
+        UnderstandingRepository(root).use { repo ->
+            val location = repo.locationsUnder("src").single()
+            assertTrue(location.matches("结算 › 门槛", "price.total"))
+            assertFalse(location.matches("配送", "price"))
+            assertEquals(2, location.line)
+            assertEquals("判断优惠", location.label)
+            assertEquals(GraphCitation("cart", 2, "gate"), location.citation)
+            assertEquals(listOf(location.citation), repo.candidatesAt(a.path, sha256(text), 2))
+            assertTrue(repo.candidatesAt(a.path, sha256(text), 1).isEmpty())
+            assertTrue(repo.candidatesAt(a.path, "wrong", 2).isEmpty())
+            assertTrue(repo.locationsUnder("src2").isEmpty())
+            assertEquals(1, repo.getRecordVersion("cart", 1)?.revision)
+            assertTrue(repo.databasePath.parent.listDirectoryEntries("*.before-v5-*.bak").isNotEmpty())
+            val first = Caller("price", a.path, 2, text.indexOf("price"), sha256(text), "")
+            assertFalse(first.coveredBy(anchor, text))
+            assertTrue(first.copy(offset = text.lastIndexOf("price")).coveredBy(anchor, text))
+            assertFalse(first.coveredBy(anchor.copy(text = "price", focusStart = null, focusEnd = null), text))
+        }
+    }
+
     @Test fun matchingUsesFocusedLinesNotDisambiguationContext() {
         val text = "header\nif x:\n    ok()\nfooter"
         val anchor = a.copy(text = text, version = sha256(text), focusStart = 7, focusEnd = 13)

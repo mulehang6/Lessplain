@@ -65,13 +65,17 @@ internal fun ReadingDock.changes(all: List<Change>, focus: Int = 0, other: Boole
         details.toolTipText = details.text
         item.nodes.firstOrNull()?.let { layers.jump(it) }
     }
-    val diff = button("整文件 Diff") {
+    fun openDiff(fragment: Boolean) {
         val item = selected()
-        showNativeDiff(project, item, item.nodes.associateWith { byId.getValue(it).label }) { id ->
+        showNativeDiff(project, item, item.nodes.associateWith { byId.getValue(it).label }, fragment) { id ->
             if (!diagram.disposed) layers.jump(id)
             service.openGraphReference(GraphReferenceTarget(record.id, id), false)
         }
     }
+    val diff = button("片段 Diff") { openDiff(true) }.apply {
+        toolTipText = "仅当前 Git 改动块和前后最多三行相同上下文。块内可能包含多项修改。"
+    }
+    val whole = button("整文件 Diff") { openDiff(false) }
     list.open { diff.doClick() }
     list.addListSelectionListener { if (!it.valueIsAdjusting && list.selectedIndex >= 0) update() }
     val impact = button("查引用") {
@@ -81,7 +85,7 @@ internal fun ReadingDock.changes(all: List<Change>, focus: Int = 0, other: Boole
     val review = button("审查") { review(selected(), null) }
     showContent(scroller(list), JPanel(BorderLayout()).apply {
         add(code, BorderLayout.NORTH)
-        add(buttons(diff, impact, review, button("受影响材料") { affected(selected()) }))
+        add(buttons(diff, impact, whole, review, button("受影响材料") { affected(selected()) }))
     }, row(details, toggle, button("审查顺序") { reviewOrder(items, list.selectedIndex) }, edit))
     update()
 }
@@ -97,13 +101,10 @@ private fun ReadingDock.locateChange(change: Change) {
 
 private fun ReadingDock.affected(change: Change) {
     load({
-        service.repository.sourceRecords(setOf(change.file.path)).flatMap { r ->
+        service.repository.sourceRecords(setOf(change.file.path),
+            setOf(change.file.oldVersion, change.file.newVersion)).flatMap { r ->
             r.graph.nodes.mapNotNull { n ->
-                val hit = r.graph.evidenceFor(n).any { a ->
-                    a.path == change.file.path && with(change.hunk) {
-                        touches(old, removed, a, change.file.before) || touches(new, added, a, change.file.after)
-                    }
-                }
+                val hit = r.graph.evidenceFor(n).any { change.file.overlaps(change.hunk, it) }
                 if (hit) inspectMaterial(project, r, n) else null
             }
         }
@@ -134,25 +135,25 @@ private fun ReadingDock.impact(change: Change, callers: List<Caller>) {
             require(files[caller.path] == caller.version &&
                 files[change.file.path] == com.lessplain.storage.sha256(change.file.after)) { "源码已变化，请重新查引用" }
             val git = RevisionDiff(Path.of(requireNotNull(project.basePath)))
-            require(git.contents(change.file.versions.head, caller.path)?.let { com.lessplain.storage.sha256(it) } == caller.version) {
-                "调用方与目标提交不一致"
-            }
-            val related = service.repository.sourceRecords(setOf(caller.path)).mapNotNull { r ->
-                r.graph.nodes.firstOrNull { n -> r.graph.evidenceFor(n).any { a ->
-                    a.path == caller.path && a.version == caller.version && a.lineHint == caller.line
-                } }?.let { listOf(r.id, r.revision, it.id) }
-            }.take(4)
+            val snapshot = requireNotNull(git.contents(change.file.versions.head, caller.path)) { "目标提交中找不到调用方" }
+            val related = service.callerEvidence(caller, snapshot)
             mapOf("task" to "只分析此直接引用。先解释行为差异，再给出可能影响、反例及可核验的测试，引用属于静态候选。",
                 "versions" to change.file.versions, "graphId" to record.id, "nodes" to change.nodes,
                 "change" to change.summary, "location" to change.location, "caller" to caller, "related" to related)
         }, ::copy)
     }
     handoff.isEnabled = callers.isNotEmpty()
-    list.open { if (handoff.isEnabled) handoff.doClick() }
+    val locate = button("定位引用") {
+        val caller = callers.getOrNull(list.selectedIndex) ?: return@button
+        load({ callerLocation(project, caller) }) { navigate ->
+            runCatching { com.lessplain.ide.uiRead(navigate) }.onFailure { error(it.message ?: "定位失败") }
+        }
+    }.apply { isEnabled = callers.isNotEmpty() }
+    list.open { if (locate.isEnabled) locate.doClick() }
     val inspect = button("审查此路径") { review(change, callers[list.selectedIndex]) }.apply { isEnabled = callers.isNotEmpty() }
     showContent(scroller(list), JPanel(BorderLayout()).apply {
         add(code, BorderLayout.NORTH)
-        add(buttons(back(change), handoff, inspect))
+        add(buttons(back(change), locate, handoff, inspect))
     }, label("IDE 直接引用   ·   ${callers.size} 个静态候选   ·   ${change.file.versions.label}"))
 }
 

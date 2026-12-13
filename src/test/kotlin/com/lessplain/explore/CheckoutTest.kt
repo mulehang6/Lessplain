@@ -20,6 +20,8 @@ class CheckoutTest {
         val diff = changes.inScope(false).single { it.file.path == "pricing.py" }
         assertEquals(2, diff.hunk.new)
         assertTrue(diff.summary.contains(">="))
+        assertFalse(diff.excerpt().before.contains("RECEIPT_WIDTH"))
+        assertFalse(diff.excerpt().after.contains("RECEIPT_WIDTH"))
         val git = RevisionDiff(root)
         assertFails { git.resolve("--help") }
         assertFails { git.contents(diff.file.versions.head, "../secret.txt") }
@@ -42,6 +44,9 @@ class CheckoutTest {
         assertContains(stale.reasons, "旧依据待核验")
         UnderstandingRepository(root).use { db ->
             db.write { db.insertRecord(it, case.record) }
+            assertEquals(case.record.id, db.sourceRecords(setOf(diff.file.path),
+                setOf(diff.file.oldVersion, diff.file.newVersion)).single().id)
+            assertTrue(db.sourceRecords(setOf(diff.file.path), setOf("unknown")).isEmpty())
             db.saveReview(note)
             assertEquals(note, db.reviews(case.record.id, diff).single())
             assertTrue(db.reviews(case.record.id, changes.first()).isEmpty())

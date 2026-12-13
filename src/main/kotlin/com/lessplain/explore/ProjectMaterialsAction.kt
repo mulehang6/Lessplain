@@ -43,6 +43,9 @@ class ProjectMaterialsAction : DumbAwareAction() {
         val content = materialChooser(records, field, { id ->
             popup.cancel()
             service.openGraphReference(GraphReferenceTarget(id), false)
+        }, {
+            popup.cancel()
+            service.browseLocations(scope)
         }) { picked ->
             popup.cancel()
             service.readBackground({ picked.map { summary ->
@@ -114,7 +117,7 @@ internal fun composeRecords(records: List<UnderstandingRecord>): Composition {
 /** 保留原问题和版本，选择后才读取图内容。 */
 internal fun materialChooser(
     records: List<MaterialSummary>, field: JTextField, openRecord: (String) -> Unit,
-    compose: (List<MaterialSummary>) -> Unit,
+    byRole: () -> Unit, compose: (List<MaterialSummary>) -> Unit,
 ): JPanel {
     val model = DefaultListModel<String>()
     val list = rows(model).apply { selectionMode = ListSelectionModel.MULTIPLE_INTERVAL_SELECTION }
@@ -149,6 +152,6 @@ internal fun materialChooser(
         border = JBUI.Borders.empty(8)
         add(field, BorderLayout.NORTH)
         add(scroller(list))
-        add(row(label(if (records.isEmpty()) "暂无记录" else "多选问题可在同一画布查看"), open, combine), BorderLayout.SOUTH)
+        add(row(label(if (records.isEmpty()) "暂无记录" else "多选问题可组合查看"), button("按职责", action = byRole), open, combine), BorderLayout.SOUTH)
     }
 }

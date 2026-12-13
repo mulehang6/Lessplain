@@ -10,9 +10,11 @@ internal fun createSourceLookup(db: Connection) {
         s.execute("""CREATE TABLE source_lookup (
             record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
             node_id TEXT, label TEXT NOT NULL, path TEXT NOT NULL, symbol TEXT,
-            fragment TEXT NOT NULL, secondary INTEGER NOT NULL, ref_record TEXT, ref_node TEXT)""")
+            fragment TEXT NOT NULL, secondary INTEGER NOT NULL, ref_record TEXT, ref_node TEXT,
+            role TEXT, version TEXT NOT NULL, start_line INTEGER, end_line INTEGER)""")
         s.execute("CREATE INDEX source_record ON source_lookup(record_id)")
         s.execute("CREATE INDEX source_path ON source_lookup(path,fragment)")
+        s.execute("CREATE INDEX source_location ON source_lookup(path,version,start_line,end_line)")
         s.execute("CREATE INDEX source_reference ON source_lookup(ref_record,ref_node)")
         val gson = Gson()
         // 升级时只遍历一次活动版本，不展开历史版本和教程正文。
@@ -32,18 +34,30 @@ internal fun indexSources(db: Connection, record: UnderstandingRecord) {
         it.setString(1, record.id)
         it.executeUpdate()
     }
-    db.prepareStatement("""INSERT INTO source_lookup(record_id,node_id,label,path,symbol,fragment,secondary,ref_record,ref_node)
-        VALUES(?,?,?,?,?,?,?,?,?)""").use { statement ->
+    val roles = record.graph.clusters.flatMap { cluster ->
+        val path = (cluster.parents.orEmpty() + cluster.title).joinToString(" › ")
+        cluster.nodeIds.map { it to path }
+    }.toMap()
+    db.prepareStatement("""INSERT INTO source_lookup(record_id,node_id,label,path,symbol,fragment,secondary,
+        ref_record,ref_node,role,version,start_line,end_line) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""").use { statement ->
         fun add(node: GraphNode?, anchor: SourceAnchor, secondary: Boolean) {
             statement.setString(1, record.id)
             statement.setString(2, node?.id)
             statement.setString(3, node?.label.orEmpty())
-            statement.setString(4, anchor.path)
+            statement.setString(4, anchor.path.replace('\\', '/'))
             statement.setString(5, anchor.symbol)
             statement.setString(6, anchor.fragmentKey())
             statement.setInt(7, if (secondary) 1 else 0)
             statement.setString(8, node?.citation?.recordId)
             statement.setString(9, node?.citation?.nodeId)
+            statement.setString(10, node?.let { roles[it.id] })
+            statement.setString(11, anchor.version.removePrefix("sha256:"))
+            val begin = (anchor.focusStart ?: 0).coerceIn(0, anchor.text.length)
+            val end = (anchor.focusEnd ?: anchor.text.length).coerceIn(begin, anchor.text.length)
+            val startLine = anchor.lineHint?.plus(anchor.text.take(begin).count { it == '\n' })
+            val extra = anchor.text.substring(begin, end).removeSuffix("\n").count { it == '\n' }
+            statement.setObject(12, startLine)
+            statement.setObject(13, startLine?.plus(extra))
             statement.addBatch()
         }
         val graph = record.graph
@@ -64,6 +78,7 @@ internal fun UnderstandingRepository.sourceMatches(
     recordId: String, nodeId: String?, source: SourceAnchor?, broad: Boolean, query: String = "", offset: Int = 0,
 ): List<SourceMatch> = connect().use { db ->
     val fragment = source?.fragmentKey()
+    val path = source?.path?.replace('\\', '/')
     val keyword = containsLikePattern(query.trim())
     val scope = if (broad) """(s.label LIKE ? ESCAPE '!' OR s.path LIKE ? ESCAPE '!'
         OR s.symbol LIKE ? ESCAPE '!' OR v.question_text LIKE ? ESCAPE '!' OR v.display_title LIKE ? ESCAPE '!')"""
@@ -80,8 +95,8 @@ internal fun UnderstandingRepository.sourceMatches(
         WHERE s.node_id IS NOT NULL AND $scope
         GROUP BY s.record_id,s.node_id ORDER BY priority,r.created_at DESC,s.record_id,s.node_id LIMIT ? OFFSET ?"""
     db.prepareStatement(sql).use { stmt ->
-        val args = listOf(recordId, nodeId, recordId, nodeId, source?.path, fragment, source?.path, source?.symbol, source?.path) +
-            if (broad) List(5) { keyword } else listOf(source?.path, fragment, source?.symbol, recordId, nodeId, recordId, nodeId)
+        val args = listOf(recordId, nodeId, recordId, nodeId, path, fragment, path, source?.symbol, path) +
+            if (broad) List(5) { keyword } else listOf(path, fragment, source?.symbol, recordId, nodeId, recordId, nodeId)
         args.forEachIndexed { i, a -> stmt.setString(i + 1, a) }
         stmt.setInt(args.size + 1, MATCH_PAGE + 1)
         stmt.setInt(args.size + 2, offset)
@@ -93,13 +108,18 @@ internal fun UnderstandingRepository.sourceMatches(
 }
 
 /** 仅反序列化命中文件的图。编辑器同时打开多个文件时同一张图只解析一次。 */
-internal fun UnderstandingRepository.sourceRecords(paths: Set<String>): List<UnderstandingRecord> {
+@JvmOverloads
+internal fun UnderstandingRepository.sourceRecords(
+    paths: Set<String>, versions: Set<String> = emptySet(),
+): List<UnderstandingRecord> {
     if (paths.isEmpty()) return emptyList()
     return connect().use { db ->
+        val hashes = if (versions.isEmpty()) "" else " AND version IN (${versions.joinToString(",") { "?" }})"
         val sql = """SELECT v.data FROM records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision
-            WHERE r.id IN (SELECT record_id FROM source_lookup WHERE path IN (${paths.joinToString(",") { "?" }})) ORDER BY r.id"""
+            WHERE r.id IN (SELECT record_id FROM source_lookup WHERE path IN (${paths.joinToString(",") { "?" }})$hashes) ORDER BY r.id"""
         db.prepareStatement(sql).use { stmt ->
-            paths.forEachIndexed { i, path -> stmt.setString(i + 1, path) }
+            paths.forEachIndexed { i, path -> stmt.setString(i + 1, path.replace('\\', '/')) }
+            versions.forEachIndexed { i, version -> stmt.setString(paths.size + i + 1, version) }
             stmt.executeQuery().use { rows -> buildList { while (rows.next()) add(gson.readUnderstandingRecord(rows.getString(1))) } }
         }
     }

@@ -49,6 +49,8 @@ class ImpactPlatformTest {
             val calls = directCallers(project, change)
             assertEquals(listOf(cart.indexOf("price(80)"), cart.lastIndexOf("price(100)")), calls.map { it.offset })
             assertTrue(calls.all { it.path == "src/Cart.java" && it.line == 4 && it.version == sha256(cart) })
+            callerLocation(project, calls.last())
+            assertFailsWith<IllegalArgumentException> { callerLocation(project, calls.first().copy(version = "stale")) }
             assertFailsWith<IllegalArgumentException> { directCallers(project, change.copy(file = file.copy(after = pricing + " "))) }
         }
     }

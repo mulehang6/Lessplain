@@ -7,6 +7,7 @@ import com.intellij.diff.util.DiffUserDataKeys
 import com.intellij.diff.util.Side
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
@@ -22,21 +23,29 @@ import com.lessplain.storage.sha256
 import java.nio.file.Path
 
 /** 返回动作携带选中片段的绑定，不依据当前 HEAD 重新推测。 */
-internal fun showNativeDiff(project: Project, change: Change, targets: Map<String, String>, jump: (String) -> Unit) {
-    DiffManager.getInstance().showDiff(project, nativeRequest(project, change, targets, jump))
+internal fun showNativeDiff(
+    project: Project, change: Change, targets: Map<String, String>, fragment: Boolean, jump: (String) -> Unit,
+) {
+    DiffManager.getInstance().showDiff(project, nativeRequest(project, change, targets, fragment, jump))
 }
 
 internal fun nativeRequest(
-    project: Project, change: Change, targets: Map<String, String>, jump: (String) -> Unit,
+    project: Project, change: Change, targets: Map<String, String>, fragment: Boolean = false,
+    jump: (String) -> Unit,
 ): SimpleDiffRequest {
     val file = change.file
     val type = FileTypeManager.getInstance().getFileTypeByFileName(file.path)
     val factory = DiffContentFactory.getInstance()
-    val request = SimpleDiffRequest(file.path, factory.create(project, file.before, type),
-        factory.create(project, file.after, type), file.versions.base, file.versions.head)
+    val part = if (fragment) change.excerpt() else null
+    val request = SimpleDiffRequest(if (fragment) "${change.location} · 所选改动块" else file.path,
+        factory.create(project, part?.before ?: file.before, type),
+        factory.create(project, part?.after ?: file.after, type),
+        file.versions.base + (part?.let { " · 从第 ${it.oldStart} 行" } ?: ""),
+        file.versions.head + (part?.let { " · 从第 ${it.newStart} 行" } ?: ""))
     val h = change.hunk
-    request.putUserData(DiffUserDataKeys.SCROLL_TO_LINE, if (h.added > 0) Pair.create(Side.RIGHT, h.new - 1)
-        else Pair.create(Side.LEFT, h.old - 1))
+    val side = if (h.added > 0) Side.RIGHT else Side.LEFT
+    val position = part?.focusLine ?: (if (h.added > 0) h.new - 1 else h.old - 1)
+    request.putUserData(DiffUserDataKeys.SCROLL_TO_LINE, Pair.create(side, position))
     request.putUserData(DiffUserDataKeys.CONTEXT_ACTIONS, targets.map { (node, label) ->
         object : DumbAwareAction("返回图 · $label") {
             override fun actionPerformed(e: AnActionEvent) = jump(node)
@@ -97,4 +106,22 @@ internal fun directCallers(project: Project, change: Change): List<Caller> = com
         }
     }
     uniqueCallers(callers)
+}
+
+/** 校验文档版本后才按引用偏移定位。同一行的多个调用各自保留光标位置。 */
+internal fun callerLocation(project: Project, caller: Caller): () -> Unit = commitSourceDocuments(project) {
+    val root = Path.of(requireNotNull(project.basePath)).toAbsolutePath().normalize()
+    val path = root.resolve(caller.path).normalize()
+    require(path.startsWith(root))
+    val file = requireNotNull(LocalFileSystem.getInstance().findFileByNioFile(path)) { "引用文件已移走" }
+    val doc = requireNotNull(FileDocumentManager.getInstance().getDocument(file)) { "无法读取引用文件" }
+    require(caller.offset in 0 until doc.textLength && sha256(doc.text) == caller.version) {
+        "引用位置已变化，请重新查引用"
+    }
+    val stamp = doc.modificationStamp
+    val navigate: () -> Unit = {
+        require(file.isValid && doc.modificationStamp == stamp) { "引用位置已变化，请重新查引用" }
+        OpenFileDescriptor(project, file, caller.offset).navigate(true)
+    }
+    navigate
 }
