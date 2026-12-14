@@ -12,7 +12,9 @@ import com.lessplain.core.StaticExplorer
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.diagram.UnderstandingVirtualFile
 import com.lessplain.diagram.editor.LoadingUnderstandingFileEditor
-import com.lessplain.diagram.layout.ElkGraphLayoutAdapter
+import com.lessplain.diagram.geometry.DiagramTextMetrics
+import com.lessplain.diagram.layout.PreparedClusterLayout
+import com.lessplain.diagram.layout.directionFor
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.canvas.GraphViewStateStore
 import com.lessplain.ide.canvas.MaterialDeletionConfirmation
@@ -193,15 +195,20 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         notifyChanged()
     }
 
-    private val layoutRequested = java.util.concurrent.atomic.AtomicBoolean()
+    internal val preparedLayout = PreparedClusterLayout()
+    private val fontsRequested = java.util.concurrent.atomic.AtomicBoolean()
 
-    /** 历史页已经显示，或有新图等待查看时，在项目后台任务中提前准备布局引擎。 */
-    internal fun prepareLayout() {
-        if (layoutRequested.compareAndSet(false, true)) {
-            readBackground(ElkGraphLayoutAdapter::prepareIfIdle) { result ->
-                result.onFailure { log.debug("图布局初始化失败", it) }
-            }
+    /** 仅预排首页第一张图或刚收到的分组图，普通图只初始化字体。 */
+    internal fun prepareLayout(record: UnderstandingRecord?, width: Int = 0) {
+        if (disposed || project.isDisposed) return
+        val prepare = if (record != null && record.parentId == null && record.graph.clusters.isNotEmpty()) {
+            val preference = graphStates.get(GraphLayerKey(record.id)).layoutPreference
+            preparedLayout.offer(record, preference.directionFor(width)) ?: return
+        } else {
+            if (!fontsRequested.compareAndSet(false, true)) return
+            DiagramTextMetrics::prepare
         }
+        readBackground(prepare) { result -> result.onFailure { log.debug("图布局初始化失败", it) } }
     }
 
     /** 仅在工具提交结果后调用，重放请求 ID 保持同一结果键。 */
@@ -215,9 +222,9 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         val key = answerId?.let { "answer:$it" } ?: recordId?.let {
             if (revision != null && revision > 1) "record:$it:revision:$revision" else "record:$it"
         } ?: return
-        if (recordId != null && answerId == null) prepareLayout()
         // 结果已经提交，预热快照失败也必须保留待查看入口。
         recordId?.let { id -> com.lessplain.core.cancellationAwareResult { storage.loadRecord(id) }.onFailure(::storageFailed) }
+        if (recordId != null && answerId == null) prepareLayout(storage.record(recordId))
         if (recordId != null && revision != null && revision > 1) {
             com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!disposed) refreshOpenDiagrams(recordId) }
         }
@@ -361,6 +368,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     }
 
     private fun applyGraphDeletion(deleted: com.lessplain.storage.DeletedUnderstanding) {
+        preparedLayout.clear(deleted.recordIds)
         storage.remove(deleted.recordIds)
         resultInbox.removeDeleted(deleted.recordIds, deleted.questionIds)
         editorFiles.entries.removeIf { (_, file) ->
@@ -463,6 +471,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     override fun dispose() {
         disposed = true
+        preparedLayout.clear()
         selection.close()
         if (panelOrigins.isInitialized()) panelOrigins.value.close()
         if (editorOrigins.isInitialized()) editorOrigins.value.close()

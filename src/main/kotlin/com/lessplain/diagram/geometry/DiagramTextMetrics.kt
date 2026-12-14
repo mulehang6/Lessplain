@@ -21,6 +21,13 @@ internal object DiagramTextMetrics {
     private val sizeCache = cache<Pair<Double, Double>>(1024)
     private val image = ThreadLocal.withInitial { BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB) }
 
+    /** 历史页和结果通知只准备字体与断行服务，不为尚未打开的图启动 ELK。 */
+    fun prepare() {
+        val font = font()
+        metrics(font)
+        lines("代码 Code", 220, font)
+    }
+
     fun font(): Font = UIManager.getFont("Label.font") ?: Font(Font.DIALOG, Font.PLAIN, 12)
 
     fun lines(text: String, width: Int, font: Font = font()): List<String> =

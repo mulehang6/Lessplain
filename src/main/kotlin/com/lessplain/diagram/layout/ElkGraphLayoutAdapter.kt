@@ -8,15 +8,12 @@ import com.lessplain.diagram.geometry.UnderstandingGraphLayout
 import com.lessplain.diagram.geometry.roundedEdgePath
 import com.lessplain.diagram.routing.DIAGRAM_LANE_GAP
 import com.lessplain.diagram.routing.repairEdgeRoutes
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
-import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import java.awt.geom.AffineTransform
 import java.awt.geom.Path2D
 import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D
-import java.util.concurrent.atomic.AtomicBoolean
 import org.eclipse.elk.alg.layered.options.LayeredOptions
 import org.eclipse.elk.core.RecursiveGraphLayoutEngine
 import org.eclipse.elk.core.options.CoreOptions
@@ -29,26 +26,6 @@ import org.eclipse.elk.graph.util.ElkGraphUtil
 
 /** 所有 ELK 对象仅存在于此适配器，其余插件代码使用 AWT 几何。 */
 internal object ElkGraphLayoutAdapter {
-    private val started = AtomicBoolean()
-
-    /** 首次使用时异步初始化一次。使用最小分叉图加载字体、ELK 和跨组端口，不读取或保存项目内容。 */
-    fun prepareIfIdle() {
-        if (!started.compareAndSet(false, true)) return
-        val graph = UnderstandingGraph(
-            listOf(GraphNode("a", "入口"), GraphNode("b", "通过"), GraphNode("c", "跳过"), GraphNode("d", "出口")),
-            listOf(
-                GraphEdge("ab", "a", "b", "control_flow", "是"),
-                GraphEdge("ac", "a", "c", "control_flow", "否"),
-                GraphEdge("bd", "b", "d", "control_flow"),
-                GraphEdge("cd", "c", "d", "control_flow"),
-            ),
-        )
-        layoutUnderstandingClusters(graph, listOf(
-            DiagramCluster("start", "分支", setOf("a", "b", "c")),
-            DiagramCluster("end", "结果", setOf("d")),
-        ))
-    }
-
     fun layout(graph: UnderstandingGraph, direction: LayoutDirection): UnderstandingGraphLayout =
         layout(DiagramLayoutInput.prepare(graph, direction))
 
@@ -59,7 +36,6 @@ internal object ElkGraphLayoutAdapter {
         if (graph.nodes.isNotEmpty() && graph.edges.isEmpty() && graph.nodes.all { it.kind == "question" }) {
             return questionGrid(input)
         }
-        started.set(true)
         val root = ElkGraphUtil.createGraph().apply {
             configureUnderstandingRouting(direction)
             setProperty(CoreOptions.SPACING_NODE_NODE, 52.0)

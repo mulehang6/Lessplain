@@ -8,6 +8,7 @@ import com.lessplain.diagram.controls.DiagramSourceStatus
 import com.lessplain.diagram.controls.UnderstandingDiagramControls
 import com.lessplain.diagram.interaction.*
 import com.lessplain.diagram.layout.DiagramLayoutCoordinator
+import com.lessplain.diagram.layout.directionFor
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.PlacedCluster
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
@@ -266,19 +267,13 @@ internal class UnderstandingDiagram(
 
     fun retryLayout() { requestLayout() }
 
-    private fun requestedDirection(): LayoutDirection = when (layoutPreference) {
-        GraphLayoutPreference.VERTICAL -> LayoutDirection.VERTICAL
-        GraphLayoutPreference.HORIZONTAL -> LayoutDirection.HORIZONTAL
-        GraphLayoutPreference.AUTO -> if (width < 800) LayoutDirection.VERTICAL else LayoutDirection.HORIZONTAL
-    }
-
     internal fun requestLayout() {
         if (disposed) return
         layoutRequestPending = true
         if (width <= 0 || height <= 0) return
         layoutRequestPending = false
         layoutFailure = null
-        layoutCoordinator.request(requestedDirection())
+        layoutCoordinator.request(layoutPreference.directionFor(width))
         repaint()
     }
 

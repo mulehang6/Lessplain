@@ -203,7 +203,9 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                     refresh()
                 } else {
                     updateHistory(Result.success(data))
-                    service.prepareLayout()
+                    if (historyPage == 0 && historySearch.isBlank() && prepared.request.filePath == null) {
+                        service.prepareLayout(data.history.records.firstOrNull(), content.width)
+                    }
                 }
                 return@onSuccess
             }

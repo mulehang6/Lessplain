@@ -131,7 +131,9 @@ private class UnderstandingEditorContent(
             canvas.record, graphBrowseState(service, graphKey),
             clusters = canvas.clusters
         )
-    } ?: createUnderstandingDiagram(record, graphBrowseState(service, graphKey))).apply {
+    } ?: createUnderstandingDiagram(
+        record, graphBrowseState(service, graphKey), prepared = service.preparedLayout,
+    )).apply {
         bindGraphState(service.graphStates, graphKey, NavigationStateScope.EDITOR_LOCAL)
     }
     private val explorer = (questionCanvas?.record ?: record).graph.nodes.firstOrNull()?.let {
