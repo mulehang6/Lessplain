@@ -1,5 +1,6 @@
 package com.lessplain.diagram
 
+import com.lessplain.diagram.geometry.UnderstandingGraphLayout
 import com.lessplain.diagram.interaction.moveCameraTo
 import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import java.awt.*
@@ -29,7 +30,20 @@ internal class MapProjection(val world: Rectangle2D, width: Int, height: Int) {
 internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPanel() {
     private var offset = Point2D.Double()
     var enabledByReader = true
-    private val map get() = MapProjection(diagram.layout.bounds, width, height)
+    /** 缩放和平移只改变视口。节点位置、折叠或尺寸变化后按新布局重新投影。 */
+    private class Snapshot(val layout: UnderstandingGraphLayout, val width: Int, val height: Int) {
+        val projection = MapProjection(layout.bounds, width, height)
+        val nodes = layout.nodes.mapValues { projection.project(it.value.bounds) }
+        val groups = layout.clusters.map { projection.project(it.bounds) }
+    }
+
+    private var cached: Snapshot? = null
+    private fun snapshot(): Snapshot {
+        val old = cached
+        if (old != null && old.layout === diagram.layout && old.width == width && old.height == height) return old
+        return Snapshot(diagram.layout, width, height).also { cached = it }
+    }
+    private val map get() = snapshot().projection
     private val viewport get() = with(diagram) {
         Rectangle2D.Double(centerX - width / zoom / 2, centerY - height / zoom / 2, width / zoom, height / zoom)
     }
@@ -89,18 +103,19 @@ internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPane
             g.fillRoundRect(0, 0, width, height, 16, 16)
             g.color = Theme.border
             g.drawRoundRect(0, 0, width - 1, height - 1, 16, 16)
-            val m = map
-            for (group in diagram.clusters) g.draw(m.project(group.bounds))
-            for ((id, node) in diagram.layout.nodes) {
+            val snapshot = snapshot()
+            val m = snapshot.projection
+            for (group in snapshot.groups) g.draw(group)
+            for ((id, node) in snapshot.nodes) {
                 g.color = if (id == diagram.currentNodeId) Theme.graphSelection else Theme.muted
-                g.fill(m.project(node.bounds))
+                g.fill(node)
             }
             diagram.layout.connections[diagram.layers.activeLink]?.let { link ->
                 g.stroke = BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
                 g.color = Theme.accent
                 g.draw(m.project(link.line.path))
                 listOf(link.line.edge.from, link.line.edge.to).forEach { id ->
-                    val node = m.project(diagram.layout.nodes.getValue(id).bounds)
+                    val node = snapshot.nodes.getValue(id)
                     g.fillOval(node.centerX.toInt() - 2, node.centerY.toInt() - 2, 5, 5)
                 }
             }

@@ -1,5 +1,6 @@
 package com.lessplain.diagram.routing
 
+import com.lessplain.diagram.edgeLayout
 import com.lessplain.diagram.geometry.DiagramCrossing
 import com.lessplain.diagram.geometry.PlacedEdge
 import com.lessplain.diagram.geometry.diagramCrossings
@@ -48,7 +49,7 @@ class DiagramCrossingsTest {
             graphics.color = UnderstandingUiStyle.canvas
             graphics.fillRect(0, 0, 100, 100)
             viewport?.let { graphics.clip = it }
-            DiagramEdgePainter.paint(graphics, edges, emptySet(), false, 0f, viewport, crossings = crossings)
+            DiagramEdgePainter.paint(graphics, edgeLayout(edges), emptySet(), false, 0f, viewport, crossings = crossings)
         } finally { graphics.dispose() }
         return image
     }

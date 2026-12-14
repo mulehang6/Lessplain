@@ -1,5 +1,6 @@
 package com.lessplain.diagram.controls
 
+import com.lessplain.diagram.edgeLayout
 import com.lessplain.diagram.interaction.candidateEdgeAt
 import com.lessplain.diagram.interaction.edgeTooltipAt
 import com.lessplain.diagram.geometry.PlacedEdge
@@ -63,7 +64,7 @@ class DiagramEdgeEvidenceTest {
                 val path = Path2D.Double().apply { moveTo(10.0, 40.0); lineTo(130.0, 40.0) }
                 val placed = PlacedEdge(GraphEdge("ab", "a", "b", "call", inferred = inferred), path,
                     130.0, 40.0, 120.0, 0.0, 0.0, 0.0, null)
-                DiagramEdgePainter.paint(g, listOf(placed), if (active) setOf("ab") else emptySet(), animate, 0f)
+                DiagramEdgePainter.paint(g, edgeLayout(listOf(placed)), if (active) setOf("ab") else emptySet(), animate, 0f)
             } finally { g.dispose() }
             return image
         }

@@ -13,8 +13,9 @@ internal fun routeOrthogonalCorridor(
     edgeId: String,
     boxes: List<Rectangle2D>,
     obstacles: EdgeRoutingObstacles,
+    occupiedChannels: (Boolean) -> Set<Double>,
 ): List<Point2D.Double>? {
-    fun channels(horizontal: Boolean): List<Double> {
+    fun channels(horizontal: Boolean): DoubleArray {
         val first = if (horizontal) start.y else start.x
         val last = if (horizontal) end.y else end.x
         val middle = (first + last) / 2
@@ -22,21 +23,27 @@ internal fun routeOrthogonalCorridor(
             if (horizontal) listOf(box.minY - 12, box.maxY + 12)
             else listOf(box.minX - 12, box.maxX + 12)
         }
-        val occupied = obstacles.occupiedChannels(edgeId, horizontal).sortedBy { abs(it - middle) }.take(32)
-        return (listOf(first, last) + borders + occupied).distinct().sorted()
+        val occupied = occupiedChannels(horizontal).sortedBy { abs(it - middle) }.take(32)
+        return (listOf(first, last) + borders + occupied).distinct().toDoubleArray().apply { sort() }
     }
     val xs = channels(false)
     val ys = channels(true)
     val columns = xs.size
     val size = columns * ys.size
-    val startIndex = ys.indexOf(start.y) * columns + xs.indexOf(start.x)
-    val endIndex = ys.indexOf(end.y) * columns + xs.indexOf(end.x)
+    val startIndex = ys.binarySearch(start.y) * columns + xs.binarySearch(start.x)
+    val endIndex = ys.binarySearch(end.y) * columns + xs.binarySearch(end.x)
     val distances = DoubleArray(size * 2) { Double.POSITIVE_INFINITY }
     val previous = IntArray(size * 2) { -1 }
     // 同一个网格边的碰撞代价与进入方向无关。缓存只在本次请求、当前障碍集合内有效。
     val weights = DoubleArray(size * 2) { -1.0 }
     data class Step(val state: Int, val distance: Double, val estimate: Double)
-    val pending = PriorityQueue(compareBy<Step> { it.estimate }.thenByDescending { it.distance }.thenBy { it.state })
+    val pending = PriorityQueue<Step> { a, b ->
+        val byBound = a.estimate.compareTo(b.estimate)
+        if (byBound != 0) byBound else {
+            val byDistance = b.distance.compareTo(a.distance)
+            if (byDistance != 0) byDistance else a.state.compareTo(b.state)
+        }
+    }
     for (axis in 0..1) {
         distances[startIndex * 2 + axis] = 0.0
         pending.add(Step(startIndex * 2 + axis, 0.0, 0.0))
@@ -70,7 +77,9 @@ internal fun routeOrthogonalCorridor(
             if (cost >= distances[state]) return
             distances[state] = cost
             previous[state] = step.state
-            pending.add(Step(state, cost, cost + abs(end.x - tx) + abs(end.y - ty)))
+            // 若当前轴无法直达终点，剩余路径至少还要转一次弯。
+            val turn = if (if (axis == 0) ty != end.y else tx != end.x) 8.0 else 0.0
+            pending.add(Step(state, cost, cost + abs(end.x - tx) + abs(end.y - ty) + turn))
         }
         if (x > 0) relax(index - 1, 0)
         if (x + 1 < columns) relax(index + 1, 0)

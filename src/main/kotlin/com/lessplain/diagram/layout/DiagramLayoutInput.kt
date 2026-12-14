@@ -4,7 +4,6 @@ import com.lessplain.diagram.geometry.DiagramTextMetrics
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.structuralEdgeLabels
 import com.lessplain.diagram.routing.DIAGRAM_LANE_GAP
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.branchNodeIds
 import java.awt.Font
@@ -14,19 +13,17 @@ import kotlin.math.max
 internal data class DiagramLayoutInput(
     val graph: UnderstandingGraph,
     val direction: LayoutDirection,
-    val clusters: List<DiagramCluster>,
     val nodeSizes: Map<String, Pair<Double, Double>>,
     val edgeLabels: Map<String, String>,
     val nodeFont: Font = DiagramTextMetrics.font(),
 ) {
     companion object {
         fun prepare(graph: UnderstandingGraph, direction: LayoutDirection,
-            clusters: List<DiagramCluster> = emptyList(),
             labels: Map<String, String> = structuralEdgeLabels(graph)): DiagramLayoutInput {
             val questionIndex = graph.edges.isEmpty() && graph.nodes.all { it.kind == "question" }
             val branches = graph.branchNodeIds()
             val font = DiagramTextMetrics.font()
-            return DiagramLayoutInput(graph, direction, clusters,
+            return DiagramLayoutInput(graph, direction,
                 graph.nodes.associate { it.id to DiagramTextMetrics.nodeSize(it.label, questionIndex, it.id in branches, font) },
                 labels,
                 nodeFont = font,

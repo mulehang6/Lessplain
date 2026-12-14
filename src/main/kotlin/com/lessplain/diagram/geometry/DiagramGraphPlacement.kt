@@ -35,6 +35,7 @@ internal data class UnderstandingGraphLayout(
     val bounds: Rectangle2D.Double,
     val clusters: List<PlacedCluster> = emptyList(),
 ) {
+    val edgesById by lazy { edges.associateBy { it.edge.id } }
     val connections by lazy { groupConnections(this) }
     val crossings: List<DiagramCrossing> by lazy { diagramCrossings(edges) }
 }

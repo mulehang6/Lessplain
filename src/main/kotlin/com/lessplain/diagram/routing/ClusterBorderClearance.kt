@@ -9,12 +9,16 @@ import java.awt.geom.Rectangle2D
 internal class ClusterBorderClearance(
     private val boundsByEdge: Map<String, List<Rectangle2D>>,
 ) {
-    private val segmentsByEdge = boundsByEdge.mapValues { (_, boxes) -> boxes.flatMap(::borders) }
+    // 同一组边框由所有跨组边共享，避免按边重复创建四条边界线。
+    private val segmentsByEdge = buildMap {
+        val cache = java.util.IdentityHashMap<List<Rectangle2D>, List<RoutingSegment>>()
+        for ((id, boxes) in boundsByEdge) put(id, cache.getOrPut(boxes) { boxes.flatMap(::borders) })
+    }
 
     fun bounds(edgeId: String): List<Rectangle2D> = boundsByEdge[edgeId].orEmpty()
 
-    fun blocks(segment: RoutingSegment, edgeId: String): Boolean = segmentsByEdge[edgeId].orEmpty()
-        .any { segment.sharedRun(it, DIAGRAM_LANE_GAP) > 8.0 }
+    fun blocks(segment: RoutingSegment, edgeId: String): Boolean =
+        segment.length > 8.0 && segmentsByEdge[edgeId].orEmpty().any { segment.sharedRun(it, DIAGRAM_LANE_GAP) > 8.0 }
 
     /** 标签同样不能盖住边框；穿组线本身仍可从标签两侧经过。 */
     fun blocksLabel(label: Rectangle2D, edgeId: String): Boolean = segmentsByEdge[edgeId].orEmpty()
@@ -34,6 +38,7 @@ internal fun clusterBorderBounds(
     edges: List<PlacedEdge>,
 ): Map<String, List<Rectangle2D>> {
     val owner = clusters.flatMap { cluster -> cluster.nodeIds.map { it to cluster.id } }.toMap()
+    val bounds = clusters.map { it.bounds }
     return edges.filter { owner[it.edge.from] != owner[it.edge.to] }
-        .associate { it.edge.id to clusters.map { cluster -> cluster.bounds } }
+        .associate { it.edge.id to bounds }
 }

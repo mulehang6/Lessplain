@@ -1,5 +1,6 @@
 package com.lessplain.diagram.render
 
+import com.lessplain.diagram.edgeLayout
 import com.lessplain.diagram.geometry.PlacedEdge
 import com.lessplain.model.GraphEdge
 import java.awt.RenderingHints
@@ -22,7 +23,7 @@ class DiagramEdgePainterTest {
             val image = BufferedImage(130, 110, BufferedImage.TYPE_INT_ARGB)
             val g = image.createGraphics()
             try {
-                DiagramEdgePainter.paint(g, edges, setOf("edge-0", "edge-1"), true, phase,
+                DiagramEdgePainter.paint(g, edgeLayout(edges), setOf("edge-0", "edge-1"), true, phase,
                     choiceIds = setOf("edge-0", "edge-1"), focusedChoice = focus)
             } finally { g.dispose() }
             return image
@@ -84,7 +85,7 @@ class DiagramEdgePainterTest {
         fun render(highlighted: Set<String>, enabled: Boolean, phase: Float): BufferedImage {
             val image = BufferedImage(130, 100, BufferedImage.TYPE_INT_ARGB)
             val g = image.createGraphics()
-            try { DiagramEdgePainter.paint(g, edges, highlighted, enabled, phase) }
+            try { DiagramEdgePainter.paint(g, edgeLayout(edges), highlighted, enabled, phase) }
             finally { g.dispose() }
             return image
         }
@@ -123,7 +124,7 @@ class DiagramEdgePainterTest {
                 g.scale(zoom, zoom)
                 g.clip(visible)
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                DiagramEdgePainter.paint(g, listOf(edge), setOf(edge.edge.id), animated, 3f,
+                DiagramEdgePainter.paint(g, edgeLayout(listOf(edge)), setOf(edge.edge.id), animated, 3f,
                     if (cull) visible else null)
             } finally { g.dispose() }
             return image.getRGB(0, 0, 300, 300, null, 0, 300)

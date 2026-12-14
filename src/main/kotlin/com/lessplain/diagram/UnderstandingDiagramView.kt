@@ -179,11 +179,11 @@ internal class UnderstandingDiagram(
     }
     internal val copyTimer = Timer(1800) { copiedNodeId = null; repaint() }.apply { isRepeats = false }
     internal val cameraTimer = Timer(16) { advanceCamera() }
+    internal val clusterCount: Int = clusterSpecs.size +
+        if (record.graph.nodes.any { node -> clusterSpecs.none { node.id in it.nodeIds } }) 1 else 0
     internal val controls = UnderstandingDiagramControls(this)
     internal var routeNavigation: DiagramRouteNavigation? = null
     internal val clusters: List<PlacedCluster> get() = layout.clusters
-    internal val clusterCount: Int get() = clusterSpecs.size +
-        if (record.graph.nodes.any { node -> clusterSpecs.none { node.id in it.nodeIds } }) 1 else 0
 
     fun setStepActions(previous: (() -> Unit)?, next: (() -> Unit)?) {
         previousStep = previous

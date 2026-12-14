@@ -74,9 +74,8 @@ internal object DiagramCanvasPainter {
                     UnderstandingUiStyle.GROUP_ARC, UnderstandingUiStyle.GROUP_ARC)
                 paintClusterTitle(g, cluster, state.titleState, cluster.id in state.questionClusterIds)
             }
-            DiagramEdgePainter.paint(g, state.layout.edges, state.routeEdgeIds, state.animateFlow,
-                state.flowPhase, visible, state.layout.crossings, state.layout.clusters,
-                state.choiceEdgeIds, state.focusedChoiceEdgeId)
+            DiagramEdgePainter.paint(g, state.layout, state.routeEdgeIds, state.animateFlow,
+                state.flowPhase, visible, choiceIds = state.choiceEdgeIds, focusedChoice = state.focusedChoiceEdgeId)
             DiagramNodePainter.paint(g, state.layout, state.currentNodeId, state.hoveredNodeId,
                 state.questionCounts, state.pendingNoteCounts, state.startIds, state.endIds, state.choiceTargets,
                 state.choicePhase, state.copiedNodeId, visible, state.branchIds, state.draftNoteNodes,

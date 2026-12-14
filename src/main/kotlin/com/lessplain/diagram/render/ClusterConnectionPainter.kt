@@ -13,6 +13,7 @@ internal fun paintFramePorts(
     g: Graphics2D, links: Collection<ClusterConnection>, collapsed: Set<String>,
     highlighted: Set<String>, emphasized: String?, x: (Double) -> Int, y: (Double) -> Int, zoom: Double,
 ) {
+    if (collapsed.isEmpty() || links.isEmpty()) return
     val size = (zoom * 12.0).coerceIn(4.0, 9.0)
     fun marker(p: FramePort, input: Boolean, active: Boolean) {
         val cx = x(p.point.x).toDouble()
@@ -33,9 +34,14 @@ internal fun paintFramePorts(
         g.color = if (active) Theme.accent else Theme.foreground
         g.fill(shape)
     }
-    for (link in links.sortedBy { it.line.edge.id == emphasized }) {
+    fun draw(link: ClusterConnection) {
         val active = link.line.edge.id == emphasized || link.line.edge.id in highlighted
         if (link.from.id in collapsed) link.exit?.let { marker(it, false, active) }
         if (link.to.id in collapsed) link.entry?.let { marker(it, true, active) }
     }
+    var focused: ClusterConnection? = null
+    for (link in links) {
+        if (link.line.edge.id == emphasized) focused = link else draw(link)
+    }
+    focused?.let(::draw)
 }

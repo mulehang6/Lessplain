@@ -16,11 +16,13 @@ internal fun layoutUnderstandingClusters(
 ): UnderstandingGraphLayout = ReadingClusterLayout.layout(graph, clusters, direction)
 
 /** 独立图的布局入口。 */
-internal fun layoutUnderstandingGraph(graph: UnderstandingGraph): UnderstandingGraphLayout =
-    ElkGraphLayoutAdapter.layout(graph, LayoutDirection.VERTICAL)
-
-internal fun layoutUnderstandingGraph(graph: UnderstandingGraph, direction: LayoutDirection): UnderstandingGraphLayout =
-    ElkGraphLayoutAdapter.layout(graph, direction)
+internal fun layoutUnderstandingGraph(
+    graph: UnderstandingGraph,
+    direction: LayoutDirection = LayoutDirection.VERTICAL,
+): UnderstandingGraphLayout {
+    val input = DiagramLayoutInput.prepare(graph, direction)
+    return directClusterLayout(reserveDiagramPorts(input, portCapacity(graph))) ?: ElkGraphLayoutAdapter.layout(input)
+}
 
 /** 节点拖动后重新布线，保留自动布局作为整理时的恢复依据。 */
 internal fun positionUnderstandingNodes(

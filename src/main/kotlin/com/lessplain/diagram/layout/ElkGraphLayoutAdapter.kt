@@ -9,7 +9,6 @@ import com.lessplain.diagram.geometry.roundedEdgePath
 import com.lessplain.diagram.routing.DIAGRAM_LANE_GAP
 import com.lessplain.diagram.routing.repairEdgeRoutes
 import com.lessplain.model.GraphEdge
-import com.lessplain.model.UnderstandingGraph
 import java.awt.geom.AffineTransform
 import java.awt.geom.Path2D
 import java.awt.geom.Point2D
@@ -26,9 +25,6 @@ import org.eclipse.elk.graph.util.ElkGraphUtil
 
 /** 所有 ELK 对象仅存在于此适配器，其余插件代码使用 AWT 几何。 */
 internal object ElkGraphLayoutAdapter {
-    fun layout(graph: UnderstandingGraph, direction: LayoutDirection): UnderstandingGraphLayout =
-        layout(DiagramLayoutInput.prepare(graph, direction))
-
     fun layout(input: DiagramLayoutInput, separateLanes: Boolean = false): UnderstandingGraphLayout {
         val graph = input.graph
         val direction = input.direction

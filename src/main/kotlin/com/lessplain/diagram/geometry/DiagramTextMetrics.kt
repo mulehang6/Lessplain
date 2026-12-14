@@ -19,7 +19,11 @@ internal object DiagramTextMetrics {
     )
     private val lineCache = cache<List<String>>(2048)
     private val sizeCache = cache<Pair<Double, Double>>(1024)
-    private val image = ThreadLocal.withInitial { BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB) }
+    private val fontCache = Collections.synchronizedMap(
+        object : LinkedHashMap<Font, java.awt.FontMetrics>(8, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Font, java.awt.FontMetrics>?) = size > 16
+        },
+    )
 
     /** 历史页和结果通知只准备字体与断行服务，不为尚未打开的图启动 ELK。 */
     fun prepare() {
@@ -32,41 +36,37 @@ internal object DiagramTextMetrics {
 
     fun lines(text: String, width: Int, font: Font = font()): List<String> =
         lineCache.getOrPut(Key(text, font, width, Kind.LINES)) {
-            val graphics = image.get().createGraphics()
-            try {
-                graphics.font = font
-                val metrics = graphics.fontMetrics
-                buildList {
-                    text.split('\n').forEach { paragraph ->
-                        val breaks = BreakIterator.getLineInstance(Locale.ROOT).apply { setText(paragraph) }
-                        var start = breaks.first()
-                        var end = breaks.next()
-                        var line = ""
-                        while (end != BreakIterator.DONE) {
-                            val token = paragraph.substring(start, end)
-                            if (line.isNotEmpty() && metrics.stringWidth(line + token) > width) {
-                                add(line.trimEnd())
-                                line = ""
-                            }
-                            if (metrics.stringWidth(token.trimStart()) <= width) {
-                                line += if (line.isEmpty()) token.trimStart() else token
-                            } else {
-                                // 单个标识符超过节点宽度时才按码点拆分，不拆开普通英文词。
-                                token.codePoints().forEach { point ->
-                                    val character = String(Character.toChars(point))
-                                    if (line.isNotEmpty() && metrics.stringWidth(line + character) > width) {
-                                        add(line.trimEnd())
-                                        line = character
-                                    } else line += character
-                                }
-                            }
-                            start = end
-                            end = breaks.next()
+            val metrics = metrics(font)
+            buildList {
+                text.split('\n').forEach { paragraph ->
+                    val breaks = BreakIterator.getLineInstance(Locale.ROOT).apply { setText(paragraph) }
+                    var start = breaks.first()
+                    var end = breaks.next()
+                    var line = ""
+                    while (end != BreakIterator.DONE) {
+                        val token = paragraph.substring(start, end)
+                        if (line.isNotEmpty() && metrics.stringWidth(line + token) > width) {
+                            add(line.trimEnd())
+                            line = ""
                         }
-                        add(line.trimEnd())
+                        if (metrics.stringWidth(token.trimStart()) <= width) {
+                            line += if (line.isEmpty()) token.trimStart() else token
+                        } else {
+                            // 单个标识符超过节点宽度时才按码点拆分，不拆开普通英文词。
+                            token.codePoints().forEach { point ->
+                                val character = String(Character.toChars(point))
+                                if (line.isNotEmpty() && metrics.stringWidth(line + character) > width) {
+                                    add(line.trimEnd())
+                                    line = character
+                                } else line += character
+                            }
+                        }
+                        start = end
+                        end = breaks.next()
                     }
+                    add(line.trimEnd())
                 }
-            } finally { graphics.dispose() }
+            }
         }
 
     fun nodeSize(label: String, question: Boolean, branch: Boolean = false, font: Font = font()): Pair<Double, Double> {
@@ -89,8 +89,8 @@ internal object DiagramTextMetrics {
         }
     }
 
-    fun metrics(font: Font): java.awt.FontMetrics {
-        val graphics = image.get().createGraphics()
-        return try { graphics.getFontMetrics(font) } finally { graphics.dispose() }
+    fun metrics(font: Font): java.awt.FontMetrics = fontCache.getOrPut(font) {
+        val graphics = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
+        try { graphics.getFontMetrics(font) } finally { graphics.dispose() }
     }
 }

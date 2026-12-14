@@ -1,7 +1,7 @@
 package com.lessplain.diagram.render
 
 import com.lessplain.diagram.geometry.DiagramTextMetrics
-import com.lessplain.diagram.geometry.PlacedCluster
+import com.lessplain.diagram.geometry.UnderstandingGraphLayout
 import com.lessplain.diagram.geometry.PlacedEdge
 import com.lessplain.diagram.geometry.visibleEdgeLabel
 import com.lessplain.diagram.geometry.DiagramCrossing
@@ -22,11 +22,12 @@ internal object DiagramEdgePainter {
     private val labelColor get() = UnderstandingUiStyle.muted
     private val choiceColor get() = UnderstandingUiStyle.warning
     private val dashPattern = floatArrayOf(10f, 10f)
+    private val normalStroke = BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
 
-    fun paint(g: Graphics2D, edges: List<PlacedEdge>, routeIds: Set<String>, animate: Boolean,
-        phase: Float, visible: Rectangle2D? = null, crossings: List<DiagramCrossing> = emptyList(),
-        clusters: List<PlacedCluster> = emptyList(), choiceIds: Set<String> = emptySet(),
-        focusedChoice: String? = null) {
+    fun paint(g: Graphics2D, layout: UnderstandingGraphLayout, routeIds: Set<String>, animate: Boolean,
+        phase: Float, visible: Rectangle2D? = null, crossings: List<DiagramCrossing> = layout.crossings,
+        choiceIds: Set<String> = emptySet(), focusedChoice: String? = null) {
+        val edges = layout.edges
         g.font = DiagramTextMetrics.font()
         val pixelMargin = 1.0 / kotlin.math.hypot(g.transform.scaleX, g.transform.shearY).coerceAtLeast(0.01)
         val clipping = visible?.let {
@@ -34,13 +35,11 @@ internal object DiagramEdgePainter {
                 it.width + pixelMargin * 2, it.height + pixelMargin * 2)
         }
         // 远距离总览时跨组连线至少保留一个屏幕像素的可见宽度。
-        val cross = if (pixelMargin > 1.0 && clusters.size > 1) clusters.flatMap { c ->
-            c.nodeIds.map { it to c.id }
-        }.toMap() else emptyMap()
+        val cross = if (pixelMargin > 1.0) layout.connections.keys else emptySet()
         fun thickness(edge: PlacedEdge): Float {
             val id = edge.edge.id
             val width = when (id) { focusedChoice -> 4f; in choiceIds -> 2.8f; in routeIds -> 2.4f; else -> 1.2f }
-            if (cross[edge.edge.from] == cross[edge.edge.to]) return width
+            if (id !in cross) return width
             val scale = pixelMargin.toFloat()
             return maxOf(width, when (id) {
                 focusedChoice -> 2.4f * scale
@@ -48,39 +47,49 @@ internal object DiagramEdgePainter {
                 else -> scale.coerceAtMost(4f)
             })
         }
-        edges.sortedBy { priority(it.edge.id, routeIds, choiceIds, focusedChoice) }.forEach { placed ->
-            if (clipping != null && !clipping.intersects(placed.paintBounds)) return@forEach
-            val candidate = placed.edge.id in choiceIds
-            val focused = placed.edge.id == focusedChoice
-            val active = placed.edge.id in routeIds && !candidate
-            g.color = when { focused -> routeColor; candidate -> choiceColor; active -> routeColor; else -> edgeColor }
-            g.stroke = edgeStroke(placed.edge.inferred == true, thickness(placed))
-            g.draw(placed.path)
-            g.stroke = BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-            g.draw(placed.arrowPath)
-            if (active && animate) {
-                g.color = flowColor
-                g.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f, dashPattern, phase)
+        // 按原顺序分层描边。流动动画只改变虚线相位，不必逐帧排序或重建边索引。
+        val flow = if (animate && routeIds.isNotEmpty())
+            BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 10f, dashPattern, phase) else null
+        fun paintLayer(layer: Int) {
+            for (placed in edges) {
+                if (priority(placed.edge.id, routeIds, choiceIds, focusedChoice) != layer) continue
+                if (clipping != null && !clipping.intersects(placed.paintBounds)) continue
+                val candidate = placed.edge.id in choiceIds
+                val focused = placed.edge.id == focusedChoice
+                val active = placed.edge.id in routeIds && !candidate
+                g.color = when { focused -> routeColor; candidate -> choiceColor; active -> routeColor; else -> edgeColor }
+                g.stroke = edgeStroke(placed.edge.inferred == true, thickness(placed))
                 g.draw(placed.path)
+                g.stroke = normalStroke
+                g.draw(placed.arrowPath)
+                if (active && flow != null) {
+                    g.color = flowColor
+                    g.stroke = flow
+                    g.draw(placed.path)
+                }
             }
         }
-        paintBridges(g, edges, crossings, routeIds, clusters, clipping, choiceIds, focusedChoice, ::thickness)
+        paintLayer(0)
+        if (routeIds.isNotEmpty()) paintLayer(1)
+        if (choiceIds.isNotEmpty()) paintLayer(2)
+        if (focusedChoice != null) paintLayer(3)
+        paintBridges(g, layout, crossings, routeIds, clipping, choiceIds, focusedChoice, ::thickness)
         edges.forEach { placed ->
             val active = placed.edge.id in routeIds
             val candidate = placed.edge.id in choiceIds
             val focused = placed.edge.id == focusedChoice
             val label = placed.layoutLabel ?: visibleEdgeLabel(placed.edge, active || candidate || focused) ?: return@forEach
-            val bounds = edgeLabelBounds(placed, label) ?: return@forEach
+            val bounds = placed.resolvedLabelBounds ?: edgeLabelBounds(placed, label) ?: return@forEach
             if (clipping == null || clipping.intersects(bounds)) paintEdgeLabel(g, label, bounds, active, candidate, focused)
         }
     }
 
     /** 用小圆弧区分几何交叉和图中的连接点。 */
-    private fun paintBridges(g: Graphics2D, edges: List<PlacedEdge>, crossings: List<DiagramCrossing>,
-        highlighted: Set<String>, clusters: List<PlacedCluster>, visible: Rectangle2D?,
+    private fun paintBridges(g: Graphics2D, layout: UnderstandingGraphLayout, crossings: List<DiagramCrossing>,
+        highlighted: Set<String>, visible: Rectangle2D?,
         choiceIds: Set<String>, focusedChoice: String?, thickness: (PlacedEdge) -> Float) {
         if (crossings.isEmpty()) return
-        val byId = edges.associateBy { it.edge.id }
+        val byId = layout.edgesById
         for (crossing in crossings) {
             val point = crossing.point
             if (visible != null && !visible.intersects(point.x - 8, point.y - 8, 16.0, 16.0)) continue
@@ -93,7 +102,7 @@ internal object DiagramEdgePainter {
                 if (horizontal) { moveTo(point.x - 5, point.y); quadTo(point.x, point.y - 7, point.x + 5, point.y) }
                 else { moveTo(point.x, point.y - 5); quadTo(point.x + 7, point.y, point.x, point.y + 5) }
             }
-            g.color = if (clusters.any { it.bounds.contains(point) })
+            g.color = if (layout.clusters.any { it.bounds.contains(point) })
                 UnderstandingUiStyle.group else background
             g.stroke = BasicStroke(maxOf(7f, thickness(top) + 3f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
             if (horizontal) g.drawLine((point.x - 5).toInt(), point.y.toInt(), (point.x + 5).toInt(), point.y.toInt())
@@ -113,7 +122,7 @@ internal object DiagramEdgePainter {
     internal fun edgeStroke(inferred: Boolean, width: Float): BasicStroke =
         if (inferred) BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
             10f, floatArrayOf(5f, 4f), 0f)
-        else BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        else if (width == 1.2f) normalStroke else BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
 
     private fun paintEdgeLabel(g: Graphics2D, label: String, bounds: Rectangle2D.Double, active: Boolean,
         candidate: Boolean, focused: Boolean) {

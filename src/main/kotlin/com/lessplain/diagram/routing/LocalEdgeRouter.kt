@@ -66,13 +66,11 @@ internal class LocalEdgeRouter(
                 }
             }
             if (!fixed && edgeObstacles[original.edge.id].isNullOrEmpty()) continue
-            val boxes = nodes.values.map { it.bounds } + extras + edgeObstacles[original.edge.id].orEmpty() +
-                obstacles.clusterBounds(original.edge.id)
             for ((sourceSide, targetSide) in pairs) {
                 for (variant in corridors) {
                     val shell = candidates(original, variant, sourceSide, targetSide, lanes).first()
                     val corridor = routeOrthogonalCorridor(shell[1], shell[shell.lastIndex - 1],
-                        original.edge.id, boxes, obstacles) ?: continue
+                        original.edge.id, lanes.boxes, obstacles, lanes::occupied) ?: continue
                     consider(listOf(shell.first()) + corridor + shell.last(), fallback)?.let { return it }
                 }
             }
@@ -126,14 +124,12 @@ internal class LocalEdgeRouter(
             val b = if (horizontal) end.y else end.x
             return lanes.nearest(horizontal, a, b, variant)
         }
-        val horizontalChannels = channels(true)
-        val verticalChannels = channels(false)
         if (vertical && !self) {
-            horizontalChannels.forEach { y -> yield(path(Point2D.Double(start.x, y), Point2D.Double(end.x, y))) }
-            verticalChannels.forEach { x -> yield(path(Point2D.Double(x, start.y), Point2D.Double(x, end.y))) }
+            channels(true).forEach { y -> yield(path(Point2D.Double(start.x, y), Point2D.Double(end.x, y))) }
+            channels(false).forEach { x -> yield(path(Point2D.Double(x, start.y), Point2D.Double(x, end.y))) }
         } else {
-            verticalChannels.forEach { x -> yield(path(Point2D.Double(x, start.y), Point2D.Double(x, end.y))) }
-            horizontalChannels.forEach { y -> yield(path(Point2D.Double(start.x, y), Point2D.Double(end.x, y))) }
+            channels(false).forEach { x -> yield(path(Point2D.Double(x, start.y), Point2D.Double(x, end.y))) }
+            channels(true).forEach { y -> yield(path(Point2D.Double(start.x, y), Point2D.Double(end.x, y))) }
         }
     }
 
@@ -142,14 +138,21 @@ internal class LocalEdgeRouter(
         private val horizontal by lazy(LazyThreadSafetyMode.NONE) { collect(true) }
         private val vertical by lazy(LazyThreadSafetyMode.NONE) { collect(false) }
 
-        private fun collect(horizontal: Boolean): List<Double> = buildSet {
-            val boxes = nodes.values.map { it.bounds } + extras + edgeObstacles[edge.edge.id].orEmpty() +
+        // 同一条边的候选和 A* 使用同一份障碍。在这条边选定前，场景不会改变。
+        val boxes by lazy(LazyThreadSafetyMode.NONE) {
+            nodes.values.map { it.bounds } + extras + edgeObstacles[edge.edge.id].orEmpty() +
                 obstacles.clusterBounds(edge.edge.id)
+        }
+        private val rows by lazy(LazyThreadSafetyMode.NONE) { obstacles.occupiedChannels(edge.edge.id, true) }
+        private val columns by lazy(LazyThreadSafetyMode.NONE) { obstacles.occupiedChannels(edge.edge.id, false) }
+        fun occupied(horizontal: Boolean) = if (horizontal) rows else columns
+
+        private fun collect(horizontal: Boolean): List<Double> = buildSet {
             for (box in boxes) {
                 add((if (horizontal) box.minY else box.minX) - 24)
                 add((if (horizontal) box.maxY else box.maxX) + 24)
             }
-            addAll(obstacles.occupiedChannels(edge.edge.id, horizontal))
+            addAll(occupied(horizontal))
             for (line in edge.segments) {
                 val v = if (horizontal) line.y1 else line.x1
                 add(v - 12)
@@ -161,10 +164,35 @@ internal class LocalEdgeRouter(
             val base = if (across) horizontal else vertical
             val mid = (a + b) / 2
             val right = base.binarySearch(mid).let { if (it < 0) -it - 1 else it }
-            val nearby = base.subList((right - 24).coerceAtLeast(0), (right + 24).coerceAtMost(base.size))
-            val local = listOf(mid + variant, a - 24, a + 24, b - 24, b + 24)
-            val ordered = (nearby + local).distinct().sortedWith(compareBy<Double> { abs(it - mid) }.thenBy { it })
-            return (ordered.take(24) + minOf(base.first(), local.min()) + maxOf(base.last(), local.max())).distinct()
+            // 有序通道自中点向两侧归并，局部候选与常规通道使用相同的距离和坐标顺序。
+            val local = doubleArrayOf(mid + variant, a - 24, a + 24, b - 24, b + 24)
+            local.sort()
+            var left = right - 1
+            var next = right
+            var extra = local.binarySearch(mid).let { if (it < 0) -it - 1 else it }
+            var before = extra - 1
+            val result = ArrayList<Double>(26)
+            fun append(value: Double) {
+                if (result.isEmpty() || result.last() != value) result.add(value)
+            }
+            while (result.size < 24) {
+                val low = maxOf(if (left >= 0) base[left] else Double.NEGATIVE_INFINITY,
+                    if (before >= 0) local[before] else Double.NEGATIVE_INFINITY)
+                val high = minOf(if (next < base.size) base[next] else Double.POSITIVE_INFINITY,
+                    if (extra < local.size) local[extra] else Double.POSITIVE_INFINITY)
+                val value = if (mid - low <= high - mid) low else high
+                if (!value.isFinite()) break
+                append(value)
+                if (left >= 0 && base[left] == value) left--
+                if (before >= 0 && local[before] == value) before--
+                if (next < base.size && base[next] == value) next++
+                if (extra < local.size && local[extra] == value) extra++
+            }
+            val min = minOf(base.first(), local.first())
+            val max = maxOf(base.last(), local.last())
+            if (min !in result) result.add(min)
+            if (max !in result) result.add(max)
+            return result
         }
     }
 

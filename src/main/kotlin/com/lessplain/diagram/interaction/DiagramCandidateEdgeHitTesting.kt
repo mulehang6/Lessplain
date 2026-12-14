@@ -10,21 +10,32 @@ import java.awt.geom.Point2D
 
 /** 优先命中标签，共用连线段不能替用户猜测平行候选。 */
 internal fun candidateEdgeAt(edges: List<PlacedEdge>, ids: Set<String>?, point: Point2D, tolerance: Double): String? {
-    val candidates = edges.filter { ids == null || it.edge.id in ids }
-    val labels = candidates.filter { it.resolvedLabelBounds?.contains(point) == true }
-    if (labels.isNotEmpty()) return labels.singleOrNull()?.edge?.id
-    val distances = candidates.mapNotNull { edge ->
+    var label: String? = null
+    var nearest: String? = null
+    var best = Double.POSITIVE_INFINITY
+    var second = Double.POSITIVE_INFINITY
+    for (edge in edges) {
+        val id = edge.edge.id
+        if (ids != null && id !in ids) continue
+        if (edge.resolvedLabelBounds?.contains(point) == true) {
+            if (label != null) return null
+            label = id
+        }
+        if (label != null) continue
         val bounds = edge.paintBounds
         if (point.x < bounds.minX - tolerance || point.x > bounds.maxX + tolerance ||
-            point.y < bounds.minY - tolerance || point.y > bounds.maxY + tolerance) return@mapNotNull null
+            point.y < bounds.minY - tolerance || point.y > bounds.maxY + tolerance) continue
         val distance = edge.segments.minOfOrNull {
             Line2D.ptSegDist(it.x1, it.y1, it.x2, it.y2, point.x, point.y)
-        } ?: return@mapNotNull null
-        (edge.edge.id to distance).takeIf { distance <= tolerance }
-    }.sortedBy { it.second }
-    val nearest = distances.firstOrNull() ?: return null
-    if (distances.size > 1 && kotlin.math.abs(distances[1].second - nearest.second) < 0.001) return null
-    return nearest.first
+        } ?: continue
+        if (distance > tolerance) continue
+        if (distance < best) {
+            second = best
+            best = distance
+            nearest = id
+        } else if (distance < second) second = distance
+    }
+    return label ?: nearest?.takeIf { second - best >= 0.001 }
 }
 
 internal fun UnderstandingDiagram.candidateEdgeAt(point: Point): String? {
@@ -38,7 +49,7 @@ internal fun UnderstandingDiagram.edgeAt(point: Point): com.lessplain.model.Grap
     if (nodeAt(point) != null || clusterEditAt(point) != null) return null
     val id = candidateEdgeAt(layout.edges, null,
         screenToWorld(point), 6.0 / zoom) ?: return null
-    return record.graph.edges.firstOrNull { it.id == id }
+    return layout.edgesById[id]?.edge
 }
 
 internal fun UnderstandingDiagram.edgeTooltipAt(point: Point): String? = edgeAt(point)?.let {

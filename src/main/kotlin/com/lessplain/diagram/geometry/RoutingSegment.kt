@@ -27,7 +27,12 @@ internal data class RoutingSegment(val x1: Double, val y1: Double, val x2: Doubl
         else -> 0.0
     }
 
-    fun crosses(rectangle: Rectangle2D): Boolean = rectangle.intersectsLine(x1, y1, x2, y2)
+    /** 保持 Rectangle2D 的闭边界语义。直段占绝大多数，仅圆角的斜段需要裁线。 */
+    fun crosses(rectangle: Rectangle2D): Boolean {
+        if (rectangle.isEmpty || max(x1, x2) < rectangle.minX || min(x1, x2) > rectangle.maxX ||
+            max(y1, y2) < rectangle.minY || min(y1, y2) > rectangle.maxY) return false
+        return x1 == x2 || y1 == y2 || rectangle.intersectsLine(x1, y1, x2, y2)
+    }
 }
 
 /** 冲突检测、标签放置和布线质量测试共用的几何规则。 */

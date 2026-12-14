@@ -153,17 +153,25 @@ internal class EdgeRoutingObstacles(
     }
 
     /** 简单折线路径失败时，利用已有通道和标签边界提供替代网格通道。 */
-    fun occupiedChannels(edgeId: String, horizontal: Boolean): List<Double> = reservations
-        .filterKeys { it != edgeId }.values.flatten().flatMap { reservation ->
-            val segment = reservation.segment
-            when {
-                segment == null -> if (horizontal) listOf(reservation.bounds.minY - 12, reservation.bounds.maxY + 12)
-                    else listOf(reservation.bounds.minX - 12, reservation.bounds.maxX + 12)
-                horizontal && abs(segment.y1 - segment.y2) < 0.01 -> listOf(segment.y1 - 12, segment.y1 + 12)
-                !horizontal && abs(segment.x1 - segment.x2) < 0.01 -> listOf(segment.x1 - 12, segment.x1 + 12)
-                else -> emptyList()
+    fun occupiedChannels(edgeId: String, horizontal: Boolean): Set<Double> = buildSet {
+        for ((id, reserved) in reservations) {
+            if (id == edgeId) continue
+            for (area in reserved) {
+                val line = area.segment
+                if (line == null) {
+                    val box = area.bounds
+                    add((if (horizontal) box.minY else box.minX) - 12)
+                    add((if (horizontal) box.maxY else box.maxX) + 12)
+                } else {
+                    val v = if (horizontal) line.y1 else line.x1
+                    if (abs(v - (if (horizontal) line.y2 else line.x2)) < 0.01) {
+                        add(v - 12)
+                        add(v + 12)
+                    }
+                }
             }
-        }.distinct()
+        }
+    }
 
     private fun interior(bounds: Rectangle2D): Rectangle2D = Rectangle2D.Double(
         bounds.x + 0.5, bounds.y + 0.5, max(0.0, bounds.width - 1), max(0.0, bounds.height - 1),

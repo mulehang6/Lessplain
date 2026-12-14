@@ -1,5 +1,6 @@
 package com.lessplain.diagram.layout
 
+import com.lessplain.diagram.edgeLayout
 import com.lessplain.diagram.geometry.edgeLabelBounds
 import com.lessplain.diagram.geometry.structuralEdgeLabels
 import com.lessplain.diagram.geometry.visibleEdgeLabel
@@ -45,7 +46,7 @@ class DiagramEdgeLabelPolicyTest {
         val g = image.createGraphics()
         try {
             g.translate(100, 100)
-            DiagramEdgePainter.paint(g, listOf(placed), emptySet(), false, 0f, choiceIds = setOf(edge.id))
+            DiagramEdgePainter.paint(g, edgeLayout(listOf(placed)), emptySet(), false, 0f, choiceIds = setOf(edge.id))
         } finally { g.dispose() }
         val x = (label.centerX + 100).toInt()
         val y = (label.centerY + 100).toInt()
