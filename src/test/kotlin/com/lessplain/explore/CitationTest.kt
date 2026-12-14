@@ -1,5 +1,6 @@
 package com.lessplain.explore
 
+import com.lessplain.storage.recordHeaders
 import com.lessplain.tutorial.TutorialMcpFixture
 import com.lessplain.storage.getRecordVersion
 import com.lessplain.storage.updateDisplayTitle
@@ -54,7 +55,7 @@ class CitationTest {
                 put("nodeId", "flow")
             }
             assertTrue(f.invoke("lessplain_graph_create", create("失效版本", id, bad)).isError)
-            assertEquals(2, f.graphs.repository.recentRecords().size)
+            assertEquals(2, f.graphs.repository.recordHeaders("", 0, 0).total)
             f.graphs.repository.updateDisplayTitle(origin, "新版标题")
             val pinned = f.graphs.related(graph, node, false).first()
             assertTrue(pinned.origin && pinned.historical)

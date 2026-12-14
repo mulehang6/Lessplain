@@ -60,7 +60,9 @@ class UnderstandingPanelDataTest {
             assertEquals(browse, canvas.initialBrowse)
             val history = readUnderstandingPanelData(repository,
                 UnderstandingPanelRequest(PanelPage.HISTORY, root.id, null, emptyList(), "标题"))
-            assertEquals(listOf(root), history.history.records)
+            assertEquals(listOf(root.id), history.history.records.map { it.id })
+            assertEquals(root.question, history.history.records.single().title)
+            assertEquals(null, history.history.preview)
             assertTrue(history.hierarchy.isEmpty())
         }
     }

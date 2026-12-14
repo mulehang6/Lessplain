@@ -1,5 +1,6 @@
 package com.lessplain
 
+import com.lessplain.storage.recordHeaders
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.model.Evidence
 import com.lessplain.model.GraphNode
@@ -46,12 +47,12 @@ class SourceAnchorValidationTest {
                     assertFailsWith<UnderstandingInputException>(path) {
                         core.present(4, "invalid-path", "测试", graph, "root")
                     }
-                    assertTrue(repository.recentRecords().isEmpty())
+                    assertTrue(repository.recordHeaders("", 0, 100).items.isEmpty())
                 }
             }
             val valid = UnderstandingGraph(listOf(GraphNode("a", "A", anchor = anchor)), emptyList())
             val record = core.present(4, "invalid-path", "测试", valid, "root")
-            assertEquals(listOf(record.id), repository.recentRecords().map { it.id })
+            assertEquals(listOf(record.id), repository.recordHeaders("", 0, 100).items.map { it.id })
         }
     }
 }

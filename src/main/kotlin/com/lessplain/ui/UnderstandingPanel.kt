@@ -142,10 +142,8 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         val split = service.panelDisplay.split
         val pending = service.resultInbox.pending()
         loader.request {
-            val data = readUnderstandingPanelData(service.repository, next, pending)
-            (data.history.records + listOfNotNull(data.selected, data.displayed)).forEach(service.storage::remember)
-            data.hierarchy.flatMap { it.layers }.distinctBy { it.recordId }.forEach { service.storage.loadRecord(it.recordId) }
-            data.hierarchyRootId?.let { service.storage.loadRecord(it) }
+            val data = readUnderstandingPanelData(service.repository, next, pending, service.storage::remember)
+            listOfNotNull(data.history.preview, data.selected, data.displayed).forEach(service.storage::remember)
             data.displayed?.let { service.storage.rememberBrowse(it.id, data.initialBrowse ?: service.storage.loadBrowse(it.id)) }
             val questionCanvas = next.layers.lastOrNull()?.let { layer ->
                 data.displayed?.let { record ->
@@ -204,7 +202,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                 } else {
                     updateHistory(Result.success(data))
                     if (historyPage == 0 && historySearch.isBlank() && prepared.request.filePath == null) {
-                        service.prepareLayout(data.history.records.firstOrNull(), content.width)
+                        service.prepareLayout(data.history.preview, content.width)
                     }
                 }
                 return@onSuccess

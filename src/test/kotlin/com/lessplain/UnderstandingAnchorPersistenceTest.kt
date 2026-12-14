@@ -1,5 +1,6 @@
 package com.lessplain
 
+import com.lessplain.storage.recordHeaders
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.ide.source.AnchorSourceSnapshot
 import com.lessplain.ide.source.validateGraphAnchors
@@ -58,7 +59,7 @@ class UnderstandingAnchorPersistenceTest {
             assertEquals(root.resolve(".idea/lessplain/understanding.db"), repository.databasePath)
             assertTrue(Files.exists(repository.databasePath))
             assertTrue(Files.exists(repository.databasePath.parent.resolve("writer.lock")))
-            assertTrue(repository.recentRecords().isEmpty())
+            assertTrue(repository.recordHeaders("", 0, 100).items.isEmpty())
         }
         assertEquals("旧数据", Files.readString(old))
     }
@@ -99,7 +100,7 @@ class UnderstandingAnchorPersistenceTest {
                 core.present(4, "answer", note.text, graph, "child", questionId = note.id)
             }
             assertEquals("pending", repository.getQuestion(note.id).status)
-            assertEquals(1, repository.recentRecords().size)
+            assertEquals(1, repository.recordHeaders("", 0, 0).total)
             assertFailsWith<UnderstandingInputException> { core.revise(4, "bad-revise", parent.question, graph, parent.id, 1) }
             assertEquals(1, repository.getRecord(parent.id).revision)
             content = "fun submit() { save() }"
@@ -107,7 +108,7 @@ class UnderstandingAnchorPersistenceTest {
             assertFalse(repository.questionsForRecord(parent.id).any { it.id == note.id && it.status == "pending" })
             content = "changed"
             assertEquals(answer, core.present(4, "answer", note.text, graph, "child", questionId = note.id))
-            assertEquals(2, repository.recentRecords().size)
+            assertEquals(2, repository.recordHeaders("", 0, 0).total)
         }
     }
 }

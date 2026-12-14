@@ -1,5 +1,7 @@
 package com.lessplain
 
+import com.lessplain.storage.recordHeaders
+import com.lessplain.storage.historyRows
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
@@ -49,8 +51,8 @@ class UnderstandingRecordMutationsTest {
             assertEquals("参数值从哪里来", repository.getRecord(saved.id).displayTitle)
         }
         UnderstandingRepository(root).use { reopened ->
-            assertEquals("参数值从哪里来", reopened.recentRootRecords().single().displayTitle)
-            assertEquals(2, reopened.getRecord(reopened.recentRootRecords().single().id).revision)
+            assertEquals("参数值从哪里来", reopened.historyRows("", 1, 0).single().record.title)
+            assertEquals(2, reopened.getRecord(reopened.historyRows("", 1, 0).single().record.id).revision)
         }
     }
 
@@ -87,13 +89,13 @@ class UnderstandingRecordMutationsTest {
             val removed = repository.deleteRootRecord(parent.id)
             assertEquals(2, removed.recordIds.size)
             assertTrue(questionId in removed.questionIds)
-            assertTrue(repository.recentRootRecords().isEmpty())
+            assertTrue(repository.historyRows("", 1, 0).isEmpty())
             assertFailsWith<UnderstandingInputException> {
                 core.present(4, "root-write", "参数流向", graph, "root")
             }
         }
         UnderstandingRepository(root).use { reopened ->
-            assertTrue(reopened.recentRootRecords().isEmpty())
+            assertTrue(reopened.historyRows("", 1, 0).isEmpty())
             assertFailsWith<UnderstandingInputException> { reopened.getRecord(rootId) }
             assertFailsWith<UnderstandingInputException> { reopened.getQuestion(questionId) }
             assertFalse(reopened.readOnly)
@@ -112,7 +114,7 @@ class UnderstandingRecordMutationsTest {
             assertFailsWith<UnderstandingInputException> {
                 racing.present(4, "explicit-child", "子图", graph, "explicit", context.token, parentId = parent.id)
             }
-            assertTrue(repository.recentRecords().isEmpty())
+            assertTrue(repository.recordHeaders("", 0, 100).items.isEmpty())
             repository.connect().use { db -> db.createStatement().use { statement ->
                 statement.executeQuery("SELECT COUNT(*) FROM requests WHERE request_id='explicit-child'").use { rows ->
                     rows.next(); assertEquals(0, rows.getInt(1))
@@ -138,7 +140,7 @@ class UnderstandingRecordMutationsTest {
             assertFailsWith<UnderstandingInputException> {
                 racing.present(4, "stale-source-child", "失效来源", graph, "explicit", removed.token, parentId = parent.id)
             }
-            assertEquals(setOf(parent.id, child.id), repository.recentRecords().map { it.id }.toSet())
+            assertEquals(setOf(parent.id, child.id), repository.recordHeaders("", 0, 100).items.map { it.id }.toSet())
         }
     }
 

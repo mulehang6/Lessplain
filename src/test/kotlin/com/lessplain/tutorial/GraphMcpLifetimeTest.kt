@@ -1,5 +1,6 @@
 package com.lessplain.tutorial
 
+import com.lessplain.storage.recordHeaders
 import com.lessplain.storage.deleteRootRecord
 import com.lessplain.tutorial.persistence.TutorialStore
 import kotlin.test.*
@@ -34,7 +35,7 @@ class GraphMcpLifetimeTest {
             assertTrue(fixture.invoke("lessplain_graph_create", create).isError)
             assertTrue(fixture.invoke("lessplain_graph_update", revise).isError)
             assertTrue(fixture.invoke("lessplain_graph_update", feedback).isError)
-            assertTrue(fixture.graphs.repository.recentRecords().isEmpty())
+            assertTrue(fixture.graphs.repository.recordHeaders("", 0, 100).items.isEmpty())
         }
     }
     @Test fun `invalid cached replies use the structured MCP error envelope`() {

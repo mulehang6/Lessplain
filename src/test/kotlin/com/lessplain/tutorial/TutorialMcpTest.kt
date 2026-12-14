@@ -1,5 +1,6 @@
 package com.lessplain.tutorial
 
+import com.lessplain.storage.questionsPage
 import com.intellij.mcpserver.*
 import com.intellij.mcpserver.impl.McpServerService
 import com.intellij.mcpserver.impl.util.asTools
@@ -157,7 +158,7 @@ class TutorialMcpTest {
             val feedback = graphs.core.prepareQuestion("这是测试缺陷反馈", frozen.token).question
             call("lessplain_graph_update", """{"feedbackIds":["${feedback.id}"]}""")
             call("lessplain_graph_update", """{"feedbackIds":["${feedback.id}"]}""")
-            assertTrue(graphs.repository.recentQuestions().none { it.id == feedback.id })
+            assertTrue(graphs.repository.questionsPage(null, "", false, 0, 100).items.none { it.id == feedback.id })
             call("lessplain_graph_read", """{"id":"$graphId"}""")
 
             val transactionalContext = graphs.core.captureContext(graphId, "flow", graphs.repository.getRecord(graphId).graph.nodes.single().anchor)

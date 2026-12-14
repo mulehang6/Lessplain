@@ -1,5 +1,8 @@
 package com.lessplain
 
+import com.lessplain.storage.recordHeaders
+import com.lessplain.storage.questionsPage
+import com.lessplain.storage.historyRows
 import com.lessplain.core.StaticExplorer
 import com.lessplain.core.StepResult
 import com.lessplain.core.UnderstandingCore
@@ -65,17 +68,16 @@ class UnderstandingCoreTest {
 
         assertEquals("pending", repository.getQuestion(prepared.question.id).status)
         assertEquals(source.token, repository.getQuestion(prepared.question.id).contextToken)
-        assertEquals(prepared.question.id, repository.questionsForContext(source.token).single().id)
         repository.saveBrowseState(BrowseState(rootRecord.id, nodeId = "yes", staticPath = listOf("e-yes"), zoom = 1.5, panX = 10.0, panY = 15.0, hasPan = true))
         repository.close()
 
         UnderstandingRepository(root).use { reopened ->
             assertEquals(graphContext.token, reopened.getContext(graphContext.token).token)
             assertEquals(child.id, reopened.getRecord(child.id).id)
-            assertEquals(2, reopened.recentRecords().size)
-            assertEquals(listOf(rootRecord.id), reopened.recentRootRecords().map { it.id })
-            assertEquals(listOf(rootRecord.id), reopened.recentRootRecords("这条分支").map { it.id })
-            assertTrue(reopened.recentQuestions("为什么保存").any { it.id == prepared.question.id })
+            assertEquals(2, reopened.recordHeaders("", 0, 0).total)
+            assertEquals(listOf(rootRecord.id), reopened.historyRows("", 100, 0).map { it.record.id })
+            assertEquals(listOf(rootRecord.id), reopened.historyRows("这条分支", 100, 0).map { it.record.id })
+            assertTrue(reopened.questionsPage(null, "pending", false, 0, 100).items.any { it.id == prepared.question.id && it.text == "为什么保存？" })
             assertEquals("yes", reopened.getBrowseState(rootRecord.id)?.nodeId)
             assertEquals(1.5, reopened.getBrowseState(rootRecord.id)?.zoom)
             assertEquals(10.0, reopened.getBrowseState(rootRecord.id)?.panX)

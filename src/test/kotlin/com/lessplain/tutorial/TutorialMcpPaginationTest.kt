@@ -1,5 +1,6 @@
 package com.lessplain.tutorial
 
+import com.lessplain.storage.historyRows
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
@@ -34,7 +35,7 @@ class TutorialMcpPaginationTest {
             }
             val literal = test.call("lessplain_graph_read", buildJsonObject { put("query", "USE_50%!") })
             assertEquals("literal", literal["items"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
-            assertEquals(listOf("literal"), repository.recentRootRecords("USE_50%!").map { it.id })
+            assertEquals(listOf("literal"), repository.historyRows("USE_50%!", 100, 0).map { it.record.id })
             val invalid = test.invoke("lessplain_graph_read", buildJsonObject { put("cursor", "99999") })
             assertEquals("INVALID_CURSOR", invalid.structuredContent!!["error"]!!.jsonObject["code"]!!.jsonPrimitive.content)
             val badLimit = test.invoke("lessplain_graph_read", buildJsonObject { put("limit", 0) })

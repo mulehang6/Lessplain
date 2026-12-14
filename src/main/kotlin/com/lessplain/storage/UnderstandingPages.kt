@@ -1,7 +1,6 @@
 package com.lessplain.storage
 
 import com.lessplain.model.UnderstandingQuestion
-import com.lessplain.model.UnderstandingRecord
 
 /** 一次读取快照中的总数与一页数据；UI 的最近记录上限不影响 MCP 翻页。 */
 internal data class RepositoryPage<T>(val items: List<T>, val total: Int)
@@ -9,23 +8,16 @@ internal data class RepositoryPage<T>(val items: List<T>, val total: Int)
 internal data class RecordHeader(val id: String, val title: String, val revision: Int, val parentId: String?)
 
 /** MCP 列表不读取图正文。历史选择器和列表共用筛选条件、顺序与快照边界。 */
-internal fun UnderstandingRepository.recordHeaders(query: String, offset: Int, limit: Int) =
-    matchingRecords(query, offset, limit, "r.id,COALESCE(v.display_title,v.question_text),r.current_revision,r.parent_id") {
-        RecordHeader(it.getString(1), it.getString(2), it.getInt(3), it.getString(4))
-    }
-
-internal fun UnderstandingRepository.recordsPage(query: String, offset: Int, limit: Int): RepositoryPage<UnderstandingRecord> =
-    matchingRecords(query, offset, limit, "v.data") { gson.readUnderstandingRecord(it.getString(1)) }
-
-private fun <T> UnderstandingRepository.matchingRecords(
-    query: String, offset: Int, limit: Int, columns: String, read: (java.sql.ResultSet) -> T,
-): RepositoryPage<T> {
+internal fun UnderstandingRepository.recordHeaders(query: String, offset: Int, limit: Int): RepositoryPage<RecordHeader> {
     val from = "records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision"
     val where = "(v.question_text LIKE ? ESCAPE '!' OR v.display_title LIKE ? ESCAPE '!' OR EXISTS " +
         "(SELECT 1 FROM questions q WHERE q.owner_record_id=r.id AND q.text LIKE ? ESCAPE '!'))"
     val parameters = if (query.isBlank()) emptyList() else List(3) { containsLikePattern(query.trim()) }
     return readPage(from, if (parameters.isEmpty()) "1" else where, parameters,
-        columns, "r.created_at DESC, r.id DESC", offset, limit, read)
+        "r.id,COALESCE(v.display_title,v.question_text),r.current_revision,r.parent_id",
+        "r.created_at DESC, r.id DESC", offset, limit) {
+        RecordHeader(it.getString(1), it.getString(2), it.getInt(3), it.getString(4))
+    }
 }
 
 /** 历史记录和 MCP 共用字面子串搜索，保留用户输入的通配符字符。 */

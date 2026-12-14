@@ -350,8 +350,8 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         }
     }
 
-    fun deleteRoot(recordId: String) {
-        if (!readOnly) storage.record(recordId)?.let { deletionConfirmation.show(it.id, it.displayTitle ?: it.question) }
+    internal fun deleteRoot(recordId: String, title: String) {
+        if (!readOnly) deletionConfirmation.show(recordId, title)
     }
 
     private fun deleteConfirmedRoot(recordId: String) {

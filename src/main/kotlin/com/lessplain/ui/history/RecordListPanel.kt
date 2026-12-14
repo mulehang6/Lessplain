@@ -6,7 +6,7 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.results.PendingResult
-import com.lessplain.model.UnderstandingRecord
+import com.lessplain.storage.RecordHeader
 import com.lessplain.ui.components.CanvasUiFonts
 import com.lessplain.ui.components.ListSelectionPanel
 import com.lessplain.ui.components.UnreadDotIcon
@@ -84,18 +84,19 @@ internal class RecordListPanel(private val service: UnderstandingService, allowD
         list.actionMap.put("open", object : AbstractAction() {
             override fun actionPerformed(event: java.awt.event.ActionEvent) { list.selectedValue?.let(choose) }
         })
-        if (allowDeletion) installListDeletionMenu(list, "删除", { !service.readOnly }) { it.recordId?.let(service::deleteRoot) }
+        if (allowDeletion) installListDeletionMenu(list, "删除", { !service.readOnly }) { row -> row.recordId?.let { service.deleteRoot(it, row.title) } }
         ToolTipManager.sharedInstance().registerComponent(list)
         add(JBScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply { border = JBUI.Borders.empty(); viewportBorder = JBUI.Borders.empty() })
     }
-    fun records(values: List<UnderstandingRecord>, unread: Map<String, PendingResult> = emptyMap(),
+    fun records(values: List<RecordHeader>, unread: Map<String, PendingResult> = emptyMap(),
         summaries: Map<String, com.lessplain.storage.UnderstandingHistorySummary> = emptyMap()) =
-        items(values.map { RecordListItem(it.id, it.displayTitle ?: it.question, it.id, unread[it.id], summaries[it.id]) })
+        items(values.map { RecordListItem(it.id, it.title, it.id, unread[it.id], summaries[it.id]) })
     fun items(values: List<RecordListItem>) {
         val selected = list.selectedValue?.key
         val index = list.selectedIndex
-        if ((0 until model.size).map(model::get) == values) return
-        model.clear(); values.forEach(model::addElement)
+        if (model.size == values.size && values.indices.all { model[it] == values[it] }) return
+        model.clear()
+        model.addAll(values)
         hovered = -1; pointerActive = false
         list.selectedIndex = values.indexOfFirst { it.key == selected }.takeIf { it >= 0 }
             ?: values.indexOfFirst { selected == null && it.recordId == service.panelRecordId }.takeIf { it >= 0 }

@@ -243,12 +243,6 @@ class UnderstandingRepository(
 
     fun getRecord(id: String): UnderstandingRecord = connect().use { currentRecord(it, id) }
 
-    fun recentRecords(query: String = "", limit: Int = 100): List<UnderstandingRecord> =
-        recordsPage(query, 0, limit.coerceIn(1, 500)).items
-
-    fun recentRootRecords(query: String = "", limit: Int = 100, offset: Int = 0): List<UnderstandingRecord> =
-        historyRows(query, limit, offset).map { it.record }
-
     fun recordForQuestion(questionId: String): UnderstandingRecord? = connect().use { db ->
         db.prepareStatement(
             "SELECT v.data FROM records r JOIN record_versions v " +
@@ -262,65 +256,22 @@ class UnderstandingRepository(
         }
     }
 
-    fun answersForRecord(recordId: String): List<Pair<UnderstandingQuestion, UnderstandingAnswer>> =
-        connect().use { db ->
-            val result = mutableListOf<Pair<UnderstandingQuestion, UnderstandingAnswer>>()
-            db.prepareStatement(
-                "SELECT q.data, a.data FROM questions q JOIN answers a ON a.question_id=q.id WHERE q.owner_record_id=? " +
-                        "AND NOT EXISTS (SELECT 1 FROM answers newer WHERE json_extract(newer.data, '$.supersedesId')=a.id) ORDER BY a.rowid"
-            ).use { statement ->
-                statement.setString(1, recordId)
-                statement.executeQuery().use { rows ->
-                    while (rows.next()) {
-                        result += gson.fromJson(rows.getString(1), UnderstandingQuestion::class.java) to
-                                gson.fromJson(rows.getString(2), UnderstandingAnswer::class.java)
-                    }
-                }
-            }
-            result
-        }
-
     fun answersForQuestion(questionId: String): List<UnderstandingAnswer> =
         connect().use { readActiveAnswers(it, questionId) }
 
     fun questionsForRecord(recordId: String): List<UnderstandingQuestion> =
         connect().use { readRecordQuestions(it, recordId) }
 
-    fun questionsForContext(contextToken: String): List<UnderstandingQuestion> =
-        connect().use { readContextQuestions(it, contextToken) }
-
-    fun recentQuestions(query: String = "", limit: Int = 100): List<UnderstandingQuestion> = connect().use { db ->
-        val result = mutableListOf<UnderstandingQuestion>()
-        db.prepareStatement(
-            "SELECT q.data, q.owner_record_id, q.status FROM questions q WHERE (?='' OR q.text LIKE ? ESCAPE '!' OR EXISTS " +
-                    "(SELECT 1 FROM answers a WHERE a.question_id=q.id AND a.answer_text LIKE ? ESCAPE '!')) ORDER BY q.rowid DESC LIMIT ?",
-        ).use { statement ->
-            val normalized = query.trim()
-            val pattern = containsLikePattern(normalized)
-            statement.setString(1, normalized)
-            statement.setString(2, pattern)
-            statement.setString(3, pattern)
-            statement.setInt(4, limit.coerceIn(1, 500))
-            statement.executeQuery().use { rows ->
-                while (rows.next()) {
-                    result += gson.fromJson(rows.getString(1), UnderstandingQuestion::class.java).copy(
-                        ownerRecordId = rows.getString(2),
-                        status = rows.getString(3),
-                    )
-                }
-            }
-        }
-        result
-    }
-
     fun saveBrowseState(state: BrowseState) {
-        getRecord(state.recordId)
+        val data = gson.toJson(state)
         write { db ->
-            db.prepareStatement("INSERT INTO browse_state(record_id, data) VALUES(?, ?) ON CONFLICT(record_id) DO UPDATE SET data=excluded.data")
+            // 同一条语句检查记录存在性并写入，平移和缩放无需读取整张图。
+            db.prepareStatement("INSERT INTO browse_state(record_id,data) SELECT id,? FROM records WHERE id=? " +
+                "ON CONFLICT(record_id) DO UPDATE SET data=excluded.data")
                 .use { statement ->
-                    statement.setString(1, state.recordId)
-                    statement.setString(2, gson.toJson(state))
-                    statement.executeUpdate()
+                    statement.setString(1, data)
+                    statement.setString(2, state.recordId)
+                    if (statement.executeUpdate() == 0) throw com.lessplain.model.UnderstandingInputException("理解记录不存在")
                 }
         }
     }

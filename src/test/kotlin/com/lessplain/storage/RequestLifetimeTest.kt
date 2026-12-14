@@ -49,7 +49,7 @@ class RequestLifetimeTest {
             assertFailsWith<UnderstandingInputException> {
                 core.present(4, "late-child", "迟到的子图", graph, "explicit", context.token, parentId = other.id)
             }
-            assertTrue(repository.recentQuestions().isEmpty())
+            assertTrue(repository.questionsPage(null, "", false, 0, 100).items.isEmpty())
         }
     }
 

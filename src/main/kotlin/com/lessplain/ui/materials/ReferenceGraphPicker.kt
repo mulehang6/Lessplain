@@ -96,7 +96,7 @@ internal class ReferenceGraphPicker(
         val text = query
         val offset = page * HISTORY_PAGE_SIZE
         reader.request {
-            val records = service.repository.recordsPage(text, offset, HISTORY_PAGE_SIZE)
+            val records = service.repository.recordHeaders(text, offset, HISTORY_PAGE_SIZE)
             HistoryPage(records.items, offset + records.items.size < records.total)
         }
     }

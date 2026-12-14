@@ -222,11 +222,7 @@ private class UnderstandingEditorContent(
             }
         }
         fun refreshHierarchy() = hierarchyLoader.request {
-            graphHierarchyEntries(service.repository, rootRecordId).also { entries ->
-                service.storage.loadRecord(rootRecordId)
-                entries.flatMap { it.layers }.distinctBy { it.recordId }
-                    .forEach { service.storage.loadRecord(it.recordId) }
-            }
+            graphHierarchyEntries(service.repository, rootRecordId, service.storage::remember)
         }
         hierarchyChanged = service.onChanged(::refreshHierarchy)
         refreshHierarchy()

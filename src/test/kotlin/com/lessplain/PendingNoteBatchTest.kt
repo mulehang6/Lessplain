@@ -66,7 +66,7 @@ class PendingNoteBatchTest {
             assertEquals(token, repository.getQuestion(questionId).contextToken)
             assertEquals("answered", repository.getQuestion(questionId).status)
             assertEquals(questionId, repository.questionsForRecord(rootId).single().id)
-            assertEquals(questionId, repository.questionsForContext(token).single().id)
+            assertEquals(token, repository.getQuestion(questionId).contextToken)
         }
         UnderstandingRepository(root).use { repository ->
             assertEquals(answerId, repository.recordForQuestion(questionId)?.id)

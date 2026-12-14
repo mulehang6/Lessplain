@@ -38,7 +38,7 @@ class UnderstandingMaterialAnswersTest {
             assertEquals(first.id, second.supersedesId)
             assertEquals(listOf(second), repository.answersForQuestion(pending.id))
             assertEquals("修改后的问题", repository.getQuestion(pending.id).text)
-            assertEquals("answered", repository.answersForRecord(record.id).single().first.status)
+            assertEquals("answered", repository.questionsForRecord(record.id).single { it.id == pending.id }.status)
         }
     }
 

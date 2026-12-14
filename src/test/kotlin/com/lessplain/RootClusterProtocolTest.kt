@@ -95,7 +95,6 @@ class RootClusterProtocolTest {
         }
         UnderstandingRepository(root).use { repository ->
             assertEquals(plain, repository.getRecord(recordId).graph)
-            assertEquals(plain, repository.recentRecords().single().graph)
             repository.connect().use { db -> db.prepareStatement("SELECT data FROM record_versions WHERE record_id=?").use {
                 it.setString(1, recordId)
                 it.executeQuery().use { rows -> assertTrue(rows.next()); assertEquals(oldJson, rows.getString(1)) }

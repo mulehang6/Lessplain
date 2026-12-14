@@ -69,10 +69,9 @@ class EvidenceLookupTest {
             assertEquals(listOf("root"), filtered.map { it.record.id })
             assertTrue(repo.historyRows("", 10, 0, "src/Other.kt2").isEmpty())
             assertEquals(RecordHeader("child", "100% 完成", 2, "root"), repo.recordHeaders("%", 0, 1).items.single())
-            val page = repo.recordsPage("", 1, 2)
             val headers = repo.recordHeaders("", 1, 2)
-            assertEquals(page.items.map { it.id }, headers.items.map { it.id })
-            assertEquals(page.total, headers.total)
+            assertEquals(repo.recordHeaders("", 0, 3).items.drop(1), headers.items)
+            assertEquals(3, headers.total)
             assertEquals(mapOf("root" to parent, "child" to updated),
                 repo.currentRecords(listOf("child", "root", "deleted", "child")))
             assertTrue(repo.currentRecords(emptyList()).isEmpty())

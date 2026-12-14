@@ -17,11 +17,6 @@ internal fun UnderstandingRepository.readRecordQuestions(db: Connection, recordI
         answerQuestions(db, "r.parent_id=?", recordId)).distinctBy { it.id }
         .sortedWith(compareBy({ it.createdAt }, { it.id }))
 
-internal fun UnderstandingRepository.readContextQuestions(db: Connection, token: String): List<UnderstandingQuestion> =
-    (readQuestions(db, "q.context_token=?", token) +
-        answerQuestions(db, "json_extract(v.data, '$.contextToken')=?", token)).distinctBy { it.id }
-        .sortedWith(compareBy({ it.createdAt }, { it.id }))
-
 private fun UnderstandingRepository.readQuestions(db: Connection, where: String,
     vararg parameters: String): List<UnderstandingQuestion> = db.prepareStatement(
     "SELECT q.data, q.owner_record_id, q.status FROM questions q WHERE $where ORDER BY q.rowid",
