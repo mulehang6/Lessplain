@@ -23,8 +23,17 @@ class ChainLayoutTest {
         assertTrue(layout.edges.all { it.segments.single().x1 < it.segments.single().x2 })
     }
 
+    @Test fun verticalLabelsUseTheClearSpaceBesideTheLine() {
+        val layout = assertNotNull(chainLayout(input(bc, ab, direction = LayoutDirection.VERTICAL)))
+        val step = layout.edges.last()
+        val label = assertNotNull(step.resolvedLabelBounds)
+        assertTrue(layout.nodes.getValue("a").bounds.maxY < label.minY)
+        assertTrue(label.maxY < layout.nodes.getValue("b").bounds.minY)
+        assertTrue(label.maxX < step.arrowX)
+        assertTrue(layout.edges.all { it.segments.single().y1 < it.segments.single().y2 })
+    }
+
     @Test fun complexOrIncompleteChainsUseGeneralLayout() {
-        assertNull(chainLayout(input(ab, bc, direction = LayoutDirection.VERTICAL)))
         assertNull(chainLayout(input(ab, bc.copy(from = "a"))))
         assertNull(chainLayout(input(ab, bc.copy(from = "c", to = "b"))))
         assertNull(chainLayout(input(ab, bc.copy(to = "a"))))
