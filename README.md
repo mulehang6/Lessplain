@@ -158,6 +158,8 @@ Agent：A 是......。但是在其中混入了你还不知道的 B、C 等概念
 
 macOS 和 Linux 可运行 `bash gradlew buildPlugin`。变更测试需要 `git`。
 
+默认由 Gradle 进程内的 Kotlin 编译器增量编译，共用 1536 MiB 堆，最多使用两个 Gradle worker。测试与插件验证另有独立进程。
+
 安装包生成在 `build/distributions/`。插件使用 IntelliJ IDEA 2026.1 首发版 SDK 编译。`verifyPlugin` 检查最低版本，并从 JetBrains 正式发布列表选取每条受支持平台分支的最新稳定补丁。使用 `--offline` 前需要缓存发布列表和对应 IDE。
 
 开发时在 IDEA 里打开上一级的 `Agent-dev` 工程，用仓库里的 `Lessplain IDE` 运行配置启动开发实例。`runIde` 使用 2026.1 首发版，`runIdeLatest` 可用 `-Plessplain.runIdeVersion=版本号` 指定开发实例。代码约定、运行配置的细节和 MCP 连接说明见 [AGENTS.md](AGENTS.md)。

@@ -22,7 +22,7 @@
 
 ## 2026-11-15 默认编译内存修复
 
-用户普通构建在 Kotlin JVM 后端生成代码时发生 Java heap space。此前验收命令临时配置 3 GB 进程内编译，项目默认构建仍未配置编译内存。现于 gradle.properties 分别设置 Gradle 堆上限 2 GB、Kotlin daemon 堆上限 3 GB，保留默认守护进程与增量编译策略，不修改用户全局配置或教程高亮逻辑。
+用户普通构建在 Kotlin JVM 后端生成代码时发生 Java heap space。此前验收命令临时配置 3 GB 进程内编译，项目默认构建仍未配置编译内存。当时为 Gradle 和 Kotlin daemon 分别配置了 2 GB 和 3 GB 堆上限。当前配置及全量对照见[优化记录](optimization-backlog.md)。
 
 已用 JDK 21 执行不带临时 JVM 或编译策略参数的 `compileKotlin --rerun-tasks --offline --info`，强制全量编译成功，日志确认 Kotlin daemon 启动参数包含 `-Xmx3g`。随后普通 `test buildPlugin verifyPlugin --offline` 成功，测试与安装包复用有效缓存，双版本兼容检查通过，无新增实验 API 提醒。diff 空白检查通过。
 

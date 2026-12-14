@@ -6,7 +6,6 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
-    id("org.jetbrains.changelog")
     id("org.jetbrains.intellij.platform")
 }
 
@@ -38,9 +37,6 @@ dependencies {
         testFramework(TestFrameworkType.Platform)
         bundledPlugin("org.intellij.plugins.markdown")
         bundledPlugin("com.intellij.mcpServer")
-
-        // 在此添加编译所需的插件依赖，例如：
-        // bundledPlugin("com.intellij.java")
     }
 }
 
@@ -94,4 +90,12 @@ tasks.test {
     useJUnitPlatform {
         if (providers.gradleProperty("graphBenchmark").orNull == null) excludeTags("benchmark")
     }
+}
+
+// 测试可调用 internal 成员。Kotlin 2.4.20 有时会漏掉它们的签名变化，导致测试继续引用旧类。
+// 仅跟踪主模块的 JVM 接口，方法体修改仍可复用测试编译结果。
+tasks.compileTestKotlin {
+    inputs.files(tasks.compileKotlin.flatMap { it.destinationDirectory })
+        .withPropertyName("mainJvmAbi")
+        .withNormalizer(CompileClasspathNormalizer::class.java)
 }
