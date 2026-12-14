@@ -14,14 +14,23 @@
 
 ## 多分组图的首次计算
 
-用下列两条命令分别启动测试进程，避免直接打开与从历史打开互相预热。报告写入 `build/reports/cluster-first-*.txt`。记录后台准备、第一次完整排版、此后五次完整排版的中位数及计算线程的分配字节数。所有测量都绕过画布结果缓存。
+分别启动测试进程，报告写入 `build/reports/cluster-first-*.txt`。前两项测完全冷开、仅字体就绪后的首次排版，均绕过几何缓存。第三项单列历史首页后台预排和打开时核验、接收结果的耗时。接收时间不代表完整计算或首帧绘制时间。
 
 ```powershell
 .\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.directOpen' --offline
+.\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.fontsReady' --offline
 .\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.openFromHistory' --offline
 ```
 
 普通测试 `ClusterRoutingComparisonTest` 在引擎初始化后生成 `build/reports/cluster-routing/metrics.json`。每组的 `firstLayoutMs` 记录该组第一次计算，`layoutMs` 为三次计算中位数。两者均不含 IDE 打开工程、数据库读取或屏幕绘制时间。
+
+### 2026-12-14 付费文章横图
+
+同机交替启动旧版 `3b49189` 与 `0.0.5-islands`，使用 2026.1 首发版 JBR、Linux、2 个逻辑处理器。每组 5 个独立进程，计时从图数据就绪到交叉点计算完成。完全冷开中位数从 2479.0 降至 1471.3 ms，计算线程分配量从 137.2 降至 77.0 MB。仅提前用 Swing 标签字体量过一次中英文时，首次排版从 1752.2 降至 580.0 ms。
+
+历史首页预排另跑 3 个 Gradle 测试进程，后台计算中位数 1400.1 ms，完成后接收相同版本、内容、方向和字体的几何中位数 0.12 ms。提前打开会等待剩余计算。横图交叉点 18 → 17，纵图维持 19，纵图总线长增加 2.3%。12 组样例均无内容遮挡或线道冲突。
+
+### 2026-12-13 的旧版基线
 
 2026-12-13 在 Linux、2 个逻辑处理器的测试环境中，付费文章横图（41 节点、50 条边、8 个分组）在 `70a621f` 的三次排版中位数为 2699.3 ms，本次专项回归为 116.7 ms，交叉点均为 18 个。12 组测试的交叉点数量和连线总长保持一致，没有检测到内容遮挡或线道冲突。
 
