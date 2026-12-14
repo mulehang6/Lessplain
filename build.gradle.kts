@@ -1,3 +1,6 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
+import org.jetbrains.intellij.platform.gradle.models.ProductRelease
+import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
@@ -6,6 +9,11 @@ plugins {
     id("org.jetbrains.changelog")
     id("org.jetbrains.intellij.platform")
 }
+
+// 以 2026.1 首个正式版编译，禁止使用后续补丁才提供的 API。
+val minimumIdea = "2026.1"
+val minimumBuild = "261.22158.277"
+val localSdk = providers.gradleProperty("lessplain.sdk").orNull
 
 // 更多说明：https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin.html
 dependencies {
@@ -20,7 +28,13 @@ dependencies {
 
     // IntelliJ Platform Gradle 插件的依赖扩展：https://plugins.jetbrains.com/docs/intellij/tools-intellij-platform-gradle-plugin-dependencies-extension.html
     intellijPlatform {
-        intellijIdea("2026.1.5")
+        if (localSdk == null) intellijIdea(minimumIdea) else {
+            val home = file(localSdk)
+            require(home.resolve("build.txt").readText().trim() == "IU-$minimumBuild") {
+                "本地 SDK 必须是 IDEA $minimumIdea 正式版（IU-$minimumBuild）"
+            }
+            local(home)
+        }
         testFramework(TestFrameworkType.Platform)
         bundledPlugin("org.intellij.plugins.markdown")
         bundledPlugin("com.intellij.mcpServer")
@@ -33,20 +47,31 @@ dependencies {
 intellijPlatform {
     pluginConfiguration {
         ideaVersion {
-            sinceBuild = "261"
+            sinceBuild = minimumBuild
         }
     }
     pluginVerification {
+        failureLevel = listOf(
+            VerifyPluginTask.FailureLevel.COMPATIBILITY_PROBLEMS,
+            VerifyPluginTask.FailureLevel.MISSING_DEPENDENCIES,
+            VerifyPluginTask.FailureLevel.INVALID_PLUGIN,
+            VerifyPluginTask.FailureLevel.INTERNAL_API_USAGES,
+        )
         ides {
-            create("IU", "2026.1.5")
-            create("IU", "2026.2.3")
+            current()
+            // 随 JetBrains 正式发布列表滚动，覆盖每条受支持的平台分支。
+            select {
+                types = listOf(IntelliJPlatformType.IntellijIdea)
+                channels = listOf(ProductRelease.Channel.RELEASE)
+                sinceBuild = minimumBuild
+            }
         }
     }
 }
 
 // 开发沙箱可使用较新的 IDE，同时保留插件最低平台版本 261。
 intellijPlatformTesting.runIde.register("runIdeLatest") {
-    version = "2026.2.3"
+    version = providers.gradleProperty("lessplain.runIdeVersion").orElse("latest")
     plugins { bundledPlugin("com.intellij.mcpServer") }
 }
 

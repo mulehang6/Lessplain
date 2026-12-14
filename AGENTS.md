@@ -17,10 +17,12 @@
 ```powershell
 .\gradlew.bat test
 .\gradlew.bat buildPlugin
-.\gradlew.bat verifyPlugin --offline
+.\gradlew.bat verifyPlugin
 ```
 
-`test` 使用 JUnit Platform；`buildPlugin` 将安装包写入 `build/distributions/`。`runIde` 启动 IntelliJ IDEA 2026.1.5，`runIdeLatest` 启动开发实例 2026.2.3；`verifyPlugin` 检查 2026.1.5 和 2026.2.3 的兼容性。离线验证要求对应 IDE 已缓存。
+`test` 使用 JUnit Platform。`buildPlugin` 将安装包写入 `build/distributions/`。`runIde` 使用最低支持版本，`runIdeLatest` 启动较新的开发实例。
+
+兼容范围为 2026.1+。使用 IntelliJ IDEA 2026.1 首发版（IU-261.22158.277）编译，保留描述符下限并省略 `until-build`。本地 SDK 可通过 `-Plessplain.sdk=安装目录` 指定，构建时校验版本。`verifyPlugin` 必须包含最低版本，并按 JetBrains 正式发布列表滚动检查各受支持分支的最新稳定补丁。离线验证需要缓存发布列表和对应 IDE，缺少目标时不得静默跳过。
 
 ## 代码风格与测试
 
