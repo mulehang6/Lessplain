@@ -135,12 +135,15 @@ class TutorialCatalogTreeTest {
                     assertEquals(com.lessplain.ide.canvas.PanelPage.HISTORY, fixture.graphs.panelPage)
                     service.catalog.rename(folder.id, "改名")
                     picker.refresh(service.store.list())
-                    assertEquals(setOf("第一步", "第二步"), picker.linkedSteps(tutorial.id).toSet())
+                    val refreshed = tree.model.root as DefaultMutableTreeNode
+                    val refreshedFile = refreshed.getChildAt(0).getChildAt(0) as DefaultMutableTreeNode
+                    assertEquals("内有 2 项", render(refreshedFile, expanded = false).descendants.text)
                     picker.revealReference(picked.last())
                     assertEquals("第一步", picker.tree.selectionPath.lastPathComponent.toString())
                     picker.setLinkedTargets(emptySet())
-                    assertTrue(picker.linkedSteps(tutorial.id).isEmpty())
-                    assertFalse(render(stepNode, expanded = false).direct.isVisible)
+                    assertFalse(render(refreshedFile, expanded = false).descendants.isVisible)
+                    val refreshedStep = refreshedFile.getChildAt(0) as DefaultMutableTreeNode
+                    assertFalse(render(refreshedStep, expanded = false).direct.isVisible)
                 } finally { picker.close() }
             }
         }

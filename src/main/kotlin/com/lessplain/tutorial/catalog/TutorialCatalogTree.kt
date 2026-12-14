@@ -91,7 +91,6 @@ internal class TutorialCatalogTree(
         }
     }
     private val descendantReferences = mutableMapOf<DefaultMutableTreeNode, MutableMap<TutorialReferenceTarget, String>>()
-    private val fileReferences = mutableMapOf<String, Collection<String>>()
     private val catalog get() = service.catalog
     private val search = TutorialCatalogSearch(service.store::annotations)
     private var refreshing = false
@@ -258,14 +257,11 @@ internal class TutorialCatalogTree(
         tree.repaint()
     }
 
-    fun linkedSteps(tutorialId: String): Collection<String> = fileReferences[tutorialId].orEmpty()
-
     private fun DefaultMutableTreeNode.isLinked(): Boolean = (userObject as? Row)?.referenceTarget() in linkedTargets
 
     /** 按目录路径统计，去重同一文件的多份目录入口。 */
     private fun updateReferenceMarks() {
         descendantReferences.clear()
-        fileReferences.clear()
         if (linkedTargets.isEmpty()) return
         for (node in root.preorderEnumeration().asSequence().filterIsInstance<DefaultMutableTreeNode>()) {
             val target = (node.userObject as? Row)?.referenceTarget() ?: continue
@@ -277,10 +273,6 @@ internal class TutorialCatalogTree(
                 name = "$parent / $name"
                 parent = parent.parent as? DefaultMutableTreeNode
             }
-        }
-        for ((node, targets) in descendantReferences) {
-            val target = (node.userObject as Row).referenceTarget()
-            if (target.kind == TutorialReferenceKind.FILE) fileReferences[target.id] = targets.values
         }
     }
 
