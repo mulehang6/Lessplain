@@ -1,0 +1,203 @@
+/* 只有当前组占用横向空间。其余分组保持原来的宽度。 */
+.read-flow .read-strip {
+  container: strip / inline-size;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.read-flow .read-strip[data-reading=true] {
+  width: min(720px, 100% - 32px);
+}
+.read-strip .read-group {
+  width: min(440px, 100%);
+}
+.read-slot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.read-strip .read-group[data-sprout=true] {
+  width: 100%;
+  padding-inline: clamp(14px, 4cqw, 27px);
+  border-color: #504b64;
+}
+[data-sprout=true] .read-slot {
+  justify-content: start;
+}
+[data-sprout=true] .read-slot .read-point {
+  width: min(48%, 286px);
+  flex: none;
+}
+[data-sprout=true] .point-row .point-name span {
+  white-space: normal;
+  text-wrap: balance;
+}
+.read-slot .lesson-trail {
+  border-top: 1px solid #49435e;
+  margin: 0 10px;
+  padding: 6px 0 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.lesson-trail button {
+  padding: 2px 3px;
+  color: var(--purple);
+  min-height: 23px;
+  font-size: 12px;
+}
+.lesson-trail span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lesson-trail strong {
+  flex-basis: 100%;
+  margin: 4px 5px 0;
+  font-size: 15px;
+  color: #f0ebff;
+}
+.lesson-sprout {
+  --twig: clamp(36px, 10cqw, 82px);
+  --row: 45px;
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: var(--row);
+  padding-left: var(--twig);
+  isolation: isolate;
+  font-size: 13px;
+}
+[data-deep=true] .lesson-sprout {
+  --row: 53px;
+  font-size: 14px;
+}
+.read-strip .read-group[data-deep=true] .read-slot:has(.lesson-sprout) {
+  padding-block: 20px;
+}
+.lesson-curves {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: var(--twig);
+  fill: none;
+  stroke: #80749f;
+  stroke-width: 1.35;
+  overflow: visible;
+  pointer-events: none;
+}
+.lesson-curves .below { display: none }
+.lesson-curves [data-lit=true] {stroke: #bc9cff;stroke-width: 2}
+.reading .lesson-leaf {
+  justify-content: flex-start;
+  padding: 0 7px 0 13px;
+  align-self: center;
+  height: calc(100% - 6px);
+  position: relative;
+  color: #cbcad4;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.4;
+}
+.lesson-leaf > span {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.lesson-leaf i {
+  width: 6px;
+  height: 6px;
+  position: absolute;
+  left: -3px;
+  background: #9583c3;
+  border-radius: 50%;
+}
+.lesson-leaf svg {color: #b9abdb}
+.lesson-leaf small {
+  color: #a8a4b6;
+  font-size: 12px;
+  white-space: nowrap;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.reading .lesson-leaf[aria-current=step] {
+  color: #f2ecff;
+  font-weight: 600;
+  background: transparent;
+}
+.lesson-leaf[aria-current=step] i {
+  background: #c4aaff;
+  box-shadow: 0 0 0 4px #ab8afe25;
+}
+.lesson-leaf[aria-current=step] small {color:#c4aaff}
+.leaf-focus {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto var(--twig);
+  padding: 3px 0;
+  z-index: -1;
+}
+.leaf-focus::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: #aa8cff20;
+  border-radius: 7px;
+}
+@container strip (max-width: 475px) {
+  [data-sprout=true] .read-slot { flex-direction: column }
+  [data-sprout=true] .read-slot .read-point { width: min(100%, 316px) }
+  .lesson-sprout {
+    --twig: 34px;
+    --row: 39px;
+    width: min(92%, 302px);
+    font-size: 13px;
+    flex: none;
+    margin-left: 6%;
+  }
+  .lesson-curves .across { display: none }
+  .lesson-curves .below { display: inline }
+  .read-strip .read-group[data-deep=true] .read-slot:has(.lesson-sprout) {padding-block: 0}
+  [data-deep=true] .lesson-sprout {--row: 43px}
+}
+@container reader (max-width: 530px) {
+  .read-flow .read-strip[data-reading=true] {width: calc(100% - 56px)}
+}
+@container reader (min-width: 531px) {
+  .read-flow:has([data-reading=true]) .read-map {right: 5px; width: 34px; padding: 1px}
+  .read-flow .read-strip[data-reading=true] {width: min(720px, 100% - 84px)}
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading[data-motion=true] .lesson-curves {
+    animation: grow-branch 220ms var(--lp-ease) both;
+  }
+  .reading[data-motion=true] .lesson-leaf {
+    animation: reveal-leaf 180ms var(--lp-ease) both;
+  }
+  .reading[data-motion=true] [data-deep=true] .lesson-sprout {
+    transform-origin: left center;
+    animation: enter-trail 220ms var(--lp-ease) both;
+  }
+  .reading[data-motion=true] .lesson-trail {
+    animation: enter-trail 200ms var(--lp-ease) both;
+    transform-origin: left top;
+  }
+  .reading[data-motion=true] .leaf-focus {
+    transition: transform 150ms var(--lp-ease);
+  }
+  @keyframes grow-branch {
+    from {clip-path: inset(-4px 100% -4px 0);opacity: .35}
+    to {clip-path: inset(-4px -4px -4px 0);opacity: 1}
+  }
+  @keyframes reveal-leaf {
+    from {opacity: 0; transform: translateX(-10px)}
+    to {opacity: 1; transform: none}
+  }
+  @keyframes enter-trail {
+    from {opacity: 0; transform: scale(.95)}
+    to {opacity: 1; transform: none}
+  }
+}

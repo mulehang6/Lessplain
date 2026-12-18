@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/portable.mjs",
-    "test": "tsx --test src/model.test.ts src/App.test.tsx",
+    "test": "tsx --test src/model.test.ts src/App.test.tsx src/reading/Reading.test.tsx",
     "check": "pnpm run test && pnpm run build"
   },
   "dependencies": {

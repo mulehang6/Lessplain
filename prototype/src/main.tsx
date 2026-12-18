@@ -6,9 +6,14 @@ import "./project/shell.css";
 import "./project/canvas.css";
 import "./project/inspector.css";
 import "./project/explorer.css";
+import Reading from "./reading/Reading";
+import "./reading/reading.css";
 
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+const root = createRoot(document.getElementById("root")!);
+function render() {
+  const reading = location.hash !== "#project";
+  document.title = reading ? "Lessplain · 图内阅读" : "Lessplain · 项目理解与审查";
+  root.render(<React.StrictMode>{reading ? <Reading /> : <App />}</React.StrictMode>);
+}
+window.addEventListener("hashchange", render);
+render();

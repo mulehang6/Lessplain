@@ -128,6 +128,7 @@ export default function Project() {
       <b className="idea-logo">IJ</b><span className="project-icon">MA</span>mulehang-agent
       <span className="vcs"><Icon name="branch"/>main</span>
       <span className="fill"/>
+      <button onClick={()=>{window.location.hash="project-reading";}}><Icon name="book"/>图内阅读</button>
       <button onClick={()=>send({type:"switch"})}><Icon name="history"/>源码探索与回放</button>
       <button aria-pressed={tour} onClick={()=>{setWindowOpen(true);setExpanded(false);send(tour?{type:"pause"}:state.finished?{type:"guide",step:0}:{type:"resume"});}}>
         <Icon name="book"/>{tour?"退出引导":state.finished?"重看引导":"继续引导"}</button>

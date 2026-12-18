@@ -1,0 +1,82 @@
+.read-strip[data-outline=true] .read-slot {
+  align-items: flex-start;
+}
+.read-strip[data-outline=true] .read-point {
+  overflow: clip;
+  position: relative;
+  box-sizing: border-box;
+}
+.read-strip[data-outline=true] .point-name span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.read-strip[data-outline=true] .read-group {
+  border-color: transparent;
+  background: transparent;
+}
+.read-group .group-frame {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid #3e4048;
+  background: #2a2b321f;
+  transform-origin: center top;
+}
+.read-scroll:has([data-outline=true]) { overflow-anchor: none }
+.lesson-outline {
+  margin: 0 7px;
+  padding: 6px 0 7px;
+  border-top: 1px solid #49465b;
+  font-size: 13px;
+  isolation: isolate;
+}
+.lesson-outline ul { margin: 0; padding: 0; list-style: none }
+.lesson-outline .outline-row {
+  width: 100%;
+  min-height: 28px;
+  padding-block: 4px;
+  gap: 6px;
+  text-align: left;
+  justify-content: start;
+  white-space: normal;
+  line-height: 1.5;
+  position: relative;
+}
+.outline-row span { overflow-wrap: anywhere }
+.outline-row svg + svg { color: #aeafc4 }
+.outline-row small {
+  width: 20px;
+  text-align: center;
+  flex: none;
+  font: 12px var(--lp-mono);
+  color: #a5a6b6;
+}
+.outline-row:not([aria-expanded]) { color: #c2c3cf }
+.outline-row[aria-current=step] { color: #f0edff; font-weight: 600 }
+.outline-row[aria-current=step] small { color: #cbbaff; font-weight: 600 }
+.outline-highlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: #393943;
+  border-radius: 5px;
+}
+@container reader (max-width: 530px) {
+  .read-strip[data-outline=true] .read-group { padding-inline: 9px }
+  .read-strip[data-outline=true] .lesson-outline { margin-inline: 4px }
+}
+@media (max-width: 420px) {
+  .reading .layout-demo button { padding-inline: 4px }
+  .reading .read-header strong { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading[data-motion=true] .lesson-outline ul {
+    animation: reveal-outline 180ms var(--lp-ease);
+  }
+  @keyframes reveal-outline { from {opacity: .4; transform: translateY(-3px)} }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading .read-inlay { animation: none }
+}

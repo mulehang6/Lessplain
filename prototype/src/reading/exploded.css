@@ -1,0 +1,216 @@
+/* 节点标题仍在流程线上。文件夹、文件和章节占同一个槽位，画布只测量整体。 */
+.reading .layout-demo {
+  gap: 2px;
+  padding: 2px;
+  background: #1c1d20;
+  border-radius: 7px;
+  flex: none;
+}
+.reading .layout-demo button { min-height: 23px; font-size: 12px; padding: 2px 10px }
+.read-flow .read-strip[data-layers=true] { width: min(514px, 100% - 84px) }
+.read-strip .read-group[data-stack=true] {
+  width: 100%;
+  padding-inline: clamp(10px, 3cqw, 18px);
+  border-color: #49475b;
+}
+.read-group[data-stack=true] .read-slot { flex-direction: column }
+.read-group[data-stack=true] .point-name span { white-space: normal }
+.read-slot:has(.folio) > .read-point { z-index: 1 }
+.folio {
+  --shift: clamp(7px, 3cqw, 15px);
+  --ice: #82e4d1;
+  isolation: isolate;
+  container: folio / inline-size;
+  width: 100%;
+  position: relative;
+  margin: 12px 0 8px;
+  padding-bottom: 9px;
+  color: #e6e5f2;
+  font-size: 13px;
+}
+.folio::before, .folio::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.folio::before {
+  left: 50%; top: -12px; height: 26px;
+  border-left: 1px dashed #b098ff;
+}
+.folio::after {
+  inset: 11px 0 0 var(--shift);
+  background: linear-gradient(150deg,#363249 0%,#272638 45%,#22232e 100%);
+  border: 1px solid #59516f;
+  border-radius: 0 10px 11px 11px;
+  box-shadow: inset 0 -3px #36354a;
+}
+.folio-tab, .folio-tab span, .folio .folio-file, .folio .sheet-name, .folio .sheet-step {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  white-space: normal;
+}
+.folio-tab { margin: 0 6px 0 var(--shift); align-items: flex-end }
+.folio-tab span {
+  position: relative;
+  color: #e2d8ff;
+  padding: 7px 8px 5px 12px;
+  background: #363249;
+  border: 1px solid #686080;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 9px 0 0;
+  font-weight: 600;
+}
+.folio-tab span::after {
+  content: "";
+  position: absolute;
+  left: calc(100% - 4px); top: -1px;
+  width: 13px; height: 12px;
+  border-top: 1px solid #686080;
+  border-right: 1px solid #686080;
+  border-radius: 0 4px 0 0;
+  transform: skewX(37deg);
+  background: #363249;
+}
+.folio-tab svg { color: #c2acff }
+.folio-tab button {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: #cbbbf8;
+  flex: none;
+  min-height: 23px;
+  transform: translateY(4px);
+}
+.folio-section {
+  margin: 11px 9px 6px calc(var(--shift) + 11px);
+  padding: 0 0 3px;
+  border-radius: 7px;
+  background: #1d1e2aad;
+  box-shadow: inset 0 0 0 1px #48475b;
+}
+.folio-section[data-selected=true] {
+  background: #201f30;
+  box-shadow: inset 0 0 0 1px #655b87;
+}
+.folio .folio-file {
+  width: 100%; padding: 8px 12px;
+  color: #c5c5d2; font-size: 13px;
+}
+.folio-file small {
+  margin-left: auto;
+  font-size: 11px;
+  color: #b2aec4;
+  flex: none;
+}
+[data-selected=true] .folio-file { color: #e3dafe }
+[data-selected=true] .folio-file svg { color: #baa4ff }
+/* 每章是独立的剖面。打开后露出顶面和右侧，标题与文字始终正对读者。 */
+.folio-sheet {
+  --edge: #59596c;
+  --lid: #494957;
+  --wall: #343542;
+  --dx: 4px;
+  --dy: 3px;
+  position: relative;
+  margin: 4px 12px 9px 10px;
+}
+.folio-section:has(> .folio-sheet:first-child) { padding-top: 1px }
+.folio-sheet:first-child { margin-top: 13px }
+.folio-sheet[data-open=true] {
+  --dx: var(--shift);
+  --dy: clamp(6px, 2.3cqw, 11px);
+  margin: 15px calc(9px + var(--dx)) 13px calc(0px - var(--shift) - 8px);
+  z-index: 1;
+}
+.folio-sheet[data-chosen=true] { --edge: #aa92ed; --lid: #72639e; --wall: #514775; z-index: 2 }
+.folio-sheet::before, .folio-sheet::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.folio-sheet::before {
+  left: 2px; right: calc(1px - var(--dx)); top: calc(0px - var(--dy)); height: calc(var(--dy) + 5px);
+  clip-path: polygon(0 var(--dy),var(--dx) 0,100% 0,calc(100% - var(--dx)) var(--dy),0 100%);
+  background: linear-gradient(to bottom, var(--edge), var(--lid) 22%, var(--wall));
+}
+.folio-sheet::after {
+  width: calc(var(--dx) + 5px);
+  right: calc(1px - var(--dx)); bottom: 2px; top: calc(1px - var(--dy));
+  clip-path: polygon(0 calc(var(--dy) + 4px),100% 0,100% calc(100% - var(--dy)),5px 100%,0 100%);
+  background: linear-gradient(90deg,var(--wall),var(--lid));
+  box-shadow: inset -1px 0 #cfc4ff4a;
+  z-index: -1;
+}
+.sheet-face {
+  position: relative;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: #2d2e3a;
+  box-shadow: 0 4px 7px #0e0f176b;
+}
+[data-open=true] > .sheet-face { background: #262734; box-shadow: 0 10px 16px -5px #0b0c16b0 }
+[data-chosen=true] > .sheet-face {
+  background: linear-gradient(110deg,#34314b,#292937 80%);
+  box-shadow: inset 0 1px #e1d8ff26,0 10px 17px -5px #0a0815bd;
+}
+.folio .sheet-name { width: 100%; min-height: 32px; padding: 5px 9px; color: #c9cad7 }
+.sheet-name strong { flex: 1; overflow-wrap: anywhere; font-size: 13px }
+.sheet-name span { flex: none; font-size: 11px; color: #b1afbf }
+.sheet-name small, .sheet-step small { color: #a6a4ba; font: 11px var(--lp-mono); flex: none }
+[data-chosen=true] .sheet-name { color: #f2eeff; min-height: 37px }
+[data-chosen=true] .sheet-name :is(small,svg) { color: #c3adff }
+.sheet-body { margin: 0 6px 6px; padding-top: 4px; border-top: 1px solid #d0cbff28 }
+.folio .sheet-step {
+  position: relative;
+  width: 100%;
+  padding: 6px 7px;
+  min-height: 34px;
+  color: #c7c7d5;
+}
+.sheet-step span { flex: 1; overflow-wrap: anywhere }
+.sheet-step i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #85859c }
+.sheet-step:not(:last-of-type)::after {
+  content: ""; position: absolute; left: 9.5px; top: calc(50% + 5px);
+  width: 1px; height: calc(100% - 10px); background: #74718a;
+}
+.sheet-step code { text-align: right; width: 35px; flex: none; font-size: 11px; color: #aeaebe }
+.line-map { color: #9394b6 }
+.folio .sheet-step[aria-current=step] { background: #70e0cf18; color: #e8fffc }
+.sheet-step[aria-current=step] :is(code,small,.line-map) { color: var(--ice) }
+.sheet-step[aria-current=step] i { background: var(--ice); box-shadow: 0 0 0 3px #76ddcc26 }
+.sheet-step[aria-current=step] span { font-weight: 600 }
+.sheet-pages { display: flex; align-items: center; justify-content: center; gap: 5px; color: #bab5cd; font-size: 12px }
+@container folio (max-width: 345px) {
+  .line-map { display: none }
+  .folio .sheet-step, .folio .sheet-name, .folio-tab, .folio-tab span { gap: 5px }
+  .folio-tab span { padding-inline: 7px }
+  .folio-tab button { padding-inline: 3px }
+}
+@container folio (max-width: 260px) {
+  .folio-tab button svg, .sheet-name small, .sheet-name span, .folio-file small { display: none }
+  .folio-tab { flex-wrap: wrap }
+  .folio .sheet-step { font-size: 12px; padding-right: 3px }
+}
+@container reader (max-width: 530px) {
+  .read-flow .read-strip[data-layers=true] { width: calc(100% - 56px) }
+}
+@media (max-width: 480px) {
+  .read-header:has(.layout-demo) { padding: 0 6px; gap: 4px }
+  .read-header .layout-demo button { padding-inline: 6px }
+  .read-header:has(.layout-demo) .read-logo { display: none }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading[data-motion=true] .folio { animation: unseal 250ms var(--lp-ease); transform-origin: top center }
+  .reading[data-motion=true] .sheet-body { animation: extract 200ms var(--lp-ease) both; transform-origin: top right }
+  @keyframes unseal { from { opacity: 0; transform: translateY(-9px) scale(.97) } }
+  @keyframes extract { from { opacity: .2; transform: translate(6px,-6px) scale(.97) } }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .reading[data-motion=true] .folio-sheet[data-open=false] .sheet-face { transition: transform 150ms var(--lp-ease) }
+  .reading[data-motion=true] .folio-sheet[data-open=false]:hover .sheet-face { transform: translate(-2px,2px) }
+}
