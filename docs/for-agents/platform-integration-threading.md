@@ -18,7 +18,7 @@ UnderstandingService 使用平台注入的 CoroutineScope 管理后台 IO。Unde
 
 结果携带文档版本，应用前检查版本、选择、请求代次与项目存活状态。涉及 IDE 模型的延迟操作由 Application.invokeLater 等平台入口调度，不能仅用普通 Swing 回调假定已处于合法读写意图域。平台取消异常继续传播，不转换成普通错误提示。
 
-同步 Swing 事件通过 `uiRead` 显式建立写意图读域，不假定鼠标回调已持锁；该入口仍要求 EDT，并允许教程编辑等内部操作升级为写命令。`TutorialOpeningThreadingTest` 从未持锁的 Swing 回调验证教程打开与编辑，避免平台 `invokeAndWait` 自带的锁掩盖问题。
+同步 Swing 事件通过 `uiRead` 显式建立写意图读域，不假定鼠标回调已持锁；该入口仍要求 EDT。
 
 读取可取消；视图关闭后取消任务并丢弃已排队回调。资源初始化晚于所属对象关闭时，由创建线程释放结果，不能重新打开已关闭仓库。
 
@@ -26,10 +26,9 @@ UnderstandingService 使用平台注入的 CoroutineScope 管理后台 IO。Unde
 
 已确认的持久化操作使用独立串行队列。关闭窗口只释放视图，不取消已经接受的提交；成功后才清除草稿，失败保留可重试内容。项目关闭后排空已接收操作，不再回调界面。
 
-教程队列按文件保留最新失败写入，成功保存其他文件不能掩盖失败。内容、资源、批注及所属回执原子保存；关闭时最后一项磁盘操作完成后才释放写锁，避免第二实例与旧写入竞争。删除的持久化边界见[删除规则](navigation-and-deletion-2026-10-27.md)。
 
 ## 验证边界
 
-回归覆盖慢读期间 EDT 响应、刷新合并、过期结果、关闭与初始化竞态、取消传播、写入顺序、故障恢复、图层状态及原生列表事件。具体入口包括 BackgroundResourceTest、ConfirmedWritesTest、PanelRestorePlatformTest、TutorialPersistenceRecoveryTest 和图层加载测试。
+回归覆盖慢读期间 EDT 响应、刷新合并、过期结果、关闭与初始化竞态、取消传播、写入顺序、故障恢复、图层状态及原生列表事件。具体入口包括 BackgroundResourceTest、ConfirmedWritesTest、PanelRestorePlatformTest 和图层加载测试。
 
 ELK 布局由后台执行器完成，画布构造与绘制仍有界面线程开销。源码确认的阻塞路径及测试通过不能代替实际耗时测量；若安装后仍卡顿，需取得运行时证据。真实主题、焦点、菜单和窗口流畅度由用户安装验收。
