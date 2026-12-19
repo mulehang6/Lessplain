@@ -9,12 +9,13 @@ import java.awt.Graphics
 
 /** 从 Swing 画布采样一帧，再交给无画布依赖的绘制器。 */
 internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: Float) {
-    DiagramCanvasPainter.paint(graphics, DiagramPaintState(layout, width, height,
-        zoom, centerX, centerY, currentNodeId, hoveredNodeId, hoveredAction, questionCounts,
+    DiagramCanvasPainter.paint(graphics, DiagramPaintState(transition.frame ?: layout, width, height,
+        zoom * transition.zoomFactor, centerX, centerY, currentNodeId, hoveredNodeId, hoveredAction, questionCounts,
         pendingNoteCounts,
         startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
-        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes()))
+        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes(), lessons = lessons,
+        moving = transition.frame != null))
     if (!layoutReady || layoutFailure != null) {
         val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
         graphics.font = DiagramTextMetrics.font()
@@ -24,6 +25,7 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
 }
 
 internal fun UnderstandingDiagram.diagramTooltip(event: java.awt.event.MouseEvent): String? {
+    lessons.hit(event.point)?.let { return it.row?.title ?: if (lessons.size?.node == it.node) "收起教程" else "展开教程" }
     noteActionAt(event.point)?.let { return if (hasNodeNote(it)) null else "添加注释" }
     clusterQuestionAt(event.point)?.let { return "查看这个回答的原始提问" }
     clusterEditAt(event.point)?.let { return "编辑标题" }

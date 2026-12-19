@@ -51,6 +51,7 @@ internal object DiagramNodePainter {
         hoveredAction: DiagramNodeAction? = null,
         actions: DiagramActionAvailability = DiagramActionAvailability(),
         referencedNodes: Set<String> = emptySet(),
+        lessons: com.lessplain.diagram.lesson.DiagramLessons? = null,
     ) {
         g.font = DiagramTextMetrics.font()
         layout.nodes.values.forEach { placed ->
@@ -95,6 +96,7 @@ internal object DiagramNodePainter {
                 UnderstandingUiStyle.NODE_ARC, UnderstandingUiStyle.NODE_ARC)
             g.color = textColor
             paintLabel(g, placed, id in branchIds)
+            lessons?.paint(g, id, bounds)
             if (id in referencedNodes || (actions.reference && id == hovered && placed.node.kind != "placeholder")) {
                 paintAction(g, referenceBounds(bounds), GraphControlIconKind.REFERENCE, hoveredAction == DiagramNodeAction.REFERENCE)
             }

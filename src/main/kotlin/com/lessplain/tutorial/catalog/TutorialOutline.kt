@@ -5,7 +5,7 @@ import com.lessplain.tutorial.markdown.TutorialStep
 import com.lessplain.tutorial.markdown.tutorialSteps
 
 /** 文件内的稳定结构身份；追问归属于步骤或上一条问题，不复制回答正文。 */
-internal data class TutorialOutlineEntry(val id: String, val parent: String?, val label: String)
+internal data class TutorialOutlineEntry(val id: String, val parent: String?, val label: String, val readable: Boolean = true)
 
 internal fun tutorialOutline(
     markdown: String,
@@ -21,6 +21,6 @@ internal fun tutorialOutline(
         TutorialOutlineEntry(step.id, null, title)
     } + questions.map {
         TutorialOutlineEntry("answer:${it.id}", it.parentId?.takeIf(ids::contains)?.let { id -> "answer:$id" } ?: it.stepId,
-            it.text + if (it.status == "answered") "" else "（待回答）")
+            it.text + if (it.status == "answered") "" else "（待回答）", it.status == "answered" && it.answer.isNotBlank())
     }
 }

@@ -19,12 +19,17 @@ internal data class DiagramLayoutInput(
 ) {
     companion object {
         fun prepare(graph: UnderstandingGraph, direction: LayoutDirection,
-            labels: Map<String, String> = structuralEdgeLabels(graph)): DiagramLayoutInput {
+            labels: Map<String, String> = structuralEdgeLabels(graph),
+            lesson: com.lessplain.diagram.lesson.LessonSize? = null): DiagramLayoutInput {
             val questionIndex = graph.edges.isEmpty() && graph.nodes.all { it.kind == "question" }
             val branches = graph.branchNodeIds()
             val font = DiagramTextMetrics.font()
             return DiagramLayoutInput(graph, direction,
-                graph.nodes.associate { it.id to DiagramTextMetrics.nodeSize(it.label, questionIndex, it.id in branches, font) },
+                graph.nodes.associate {
+                    val normal = DiagramTextMetrics.nodeSize(it.label, questionIndex, it.id in branches, font)
+                    val size = if (lesson?.node == it.id) max(300.0, normal.first) to (normal.second + lesson.height) else normal
+                    it.id to size
+                },
                 labels,
                 nodeFont = font,
             )

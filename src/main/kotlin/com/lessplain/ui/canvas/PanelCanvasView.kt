@@ -121,7 +121,7 @@ internal class PanelCanvasView(
         add(readOnly, BorderLayout.NORTH)
         add(JPanel(BorderLayout()).apply {
             add(overlay, BorderLayout.CENTER)
-            add(com.lessplain.explore.ReadingDock(diagram, service, canvas != null), BorderLayout.SOUTH)
+            add(com.lessplain.explore.ReadingDock(diagram, service, canvas != null, referenceNodes), BorderLayout.SOUTH)
         }, BorderLayout.CENTER)
         back.addActionListener { if (parentIndex >= 0) navigate(parentIndex) }
         previous.addActionListener { returnPrevious() }

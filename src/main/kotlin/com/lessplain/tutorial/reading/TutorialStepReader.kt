@@ -50,8 +50,10 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
     val stepId get() = current?.id
     fun find(id: String) = stepIndices[id]?.let(points::get)
     val answer get() = current?.answerId?.let(service.store::annotation)
-    fun canMove(delta: Int) = currentIndex + delta in points.indices
-    fun adjacentFile(delta: Int): CatalogItem? = if (current == null) null
+    /** 图内阅读只沿此节点实际关联的步骤移动，目录阅读保留原来的跨文件逻辑。 */
+    var linkedNavigation: LinkedStepNavigation? = null
+    fun canMove(delta: Int) = linkedNavigation?.available(delta) ?: (currentIndex + delta in points.indices)
+    fun adjacentFile(delta: Int): CatalogItem? = if (current == null || linkedNavigation != null) null
         else service.catalog.adjacentFile(service.store.list(), view.id, view.catalogEntryId, delta)
 
     init { prepare() }
@@ -77,6 +79,7 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
 
     fun move(delta: Int) {
         if (closed || !view.stepMode) return
+        linkedNavigation?.let { it.move(delta); return }
         val point = points.getOrNull(currentIndex + delta)
         if (point != null) select(point.id)
         else adjacentFile(delta)?.let { item -> service.attempt { service.navigation.continueIn(item, delta) } }
@@ -148,4 +151,10 @@ internal class TutorialStepReader(private val view: TutorialStepHost, reading: T
             stepId = parent?.stepId ?: point.id, stepSourceId = point.sourceId)
     }
     override fun close() { closed = true; stopFollowing(); follower.close() }
+}
+
+
+internal interface LinkedStepNavigation {
+    fun available(delta: Int): Boolean
+    fun move(delta: Int)
 }

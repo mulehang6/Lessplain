@@ -42,6 +42,8 @@ internal data class DiagramPaintState(
     val actions: DiagramActionAvailability = DiagramActionAvailability(),
     val questionClusterIds: Set<String> = emptySet(),
     val referencedNodes: Set<String> = emptySet(),
+    val moving: Boolean = false,
+    val lessons: com.lessplain.diagram.lesson.DiagramLessons? = null,
 )
 
 /** 按快照绘制画布，输入和导航仍由图视图处理。 */
@@ -75,11 +77,12 @@ internal object DiagramCanvasPainter {
                 paintClusterTitle(g, cluster, state.titleState, cluster.id in state.questionClusterIds)
             }
             DiagramEdgePainter.paint(g, state.layout, state.routeEdgeIds, state.animateFlow,
-                state.flowPhase, visible, choiceIds = state.choiceEdgeIds, focusedChoice = state.focusedChoiceEdgeId)
+                state.flowPhase, visible, crossings = if (state.moving) emptyList() else state.layout.crossings,
+                choiceIds = state.choiceEdgeIds, focusedChoice = state.focusedChoiceEdgeId)
             DiagramNodePainter.paint(g, state.layout, state.currentNodeId, state.hoveredNodeId,
                 state.questionCounts, state.pendingNoteCounts, state.startIds, state.endIds, state.choiceTargets,
                 state.choicePhase, state.copiedNodeId, visible, state.branchIds, state.draftNoteNodes,
-                state.focusedChoiceNodeId, state.hoveredAction, state.actions, state.referencedNodes)
+                state.focusedChoiceNodeId, state.hoveredAction, state.actions, state.referencedNodes, state.lessons)
             paintActionTooltip(graphics, state)
         } finally {
             g.dispose()

@@ -28,6 +28,7 @@ internal object ReadingClusterLayout {
         graph: UnderstandingGraph,
         specs: List<DiagramCluster>,
         direction: LayoutDirection,
+        lesson: com.lessplain.diagram.lesson.LessonSize? = null,
     ): UnderstandingGraphLayout {
         val covered = specs.flatMapTo(hashSetOf()) { it.nodeIds }
         val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
@@ -40,7 +41,7 @@ internal object ReadingClusterLayout {
         val capacities = portCapacity(graph)
         val contents = groups.associate { group ->
             val local = UnderstandingGraph(nodesByGroup[group.id].orEmpty(), edgesByGroup[group.id].orEmpty())
-            group.id to layoutClusterContent(local, group, direction, labels, capacities)
+            group.id to layoutClusterContent(local, group, direction, labels, capacities, lesson)
         }
         val phases = readingClusterPhases(graph, groups)
         val externalIds = external.mapTo(hashSetOf()) { it.id }

@@ -135,6 +135,7 @@ private class UnderstandingEditorContent(
         record, graphBrowseState(service, graphKey), prepared = service.preparedLayout,
     )).apply {
         bindGraphState(service.graphStates, graphKey, NavigationStateScope.EDITOR_LOCAL)
+        if (questionCanvas != null) transition.arrival = false
     }
     private val explorer = (questionCanvas?.record ?: record).graph.nodes.firstOrNull()?.let {
         val saved = graphBrowseState(service, graphKey)
@@ -183,7 +184,11 @@ private class UnderstandingEditorContent(
     }
     private val panel = JPanel(BorderLayout()).apply {
         add(builder.jComponent, BorderLayout.CENTER)
-        add(com.lessplain.explore.ReadingDock(builder, service, questionCanvas != null), BorderLayout.SOUTH)
+        val references = builder.nodeIds.mapNotNull { id ->
+            val source = questionCanvas?.sources?.get(id) ?: if (questionCanvas == null) SourceNode(record, id) else null
+            source?.let { id to com.lessplain.storage.GraphReferenceTarget(it.record.id, it.nodeId) }
+        }.toMap()
+        add(com.lessplain.explore.ReadingDock(builder, service, questionCanvas != null, references), BorderLayout.SOUTH)
     }
     private val fonts = CanvasUiFonts(listOf(backButton), onRefreshed = { panel.revalidate() })
     private var disposed = false

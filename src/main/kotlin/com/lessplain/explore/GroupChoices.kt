@@ -4,7 +4,9 @@ import com.lessplain.diagram.geometry.PlacedCluster
 import com.lessplain.model.GraphCluster
 
 /** 按完整祖先链区分同名父层。折叠祖先只控制叶分组的显示，不触发重新排版。 */
-internal data class GroupChoice(val title: String, val ids: List<String>)
+internal data class GroupChoice(val title: String, val ids: List<String>) {
+    override fun toString() = title
+}
 
 internal fun groupChoices(visible: List<PlacedCluster>, groups: List<GraphCluster>): List<GroupChoice> {
     val parents = groups.associate { it.id to it.parents.orEmpty() }

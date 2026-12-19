@@ -15,6 +15,7 @@ import javax.swing.JComponent
 
 /** 折叠层截获命中，底层坐标和跨组连线保留。背景重排只在显式切换视角时触发。 */
 internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JComponent() {
+    internal val motion = FoldMotion(diagram)
     val folded = mutableSetOf<String>()
     private val expanded = mutableSetOf<String>()
     var semanticZoom = false
@@ -32,6 +33,9 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
             diagram.repaint()
         }
     val activeLink get() = (hoveredLink ?: highlightedLink)?.takeIf { it in diagram.layout.connections }
+    var layoutChanged: (() -> Unit)? = null
+    var mode = "原图"
+        private set
     var closeDock: (() -> Unit)? = null
     @Volatile var perspective: List<DiagramCluster>? = null
         private set
@@ -39,6 +43,8 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     private fun collapsed(c: PlacedCluster) = c.id in folded || (overview && c.id !in expanded)
 
     fun regroup(mode: String) {
+        if (this.mode == mode) return
+        this.mode = mode
         val graph = diagram.record.graph
         perspective = if (mode == "原图") null else graph.nodes.groupBy { node ->
             val path = graph.sourceAnchor(node)?.path
@@ -62,18 +68,28 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     fun reset() {
         hoveredLink = null
         highlightedLink = null
+        motion.stop()
         folded.clear()
         expanded.clear()
         diagram.repaint()
     }
 
+    fun expandAll() {
+        val hidden = diagram.clusters.filter(::collapsed)
+        semanticZoom = false
+        reset()
+        if (hidden.size <= 6) hidden.forEach { motion.change(it, false) }
+    }
+
     fun fold(id: String) {
+        diagram.clusters.firstOrNull { it.id == id && !collapsed(it) }?.let { motion.change(it, true) }
         expanded.remove(id)
         folded.add(id)
         diagram.repaint()
     }
 
     fun unfold(id: String) {
+        diagram.clusters.firstOrNull { it.id == id && collapsed(it) }?.let { motion.change(it, false) }
         folded.remove(id)
         if (overview) expanded.add(id)
         diagram.repaint()
@@ -104,8 +120,7 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
             override fun mouseClicked(e: MouseEvent) {
                 if (e.button != MouseEvent.BUTTON1) return
                 val c = group(e.x, e.y) ?: return
-                folded.remove(c.id)
-                expanded.add(c.id)
+                unfold(c.id)
                 if (overview) diagram.zoom = 0.92
                 val id = diagram.currentNodeId?.takeIf { it in c.nodeIds } ?: c.nodeIds.firstOrNull()
                 id?.let { diagram.centerOnNode(it) }
@@ -115,16 +130,17 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     }
 
     override fun paintComponent(graphics: Graphics) {
-        if (!overview && folded.isEmpty() && changes.isEmpty()) return
+        if (!overview && folded.isEmpty() && changes.isEmpty() && !motion.active) return
         val g = graphics.create() as Graphics2D
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g.font = diagram.font.deriveFont(Font.BOLD, 13f)
-            val z = diagram.zoom
+            val z = diagram.zoom * diagram.transition.zoomFactor
+            val layout = diagram.transition.frame ?: diagram.layout
             fun x(v: Double) = (width / 2.0 + (v - diagram.centerX) * z).toInt()
             fun y(v: Double) = (height / 2.0 + (v - diagram.centerY) * z).toInt()
             for (id in changes) {
-                val b = diagram.layout.nodes[id]?.bounds ?: continue
+                val b = layout.nodes[id]?.bounds ?: continue
                 val text = "Δ"
                 val w = g.fontMetrics.stringWidth(text) + 12
                 val left = x(b.maxX) - w / 2
@@ -134,11 +150,12 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 g.color = Theme.canvas
                 g.drawString(text, left + 6, top + 15)
             }
-            val hidden = diagram.clusters.filter(::collapsed)
+            val hidden = layout.clusters.filter { collapsed(it) || motion.moving(it.id) }
             val active = diagram.layout.connections[activeLink]
             for (c in hidden) {
                 val b = c.bounds
                 val r = Rectangle(x(b.x), y(b.y), (b.width * z).toInt(), (b.height * z).toInt())
+                if (!g.hitClip(r.x, r.y, r.width, r.height)) continue
                 val clip = g.clip
                 g.clip(r)
                 g.color = Theme.group
@@ -149,6 +166,8 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                     else -> Theme.border
                 }
                 g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 12, 12)
+                val previous = g.composite
+                g.composite = AlphaComposite.SrcOver.derive(motion.paint(g, r, c.id))
                 val full = c.title.substringAfterLast("  ›  ")
                 val edits = c.nodeIds.count { it in changes }
                 val suffix = "  ·  ${c.nodeIds.size}" + if (edits > 0) "  Δ$edits" else ""
@@ -159,6 +178,7 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 val label = if (name.isEmpty()) "+ ${c.nodeIds.size}" else "+  $name" + (if (name == full) "" else "…") + suffix
                 g.color = Theme.foreground
                 g.drawString(label, r.x + ((r.width - g.fontMetrics.stringWidth(label)) / 2).coerceAtLeast(3), r.y + r.height / 2 + 5)
+                g.composite = previous
                 g.clip = clip
             }
             if (hidden.isNotEmpty()) paintFramePorts(g, diagram.layout.connections.values,

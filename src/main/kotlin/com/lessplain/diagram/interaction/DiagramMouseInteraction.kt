@@ -37,9 +37,9 @@ internal class DiagramMouseInteraction(
         }
         diagram.requestFocusInWindow()
         diagram.overlays.pressed(event.point)
-        if (diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
+        if (diagram.lessons.hit(event.point) == null && diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
             diagram.noteActionAt(event.point) == null && diagram.referenceActionAt(event.point) == null) {
-            if (diagram.layers.perspective == null) draggedNodeId = diagram.draggableNodeAt(event.point)
+            if (diagram.layers.perspective == null && diagram.lessons.size == null) draggedNodeId = diagram.draggableNodeAt(event.point)
         }
         dragged = false
     }
@@ -80,7 +80,8 @@ internal class DiagramMouseInteraction(
             val referenceNode = diagram.referenceActionAt(event.point)
             val origin = diagram.clusterQuestionAt(event.point)
             val titleEdit = diagram.clusterEditAt(event.point)
-            if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
+            if (diagram.lessons.click(event.point)) event.consume()
+            else if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
             else if (titleEdit != null) diagram.titleCallbacks.toList().forEach { it(titleEdit) }
             else if (noteNode != null) {
                 if (diagram.hasNodeNote(noteNode)) {
@@ -143,7 +144,7 @@ internal class DiagramMouseInteraction(
         }
         diagram.overlays.moved(event.point)
         if (oldHover != hover || oldAction != diagram.hoveredAction) diagram.repaint()
-        diagram.cursor = if (edge != null || hover != null || diagram.hoveredAction != null ||
+        diagram.cursor = if (diagram.lessons.hit(event.point) != null || edge != null || hover != null || diagram.hoveredAction != null ||
             diagram.clusterTitleAt(event.point) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         else Cursor.getDefaultCursor()
     }

@@ -70,7 +70,7 @@ class ClusterReadingTest {
                 try {
                     diagram.setSize(900, 600)
                     diagram.layout = layout
-                    val dock = ReadingDock(diagram, fixture.graphs, false)
+                    val dock = ReadingDock(diagram, fixture.graphs, false, emptyMap())
                     fun components(c: Component): List<Component> =
                         listOf(c) + if (c is Container) c.components.flatMap(::components) else emptyList()
                     fun click(text: String) = components(dock).filterIsInstance<JButton>().first { it.text == text }.doClick(0)

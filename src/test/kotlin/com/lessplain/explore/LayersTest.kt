@@ -55,20 +55,47 @@ class LayersTest {
         }
     }
 
-    @Test fun changeBadgesKeepStaticNavigationAndOnlyFourReadingActions() {
+    @Test fun toolsStartCollapsedAndKeepStaticNavigation() {
         val nodes = listOf(GraphNode("one", "起点"), GraphNode("two", "终点"))
         val graph = UnderstandingGraph(nodes, listOf(GraphEdge("next", "one", "two", "call")))
         val record = UnderstandingRecord("r", 1, null, null, "?", "", null, graph, 0)
-        val layout = layoutUnderstandingClusters(graph, listOf(DiagramCluster("g", "入口", setOf("one", "two"))))
+        val layout = layoutUnderstandingClusters(graph, listOf(
+            DiagramCluster("g", "同名", setOf("one")), DiagramCluster("h", "同名", setOf("two")),
+        ))
         TutorialMcpFixture("ReadingActions").use { fixture ->
             fixture.onEdt {
                 val diagram = createUnderstandingDiagram(record)
                 try {
                     diagram.layout = layout
-                    val dock = ReadingDock(diagram, fixture.graphs, false)
+                    diagram.setSize(640, 480)
+                    val dock = ReadingDock(diagram, fixture.graphs, false, emptyMap())
                     val bar = dock.components.first() as javax.swing.JPanel
-                    assertEquals(listOf("查找", "视角", "证据", "变更"),
-                        bar.components.filterIsInstance<javax.swing.JButton>().map { it.text })
+                    val toggle = bar.components.filterIsInstance<javax.swing.JButton>().single()
+                    val tabs = bar.components.filterIsInstance<javax.swing.JPanel>().single()
+                    assertFalse(tabs.isVisible)
+                    toggle.doClick(0)
+                    assertTrue(tabs.isVisible)
+                    val actions = tabs.components.filterIsInstance<javax.swing.JButton>()
+                    assertEquals(listOf("查找", "视角", "变更"), actions.map { it.text })
+                    actions[1].doClick(0)
+                    val body = dock.components.last() as javax.swing.JPanel
+                    assertTrue(body.isVisible)
+                    val groupRow = body.components.first() as javax.swing.JPanel
+                    val selector = groupRow.components.first() as javax.swing.JComboBox<*>
+                    diagram.layers.fold("h")
+                    selector.selectedIndex = 1
+                    assertEquals("two", diagram.currentNodeId)
+                    assertEquals(layout.nodes.getValue("two").bounds.centerY, diagram.centerY)
+                    assertFalse("h" in diagram.layers.folded)
+                    val modes = body.components.last() as javax.swing.JPanel
+                    modes.components.filterIsInstance<javax.swing.JButton>().first { it.text == "目录" }.doClick(0)
+                    assertEquals("目录", diagram.layers.mode)
+                    diagram.layers.layoutChanged?.invoke()
+                    assertTrue(body.isVisible)
+                    assertTrue(actions[1].isSelected)
+                    toggle.doClick(0)
+                    assertFalse(tabs.isVisible)
+                    assertFalse(dock.components.last().isVisible)
                     diagram.layers.changes = setOf("two")
                     diagram.layers.jump("one")
                     DiagramKeyboardActions.move(diagram, 1)

@@ -82,6 +82,9 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
     private var disposed = false
     private var request: UnderstandingPanelRequest? = null
     private var loaded: PreparedPanel? = null
+    private val lessonTrail = mutableMapOf<List<FollowUpLayer>, LessonBookmark>()
+    private data class LessonBookmark(val graph: String, val point: Pair<String, com.lessplain.diagram.lesson.ReadingPoint?>)
+    private var previousLayers = emptyList<FollowUpLayer>()
     private var canvasKey: List<Any?>? = null
     internal var canvas: PanelCanvasView? = null
         private set
@@ -220,6 +223,14 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                     PanelCanvasView(service, record, prepared.request.layers.lastOrNull()?.nodeId,
                         data.initialBrowse, prepared.canvas, ::openQuestions)
                 }.onSuccess {
+                    val path = prepared.request.layers
+                    if (path != previousLayers) {
+                        val returning = path.size < previousLayers.size && previousLayers.take(path.size) == path
+                        it.diagram.transition.arrival = returning
+                        if (returning) it.diagram.lessons.restore = lessonTrail.remove(path)
+                            ?.takeIf { entry -> entry.graph == it.diagram.record.id }?.point
+                        previousLayers = path
+                    }
                     canvas = it
                     canvasKey = key
                     content.add(it, "canvas")
@@ -260,6 +271,12 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
     }
 
     private fun openQuestions(record: UnderstandingRecord, nodeId: String) {
+        val diagram = canvas?.diagram
+        val path = service.panelLayers
+        lessonTrail.keys.removeIf { it.size >= path.size }
+        diagram?.lessons?.size?.node?.let {
+            lessonTrail[path] = LessonBookmark(diagram.record.id, it to diagram.lessons.outline?.selected)
+        }
         if (service.panelLayers.isEmpty()) service.panelRootRecordId = record.id
         service.panelLayers = service.panelLayers + FollowUpLayer(record.id, nodeId)
         service.panelFocusQuestionId = null

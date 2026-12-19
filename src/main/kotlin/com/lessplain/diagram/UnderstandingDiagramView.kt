@@ -49,9 +49,18 @@ internal class UnderstandingDiagram(
         Rectangle2D.Double(0.0, 0.0, 220.0, 72.0))
     internal var layout = automaticLayout
     internal val layers = CanvasLayers(this)
+    internal val transition = DiagramTransition(this)
+    internal val lessons = com.lessplain.diagram.lesson.DiagramLessons(this)
     internal val minimap by lazy { DiagramMinimap(this) }
     private val layoutCoordinator = DiagramLayoutCoordinator({ direction ->
-        layers.perspective?.let { layoutUnderstandingClusters(record.graph, it, direction) } ?: layoutComputer(direction)
+        val groups = layers.perspective
+        val size = lessons.size
+        when {
+            groups != null -> layoutUnderstandingClusters(record.graph, groups, direction, size)
+            size == null -> layoutComputer(direction)
+            clusterSpecs.isEmpty() -> layoutUnderstandingGraph(record.graph, direction, size)
+            else -> layoutUnderstandingClusters(record.graph, clusterSpecs, direction, size)
+        }
     }, ::onLayoutResult)
     private var reframing = false
     internal fun reframe() {
@@ -202,7 +211,7 @@ internal class UnderstandingDiagram(
     }
 
     fun setNodePositions(positions: Map<String, GraphNodePosition>) {
-        if (layers.perspective != null) return
+        if (layers.perspective != null || lessons.size != null) return
         if (!layoutReady) {
             directionPositions[activeDirection] = positions
             nodePositions = positions
@@ -218,7 +227,6 @@ internal class UnderstandingDiagram(
             valid.mapValues { (_, p) -> Point2D.Double(p.x, p.y) })
         repaint()
     }
-
     fun onNodePositionsChanged(callback: (Map<String, GraphNodePosition>) -> Unit) {
         nodePositionsChanged = callback
     }
@@ -246,7 +254,6 @@ internal class UnderstandingDiagram(
         controls.refreshBehavior()
         requestLayout()
     }
-
     fun onLayoutPreferenceChanged(callback: (GraphLayoutPreference) -> Unit) {
         preferenceChanged = callback
     }
@@ -256,7 +263,7 @@ internal class UnderstandingDiagram(
         val viewportChanged = viewport != null && directionViewports[direction] != viewport
         if (viewport != null) directionViewports[direction] = viewport
         directionPositions[direction] = positions
-        if (layers.perspective == null && layoutReady && activeDirection == direction) {
+        if (layers.perspective == null && lessons.size == null && layoutReady && activeDirection == direction) {
             setNodePositions(positions)
             if (viewportChanged && initializedViewport &&
                 (zoom != viewport.zoom || centerX != viewport.panX || centerY != viewport.panY)) {
@@ -279,21 +286,28 @@ internal class UnderstandingDiagram(
 
     private fun onLayoutResult(direction: LayoutDirection, result: Result<UnderstandingGraphLayout>) {
         result.onSuccess { computed ->
+            val before = transition.frame ?: layout
+            val animate = reframing && layoutReady
             automaticLayout = computed
             activeDirection = direction
             layoutReady = true
             layout = automaticLayout
             nodePositions = emptyMap()
-            if (layers.perspective == null) setNodePositions(directionPositions[activeDirection].orEmpty())
+            if (layers.perspective == null && lessons.size == null) setNodePositions(directionPositions[activeDirection].orEmpty())
             if (reframing) {
                 reframing = false
-                currentNodeId?.let(::centerOnNode)
+                if (!lessons.keepHeader(before)) (lessons.size?.node ?: currentNodeId)?.let(::centerOnNode)
             } else if (!initializedViewport) {
                 if (width > 0 && height > 0) initializeViewport()
             } else {
                 directionViewports[activeDirection]?.let { restoreViewport(it, persist = false) }
                     ?: currentNodeId?.let(::centerOnNode)
             }
+            if (animate) transition.start(before, layout) else {
+                transition.stop()
+                transition.arrive()
+            }
+            layers.layoutChanged?.invoke()
             controls.refreshClusters()
             minimap.arrange()
             if (choiceTargets.isNotEmpty()) setChoiceTargets(choiceTargets)
@@ -307,7 +321,6 @@ internal class UnderstandingDiagram(
 
     internal fun previousStep() { previousStep?.invoke() }
     internal fun nextStep() { nextStep?.invoke() }
-
     fun onPinChanged(callback: (Boolean) -> Unit) { pinChanged = callback }
     fun onAutoFollowChanged(callback: (Boolean) -> Unit) { followChanged = callback }
     fun onFlowChanged(callback: (Boolean) -> Unit) { flowChanged = callback }
@@ -385,7 +398,6 @@ internal class UnderstandingDiagram(
         return true
     }
 
-
     override fun doLayout() {
         controls.arrange(width)
         header.arrange(width, controls.bounds, controls.components.first().height)
@@ -397,21 +409,13 @@ internal class UnderstandingDiagram(
     }
 
     fun onNodeSelected(callback: (String) -> Unit): AutoCloseable = callbacks.subscribe(callback)
-
     fun onQuestionBadgeClicked(callback: (String) -> Unit): AutoCloseable = questionCallbacks.subscribe(callback)
-
     fun onClusterSelected(callback: (String) -> Unit): AutoCloseable = clusterCallbacks.subscribe(callback)
-
     fun onCopyNodeContext(callback: (String) -> Unit): AutoCloseable = copyCallbacks.subscribe(callback)
-
     fun onAddNodeNote(callback: (String) -> Unit): AutoCloseable = addNoteCallbacks.subscribe(callback)
-
     fun onNoteBadgeClicked(callback: (String, java.awt.Component, java.awt.Point) -> Unit): AutoCloseable = noteCallbacks.subscribe(callback)
-
     fun onRenameNode(callback: (String) -> Unit): AutoCloseable = renameNodeCallbacks.subscribe(callback)
-
     fun onEdgeLabelEdit(callback: (String) -> Unit): AutoCloseable = edgeLabelCallbacks.subscribe(callback)
-
     fun onClusterTitleEdit(callback: (String) -> Unit): AutoCloseable = titleCallbacks.subscribe(callback)
 
     private fun <T> MutableSet<T>.subscribe(callback: T): AutoCloseable {
@@ -449,6 +453,9 @@ internal class UnderstandingDiagram(
 
     override fun dispose() {
         disposed = true
+        transition.stop()
+        layers.motion.stop()
+        lessons.dispose()
         layers.closeDock?.invoke()
         ToolTipManager.sharedInstance().unregisterComponent(this)
         routeNavigation?.close()

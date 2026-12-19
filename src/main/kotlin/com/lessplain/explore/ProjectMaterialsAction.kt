@@ -66,7 +66,7 @@ class ProjectMaterialsAction : DumbAwareAction() {
         val panel = JPanel(BorderLayout()).apply {
             preferredSize = JBUI.size(840, 620)
             add(diagram)
-            add(ReadingDock(diagram, service, true), BorderLayout.SOUTH)
+            add(ReadingDock(diagram, service, true, view.targets), BorderLayout.SOUTH)
         }
         val popup = JBPopupFactory.getInstance().createComponentPopupBuilder(panel, diagram)
             .setTitle("已探索范围  ·  单击节点返回原图").setResizable(true).setMovable(true).createPopup()

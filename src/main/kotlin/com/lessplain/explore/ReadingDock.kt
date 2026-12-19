@@ -5,6 +5,7 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
+import com.lessplain.diagram.interaction.focusCluster
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.sourceAnchor
 import java.awt.*
@@ -17,7 +18,8 @@ import javax.swing.*
 internal class ReadingDock(
     val diagram: UnderstandingDiagram,
     val service: UnderstandingService,
-    combined: Boolean,
+    private val combined: Boolean,
+    references: Map<String, com.lessplain.storage.GraphReferenceTarget>,
 ) : JPanel(BorderLayout()) {
     val project get() = service.project
     val record get() = diagram.record
@@ -30,7 +32,12 @@ internal class ReadingDock(
         isVisible = false
     }
     private val actions = linkedMapOf<JButton, String>()
-    private val bar = JPanel(FlowLayout(FlowLayout.LEADING, JBUI.scale(3), JBUI.scale(4)))
+    private val tabs = JPanel(FlowLayout(FlowLayout.LEADING, JBUI.scale(2), 0)).apply { isVisible = false }
+    private val toggle = button("工具", AllIcons.General.Settings) { toggleTools() }
+    private fun toggleTools() {
+        tabs.isVisible = !tabs.isVisible
+        clear()
+    }
     var comparison: List<Change>? = null
 
     init {
@@ -47,24 +54,27 @@ internal class ReadingDock(
             b.toolTipText = when (label) {
                 "查找" -> "在当前图查节点、分组和路径 · Ctrl+F"
                 "视角" -> "切换分组方式、折叠和小地图"
-                "证据" -> "按当前节点找依据，核验后带入新问题"
                 else -> "比较两个 Git 版本，追到调用方与测试"
             }
             actions[b] = label
-            bar.add(b)
+            tabs.add(b)
         }
         tab("查找", AllIcons.Actions.Find, ::find)
         tab("视角", AllIcons.Actions.GroupBy, ::views)
         if (!combined) {
-            tab("证据", com.lessplain.diagram.render.GraphControlIcon(com.lessplain.diagram.render.GraphControlIconKind.REFERENCE)) { materials(false) }
             tab("变更", AllIcons.Actions.Diff) { revisions() }
         }
-        add(bar, BorderLayout.NORTH)
+        toggle.toolTipText = "展开或收起图工具"
+        add(JPanel(BorderLayout()).apply {
+            add(toggle, BorderLayout.WEST)
+            add(tabs, BorderLayout.CENTER)
+        }, BorderLayout.NORTH)
         add(body, BorderLayout.CENTER)
         diagram.getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl F"), "lessplain-search")
         diagram.actionMap.put("lessplain-search", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) {
                 clear()
+                tabs.isVisible = true
                 page = "查找"
                 find()
             }
@@ -72,18 +82,25 @@ internal class ReadingDock(
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "close")
         actionMap.put("close", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) {
+                if (page.isEmpty()) tabs.isVisible = false
                 clear()
                 diagram.requestFocusInWindow()
             }
         })
-        val subscription = diagram.onNodeSelected {
-            if (page == "证据") materials(false)
+        val binding = com.lessplain.diagram.lesson.DiagramLessonBinding(diagram, service, references)
+        val evidence = diagram.onNodeSelected { if (page == "查证据") materials(false) }
+        layers.layoutChanged = { if (page == "视角") views() }
+        layers.closeDock = {
+            layers.layoutChanged = null
+            evidence.close()
+            binding.close()
+            job?.close()
+            generation++
         }
-        layers.closeDock = { subscription.close(); job?.close(); generation++ }
     }
 
     override fun doLayout() {
-        val compact = width < JBUI.scale(if (actions.size == 4) 320 else 168)
+        val compact = width < JBUI.scale(if (actions.size == 3) 350 else 265)
         actions.forEach { (b, text) ->
             val name = if (compact) "" else text
             if (b.text != name) b.text = name
@@ -103,6 +120,7 @@ internal class ReadingDock(
     }
 
     private fun refresh() {
+        toggle.isSelected = tabs.isVisible
         actions.forEach { (b, name) -> b.isSelected = name == page }
         revalidate()
         repaint()
@@ -185,17 +203,27 @@ internal class ReadingDock(
             }
         })
         search()
-        showContent(scroller(list), top = row(field, button("定位") { open() }))
+        val locate = button("定位") { open() }
+        val searchRow = if (!combined)
+            row(field, locate, button("查证据") { page = "查证据"; materials(false) })
+        else row(field, locate)
+        showContent(scroller(list), top = searchRow)
         SwingUtilities.invokeLater { field.requestFocusInWindow() }
     }
 
     private fun views() {
         val groups = diagram.clusters
         val choices = groupChoices(groups, if (layers.perspective == null) record.graph.clusters else emptyList())
-        val selector = JComboBox(choices.map { it.title }.toTypedArray())
+        val selector = JComboBox(choices.toTypedArray())
         val current = groups.firstOrNull { diagram.currentNodeId in it.nodeIds }
         selector.selectedIndex = choices.indexOfLast { it.ids == listOf(current?.id) }
         if (selector.selectedIndex < 0 && choices.isNotEmpty()) selector.selectedIndex = 0
+        selector.addActionListener {
+            choices.getOrNull(selector.selectedIndex)?.ids?.firstOrNull()?.let {
+                layers.unfold(it)
+                diagram.focusCluster(it)
+            }
+        }
         val map = JCheckBox("小地图", diagram.minimap.enabledByReader).apply {
             addActionListener {
                 diagram.minimap.enabledByReader = isSelected
@@ -207,7 +235,7 @@ internal class ReadingDock(
             addActionListener { layers.semanticZoom = isSelected; layers.reset() }
         }
         val modes = buttons(*listOf("原图", "目录", "文件", "流程角色").map { name ->
-            button(name) { layers.regroup(name); clear() }
+            button(name) { layers.regroup(name) }.apply { isSelected = name == layers.mode }
         }.toTypedArray())
         val fold = button("折叠") { choices.getOrNull(selector.selectedIndex)?.ids?.forEach(layers::fold) }
         val expand = button("展开") { choices.getOrNull(selector.selectedIndex)?.ids?.forEach(layers::unfold) }
@@ -220,9 +248,8 @@ internal class ReadingDock(
             toolTipText = "选择一条连线，查看两端的分组与源码节点"
         }
         showContent(row(selector, fold, expand, button("全部展开") {
-            layers.semanticZoom = false
             automatic.isSelected = false
-            layers.reset()
+            layers.expandAll()
         }), buttons(links, map, automatic), modes)
     }
 }

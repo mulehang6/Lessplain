@@ -9,25 +9,25 @@ import java.awt.geom.Point2D
 
 /** 指针输入和提示共用图坐标下的命中区域。 */
 internal fun UnderstandingDiagram.screenToWorld(point: Point): Point2D.Double = Point2D.Double(
-    centerX + (point.x - width / 2.0) / zoom,
-    centerY + (point.y - height / 2.0) / zoom,
+    centerX + (point.x - width / 2.0) / (zoom * transition.zoomFactor),
+    centerY + (point.y - height / 2.0) / (zoom * transition.zoomFactor),
 )
 
 internal fun UnderstandingDiagram.clusterTitleAt(point: Point): String? {
     val world = screenToWorld(point)
-    return layout.clusters.firstOrNull { DiagramClusterText.titleBounds(it).createUnion(DiagramClusterText.editBounds(it)).contains(world) }?.id
+    return (transition.frame ?: layout).clusters.firstOrNull { DiagramClusterText.titleBounds(it).createUnion(DiagramClusterText.editBounds(it)).contains(world) }?.id
 }
 
 internal fun UnderstandingDiagram.nodeAt(point: Point): String? {
     val world = screenToWorld(point)
-    return layout.nodes.values.firstOrNull { it.bounds.contains(world) }?.node?.id
+    return (transition.frame ?: layout).nodes.values.firstOrNull { it.bounds.contains(world) }?.node?.id
 }
 
 internal fun UnderstandingDiagram.draggableNodeAt(point: Point): String? {
     nodeAt(point)?.let { return it }
     val world = screenToWorld(point)
     val padding = 9.0 / zoom
-    return layout.nodes.values.asSequence().filter { placed ->
+    return (transition.frame ?: layout).nodes.values.asSequence().filter { placed ->
         val b = placed.bounds
         world.x >= b.minX - padding && world.x <= b.maxX + padding &&
             world.y >= b.minY - padding && world.y <= b.maxY + padding
@@ -45,12 +45,12 @@ internal fun UnderstandingDiagram.hoverNodeAt(point: Point): String? {
     val actionEnd = 40.0
     val actionTop = 20.0
     hoveredNodeId?.let { id ->
-        layout.nodes[id]?.bounds?.let { bounds ->
+        (transition.frame ?: layout).nodes[id]?.bounds?.let { bounds ->
             if (world.x >= bounds.x - padding && world.x <= bounds.maxX + padding &&
                 world.y >= bounds.y - actionTop - padding && world.y <= bounds.maxY + actionEnd + padding) return id
         }
     }
-    return layout.nodes.values.firstOrNull { placed ->
+    return (transition.frame ?: layout).nodes.values.firstOrNull { placed ->
         val bounds = placed.bounds
         world.x >= bounds.x - padding && world.x <= bounds.maxX + padding &&
             world.y >= bounds.y - padding && world.y <= bounds.maxY + padding
@@ -61,7 +61,7 @@ internal fun UnderstandingDiagram.copyActionAt(point: Point): String? {
     if (copyCallbacks.isEmpty()) return null
     val world = screenToWorld(point)
     val id = hoveredNodeId ?: return null
-    return id.takeIf { layout.nodes[it]?.bounds?.let { bounds ->
+    return id.takeIf { (transition.frame ?: layout).nodes[it]?.bounds?.let { bounds ->
         DiagramNodePainter.copyBounds(bounds).contains(world)
     } == true }
 }
@@ -70,14 +70,14 @@ internal fun UnderstandingDiagram.questionActionAt(point: Point): String? {
     if (questionCallbacks.isEmpty()) return null
     val world = screenToWorld(point)
     val id = hoveredNodeId?.takeIf { (questionCounts[it] ?: 0) > 0 } ?: return null
-    return id.takeIf { layout.nodes[it]?.bounds?.let { bounds ->
+    return id.takeIf { (transition.frame ?: layout).nodes[it]?.bounds?.let { bounds ->
         DiagramNodePainter.questionBounds(bounds).contains(world)
     } == true }
 }
 
 internal fun UnderstandingDiagram.noteActionAt(point: Point): String? {
     val world = screenToWorld(point)
-    return layout.nodes.values.firstOrNull { placed ->
+    return (transition.frame ?: layout).nodes.values.firstOrNull { placed ->
         (if (hasNodeNote(placed.node.id)) noteCallbacks.isNotEmpty() else placed.node.id == hoveredNodeId && addNoteCallbacks.isNotEmpty()) &&
             DiagramNodePainter.noteBounds(placed.bounds).contains(world)
     }?.node?.id
@@ -85,7 +85,7 @@ internal fun UnderstandingDiagram.noteActionAt(point: Point): String? {
 
 internal fun UnderstandingDiagram.referenceActionAt(point: Point): String? {
     if (referenceCallbacks.isEmpty()) return null
-    val hovered = hoveredNodeId?.let(layout.nodes::get) ?: return null
+    val hovered = hoveredNodeId?.let((transition.frame ?: layout).nodes::get) ?: return null
     return hovered.node.id.takeIf {
         hovered.node.kind != "placeholder" && DiagramNodePainter.referenceBounds(hovered.bounds).contains(screenToWorld(point))
     }
@@ -98,7 +98,7 @@ internal fun UnderstandingDiagram.actionAvailability() = DiagramActionAvailabili
 
 /** 注释预览放在气泡下方，使气泡仍可点击固定预览。 */
 internal fun UnderstandingDiagram.notePopupAnchor(point: Point): Point {
-    val node = noteActionAt(point)?.let(layout.nodes::get) ?: return Point(point)
+    val node = noteActionAt(point)?.let((transition.frame ?: layout).nodes::get) ?: return Point(point)
     val bounds = DiagramNodePainter.noteBounds(node.bounds)
     return Point(
         (width / 2.0 + (bounds.x - centerX) * zoom).toInt(),
@@ -108,13 +108,13 @@ internal fun UnderstandingDiagram.notePopupAnchor(point: Point): Point {
 
 internal fun UnderstandingDiagram.clusterEditAt(point: Point): String? {
     val world = screenToWorld(point)
-    return layout.clusters.firstOrNull {
+    return (transition.frame ?: layout).clusters.firstOrNull {
         (it.id == overlays.titles.hovered || it.id == overlays.titles.focused) && DiagramClusterText.editBounds(it).contains(world)
     }?.id
 }
 
 internal fun UnderstandingDiagram.clusterQuestionAt(point: Point): String? {
     val world = screenToWorld(point)
-    return layout.clusters.firstOrNull { it.id in questionClusterIds &&
+    return (transition.frame ?: layout).clusters.firstOrNull { it.id in questionClusterIds &&
         (it.id == overlays.titles.hovered || it.id == overlays.titles.focused) && DiagramClusterText.questionBounds(it).contains(world) }?.id
 }

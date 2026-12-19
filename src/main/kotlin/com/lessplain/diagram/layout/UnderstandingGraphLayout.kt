@@ -13,14 +13,16 @@ internal fun layoutUnderstandingClusters(
     graph: UnderstandingGraph,
     clusters: List<DiagramCluster>,
     direction: LayoutDirection = LayoutDirection.VERTICAL,
-): UnderstandingGraphLayout = ReadingClusterLayout.layout(graph, clusters, direction)
+    lesson: com.lessplain.diagram.lesson.LessonSize? = null,
+): UnderstandingGraphLayout = ReadingClusterLayout.layout(graph, clusters, direction, lesson)
 
 /** 独立图的布局入口。 */
 internal fun layoutUnderstandingGraph(
     graph: UnderstandingGraph,
     direction: LayoutDirection = LayoutDirection.VERTICAL,
+    lesson: com.lessplain.diagram.lesson.LessonSize? = null,
 ): UnderstandingGraphLayout {
-    val input = DiagramLayoutInput.prepare(graph, direction)
+    val input = DiagramLayoutInput.prepare(graph, direction, lesson = lesson)
     return directClusterLayout(reserveDiagramPorts(input, portCapacity(graph))) ?: ElkGraphLayoutAdapter.layout(input)
 }
 
