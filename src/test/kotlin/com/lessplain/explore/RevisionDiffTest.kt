@@ -36,7 +36,15 @@ class RevisionDiffTest {
         val graph = UnderstandingGraph(paths.map { path ->
             GraphNode(path, path, anchor = SourceAnchor(path, null, "val fee = 5", sha256(content)))
         }, emptyList())
+        git("branch", "专题/费用", "HEAD~1")
+        git("tag", "专题/费用", "HEAD")
         val git = RevisionDiff(project)
+        val options = git.choices()
+        val sameName = options.filter { it.display == "专题/费用" }
+        assertEquals(2, sameName.size)
+        assertEquals(setOf(git.resolve("HEAD~1"), git.resolve("HEAD")), sameName.map { git.resolve(it.ref) }.toSet())
+        assertTrue(options.any { it.description == "after" && it.ref == git.resolve("HEAD") })
+        assertFailsWith<IllegalArgumentException> { git.resolve("--help") }
         val changes = git.compare(graph, "HEAD~1", "HEAD")
         assertEquals(listOf(newPath, oldPath), changes.map { it.file.path })
         assertEquals(listOf(listOf(newPath), listOf(oldPath)), changes.map { it.nodes })

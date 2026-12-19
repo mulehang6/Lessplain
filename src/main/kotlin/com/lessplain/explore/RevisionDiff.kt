@@ -26,8 +26,28 @@ internal class RevisionDiff(private val root: Path) {
         }
     }
 
+    /** 只读本地引用，完整引用名区分同名标签和分支。 */
+    fun choices(): List<RevisionChoice> = buildList {
+        add(RevisionChoice("HEAD", "当前提交"))
+        add(RevisionChoice("HEAD~1", "上一个提交"))
+        val refs = git("for-each-ref", "--sort=-committerdate", "--format=%(refname)",
+            "refs/heads", "refs/remotes", "refs/tags")
+        refs.lineSequence().filter(String::isNotBlank).forEach { ref ->
+            val category = when {
+                ref.startsWith("refs/heads/") -> "本地分支"
+                ref.startsWith("refs/remotes/") -> "远程分支"
+                else -> "标签"
+            }
+            add(RevisionChoice(ref, category))
+        }
+        git("log", "-50", "--no-show-signature", "--format=%H%x09%s", "HEAD").lineSequence()
+            .filter { it.substringBefore('\t').matches(OBJECT_ID) }
+            .forEach { add(RevisionChoice(it.substringBefore('\t'), it.substringAfter('\t').take(96))) }
+    }
+
     fun resolve(ref: String): String {
-        require(ref.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_./~^-]{0,199}"))) { "请输入本地提交、分支或标签" }
+        require(ref.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_./~^-]{0,199}")) ||
+            ref.matches(Regex("""refs/(heads|remotes|tags)/[^\s:@^~?*\[\\]+"""))) { "请输入本地提交、分支或标签" }
         return git("rev-parse", "--verify", "--end-of-options", "$ref^{commit}").trim().also {
             require(it.matches(OBJECT_ID)) { "版本解析失败" }
         }

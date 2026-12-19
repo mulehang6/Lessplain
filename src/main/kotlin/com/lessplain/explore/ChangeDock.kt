@@ -14,13 +14,13 @@ internal fun ReadingDock.revisions(edit: Boolean = false) {
     val last = comparison
     if (!edit && !last.isNullOrEmpty()) return changes(last)
     val previous = last?.firstOrNull()?.file?.versions
-    val base = JTextField(previous?.base ?: "HEAD~1")
-    val head = JTextField(previous?.head ?: "HEAD")
-    val refs = JPanel(GridLayout(1, 2, 6, 0)).apply { add(base); add(head) }
+    val base = RevisionPicker(this, "基准版本", previous?.base ?: "HEAD~1")
+    val head = RevisionPicker(this, "目标版本", previous?.head ?: "HEAD")
+    val refs = JPanel(GridLayout(1, 2, 6, 0)).apply { add(base.component); add(head.component) }
     val info = label("基准 → 目标   ·   先看与当前图证据重叠的改动")
     val compare = button("比较") {
-        val a = base.text.trim()
-        val b = head.text.trim()
+        val a = base.ref
+        val b = head.ref
         info.text = "正在读取 Git 版本…"
         load({ RevisionDiff(Path.of(requireNotNull(project.basePath))).compare(record.graph, a, b) }) {
             comparison = it
@@ -28,7 +28,6 @@ internal fun ReadingDock.revisions(edit: Boolean = false) {
             else changes(it)
         }
     }
-    head.addActionListener { compare.doClick() }
     showContent(row(refs, compare), top = info)
 }
 
