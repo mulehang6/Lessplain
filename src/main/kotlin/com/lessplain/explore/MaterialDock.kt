@@ -29,7 +29,7 @@ internal fun ReadingDock.materials(all: Boolean, q: String = "", offset: Int = 0
                     Messages.showInfoMessage(project,
                         "${it.record.question}\n${it.node.label} · ${it.anchor.path} @ ${it.anchor.version.take(12)}\n\n${it.anchor.text}",
                         "原始证据 · v${it.record.revision}")
-                } else service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id), false)
+                } else service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id))
             }
         }
         val repair = button("局部修订") {

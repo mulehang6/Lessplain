@@ -5,7 +5,6 @@ import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
 import com.intellij.ui.content.ContentFactory;
 import com.lessplain.ide.UnderstandingService;
-import com.lessplain.tutorial.OpenTutorialsAction;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -15,8 +14,8 @@ public final class UnderstandingToolWindowFactory implements ToolWindowFactory {
     @Override
     public void createToolWindowContent(@NotNull Project project, @NotNull ToolWindow toolWindow) {
         var service = project.getService(UnderstandingService.class);
-        toolWindow.setTitleActions(List.of(new OpenTutorialsAction(),
-                new UnderstandingHistoryAction(service), new UnderstandingSplitAction(service),
+        toolWindow.setTitleActions(List.of(
+                new UnderstandingHistoryAction(service),
                 new OpenUnderstandingInEditorAction(project, service)));
         var panel = new UnderstandingPanel(service);
         var content = ContentFactory.getInstance().createContent(panel, null, false);

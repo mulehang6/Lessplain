@@ -5,7 +5,7 @@ import com.lessplain.ide.results.PendingResult
 import com.lessplain.ide.uiRead
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.ui.UnderstandingHistoryAction
 import com.lessplain.ui.canvas.UnderstandingPanelRequest
 import com.lessplain.ui.canvas.readUnderstandingPanelData
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test
 
 class HistoryPanelTest {
     @Test fun `loading error and results preserve search editor document and caret through Chinese composition`() {
-        TutorialMcpFixture("LessplainHistoryInput").use { fixture ->
+        GraphMcpFixture("LessplainHistoryInput").use { fixture ->
             fixture.onEdt { uiRead {
                 val queries = mutableListOf<String>()
                 val panel = HistoryPanel(fixture.graphs, queryChanged = queries::add)
@@ -57,7 +57,7 @@ class HistoryPanelTest {
     }
 
     @Test fun `history row opens its unread answer and clearing unread updates the existing row`() {
-        TutorialMcpFixture("LessplainHistoryUnread").use { fixture ->
+        GraphMcpFixture("LessplainHistoryUnread").use { fixture ->
             val code = "fun run(): Flow<Event> = TODO()"
             fixture.source(code)
             val anchor = com.lessplain.model.SourceAnchor("Flow.txt", null, code, com.lessplain.storage.sha256(code), 1)
@@ -94,9 +94,9 @@ class HistoryPanelTest {
     }
 
     @Test fun `title action enters graph history without a popup`() {
-        TutorialMcpFixture("GraphTitleHistory").use { fixture ->
+        GraphMcpFixture("GraphTitleHistory").use { fixture ->
             fixture.onEdt {
-                fixture.graphs.showTutorialPage()
+                fixture.graphs.panelPage = com.lessplain.ide.canvas.PanelPage.CANVAS
                 val action = UnderstandingHistoryAction(fixture.graphs)
                 action.actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createEvent(
                     action, com.intellij.openapi.actionSystem.DataContext.EMPTY_CONTEXT, null, "LessplainTest",
@@ -106,9 +106,8 @@ class HistoryPanelTest {
             }
         }
     }
-    @Test fun `saved results stay unread while reading a tutorial and open only on request`() {
-        TutorialMcpFixture("GraphResultDoesNotChangePage").use { fixture ->
-            fixture.onEdt { fixture.graphs.showTutorialPage() }
+    @Test fun `saved results stay unread while viewing history and open only on request`() {
+        GraphMcpFixture("GraphResultDoesNotChangePage").use { fixture ->
             val core = com.lessplain.core.UnderstandingCore(fixture.graphs.repository)
             val graph = core.present(4, "notify-only", "通知测试",
                 com.lessplain.model.UnderstandingGraph(listOf(com.lessplain.model.GraphNode("n", "节点")), emptyList()), "root")
@@ -118,7 +117,7 @@ class HistoryPanelTest {
             val pending = fixture.graphs.resultInbox.pending().single()
             assertTrue(pending.notified)
             fixture.onEdt {
-                assertEquals(com.lessplain.ide.canvas.PanelPage.TUTORIALS, fixture.graphs.panelPage)
+                assertEquals(com.lessplain.ide.canvas.PanelPage.HISTORY, fixture.graphs.panelPage)
                 fixture.graphs.showResult(pending)
             }
             while (fixture.graphs.resultInbox.pending().isNotEmpty() && System.nanoTime() < deadline) Thread.sleep(10)

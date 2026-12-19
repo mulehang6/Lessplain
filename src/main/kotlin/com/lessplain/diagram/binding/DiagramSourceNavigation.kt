@@ -96,6 +96,7 @@ internal fun bindDiagramSourceNavigation(
             source.record.id == recordId && source.nodeId == nodeId
         }?.key
         if (id != null) {
+            if (diagram.details.node != id) diagram.details.dismiss()
             val source = canvas?.sources?.get(id)
             val projected = if (canvas != null && source != null) {
                 val browse = service.graphStates.get(GraphLayerKey(source.record.id)).browse

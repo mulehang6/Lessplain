@@ -7,7 +7,7 @@ import com.lessplain.diagram.layout.readingClusterPhases
 import com.lessplain.diagram.layout.positionUnderstandingNodes
 import java.awt.geom.Point2D
 import com.lessplain.model.*
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import java.awt.Component
 import java.awt.Container
 import java.awt.geom.Rectangle2D
@@ -64,13 +64,13 @@ class ClusterReadingTest {
     @Test fun filterPreviewAndFollowAConnectionAcrossFoldedGroups() {
         val record = UnderstandingRecord("linked", 1, null, null, "支付", "", null, graph, 0)
         val layout = layoutUnderstandingClusters(graph, groups)
-        TutorialMcpFixture("ReadingLinks").use { fixture ->
+        GraphMcpFixture("ReadingLinks").use { fixture ->
             fixture.onEdt {
                 val diagram = createUnderstandingDiagram(record)
                 try {
                     diagram.setSize(900, 600)
                     diagram.layout = layout
-                    val dock = ReadingDock(diagram, fixture.graphs, false, emptyMap())
+                    val dock = ReadingDock(diagram, fixture.graphs, false)
                     fun components(c: Component): List<Component> =
                         listOf(c) + if (c is Container) c.components.flatMap(::components) else emptyList()
                     fun click(text: String) = components(dock).filterIsInstance<JButton>().first { it.text == text }.doClick(0)

@@ -5,7 +5,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import com.lessplain.storage.sha256
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import java.nio.file.Path
 import kotlin.io.path.*
 import kotlin.test.*
@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 /** 由 IDEA 索引解析 Java 调用方，排除同名重载和注释里的文本。 */
 class ImpactPlatformTest {
     @Test fun onlyReferencesToTheEditedOverload() {
-        TutorialMcpFixture("ImpactOverloads").use { fixture ->
+        GraphMcpFixture("ImpactOverloads").use { fixture ->
             val project = fixture.project
             val dir = Path.of(requireNotNull(project.basePath)).resolve("src").createDirectories()
             val pricing = """

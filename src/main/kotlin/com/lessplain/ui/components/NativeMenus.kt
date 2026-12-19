@@ -11,8 +11,6 @@ import com.intellij.ui.awt.RelativePoint
 import java.awt.Component
 import java.awt.Point
 import javax.swing.AbstractButton
-import javax.swing.JComponent
-import javax.swing.JPopupMenu
 
 internal data class NativeMenuItem(val label: String, val enabled: Boolean = true, val icon: javax.swing.Icon? = null, val perform: () -> Unit)
 
@@ -36,12 +34,5 @@ internal fun showNativeMenu(
         point != null -> popup.show(RelativePoint(component, point))
         component is AbstractButton -> popup.showUnderneathOf(component)
         else -> popup.showInBestPositionFor(context)
-    }
-}
-
-/** 兼容 Swing 的鼠标/键盘 popup 触发，实际显示仍由 IDE 标准菜单负责。 */
-internal fun installNativeMenu(component: JComponent, items: () -> List<NativeMenuItem>) {
-    component.componentPopupMenu = object : JPopupMenu() {
-        override fun show(invoker: Component, x: Int, y: Int) = showNativeMenu(invoker, items(), Point(x, y))
     }
 }

@@ -9,8 +9,6 @@ import com.lessplain.model.UnderstandingRevisionConflict
 import com.lessplain.storage.getRecordVersion
 import com.lessplain.storage.recordHeaders
 import com.lessplain.storage.sha256
-import com.lessplain.tutorial.*
-import com.lessplain.tutorial.editor.toUnderstanding
 
 class LessplainGraphTools : LessplainAnnotationSupport() {
     @McpTool(name = "lessplain_graph_create")
@@ -18,18 +16,18 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     suspend fun graphCreate(
         @McpDescription("冻结上下文的 contextId。") contextId: String,
         @McpDescription("显示在图和历史记录中的标题。") title: String,
-        @McpDescription("完整的节点、关系及可选证据和分组。") graph: TutorialGraph,
+        @McpDescription("完整的节点、关系及可选证据和分组。节点的 evidenceIds 按细节阅读顺序排列，每条证据的 note 首行是短标题，后续为说明。") graph: GraphInput,
         @McpDescription("父理解图 ID，省略时创建根图。") parentId: String? = null,
-    ): McpToolCallResult = durableResult {
-        val tutorials = tutorial(); val graphs = graph()
+    ): McpToolCallResult = result {
+        val inputs = inputs(); val graphs = graph()
         val request = sha256(gson.toJson(listOf("graph_create", contextId, title, graph, parentId)))
         val record = graphs.repository.replayGraphRequest(request) ?: run {
-            val context = try { tutorials.store.context(contextId) } catch (_: TutorialProblem) { importContext(tutorials, graphs.core.context(contextId)) }
-            graphs.core.present(UNDERSTANDING_SCHEMA_REVISION, request, context.question.ifBlank { title }, graph.toUnderstanding(tutorials.sources::anchor),
+            val context = try { inputs.context(contextId) } catch (_: GraphInputProblem) { importContext(inputs, graphs.core.context(contextId)) }
+            graphs.core.present(UNDERSTANDING_SCHEMA_REVISION, request, context.question.ifBlank { title }, graph.toUnderstanding(inputs::anchor),
                 if (parentId == null) "root" else "explicit", context.graphContextToken, parentId = parentId, displayTitle = title)
         }
         graphs.resultSaved(recordId = record.id, questionId = record.questionId, revision = record.revision)
-        graphResult(tutorials, record)
+        graphResult(inputs, record)
     }
 
     @McpTool(name = "lessplain_graph_read")
@@ -42,18 +40,18 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
         @McpDescription("每页条数，1 到 100。") limit: Int = 20,
         @McpDescription("查询下一页使用的 nextCursor。") cursor: String = "",
     ): McpToolCallResult = when (view) {
-        "evidence" -> durableResult {
+        "evidence" -> result {
             val record = graph().repository.getRecord(requireNotNull(id))
             val node = record.graph.nodes.single { it.id == query }
             val material = requireNotNull(com.lessplain.explore.inspectMaterial(project(), record, node))
             require(material.reason == null) { material.state }
-            val sources = tutorial().sources
+            val sources = inputs()
             mapOf("citation" to material.citation, "label" to node.label, "state" to material.state,
                 "sourceId" to sources.registerFrozen(material.anchor).id,
                 "sources" to record.graph.evidenceFor(node).map { sourceResult(sources.registerFrozen(it), null) })
         }
         "questions", "feedback" -> graphAnnotations(id, status, view == "feedback", limit, cursor)
-        "materials" -> if (id != null) durableResult { graphResult(tutorial(), graph().repository.getRecord(id), checkSources = true) }
+        "materials" -> if (id != null) result { graphResult(inputs(), graph().repository.getRecord(id), checkSources = true) }
         else result {
             val start = pageStart(limit, cursor)
             val records = graph().repository.recordHeaders(query, start, limit)
@@ -69,7 +67,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     suspend fun update(
         @McpDescription("修订图的 ID。") id: String? = null,
         @McpDescription("修订图使用的当前版本。") expectedRevision: Int? = null,
-        @McpDescription("修订后的完整图。函数节点只锚定签名，调用或逻辑块节点锚定完整片段。") graph: TutorialGraph? = null,
+        @McpDescription("修订后的完整图。函数节点只锚定签名，调用或逻辑块节点锚定完整片段。") graph: GraphInput? = null,
         @McpDescription("回答图侧问题，包含 questionId 和 markdown，可附 materialId。") answer: LessplainAnswerInput? = null,
         @McpDescription("明确指定要消费的缺陷反馈 ID。") feedbackIds: List<String>? = null,
     ): McpToolCallResult {
@@ -89,30 +87,30 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     @McpTool(name = "lessplain_graph_delete")
     @McpDescription("按根图 ID 和当前版本删除该图、专属子图和问答。只在用户明确要求时调用。")
     suspend fun delete(id: String, expectedRevision: Int): McpToolCallResult = result {
-        tutorialRequire(id.isNotBlank() && expectedRevision > 0, "INVALID_INPUT", "id", "需要根图 ID 和当前版本")
+        requireInputField(id.isNotBlank() && expectedRevision > 0, "INVALID_INPUT", "id", "需要根图 ID 和当前版本")
         try {
             graph().deleteFromTool(id, expectedRevision)
         } catch (conflict: UnderstandingRevisionConflict) {
-            throw TutorialProblem("REVISION_CONFLICT", "expectedRevision", "图已更新", conflict.currentRevision)
+            throw GraphInputProblem("REVISION_CONFLICT", "expectedRevision", "图已更新", conflict.currentRevision)
         }
         mapOf("id" to id, "deleted" to true)
     }
 
-    private suspend fun revise(id: String, expectedRevision: Int, graph: TutorialGraph): McpToolCallResult =
-        durableResult {
-        val tutorials = tutorial(); val graphs = graph()
+    private suspend fun revise(id: String, expectedRevision: Int, graph: GraphInput): McpToolCallResult =
+        result {
+        val inputs = inputs(); val graphs = graph()
         val repository = graphs.repository
         val request = sha256(gson.toJson(listOf("graph_revise", id, expectedRevision, graph)))
         val record = repository.replayGraphRequest(request) ?: run {
             val baseline = repository.getRecordVersion(id, expectedRevision) ?: repository.getRecord(id)
-            val value = graph.toUnderstanding(tutorials.sources::anchor)
+            val value = graph.toUnderstanding(inputs::anchor)
             try {
                 graphs.core.revise(UNDERSTANDING_SCHEMA_REVISION, request, baseline.question, value, id, expectedRevision, ClusterUpdate.Replace(value.clusters))
             } catch (conflict: UnderstandingRevisionConflict) {
-                throw TutorialProblem("REVISION_CONFLICT", "expectedRevision", "图已更新", conflict.currentRevision)
+                throw GraphInputProblem("REVISION_CONFLICT", "expectedRevision", "图已更新", conflict.currentRevision)
             }
         }
         graphs.resultSaved(recordId = record.id, questionId = record.questionId, revision = record.revision)
-        graphResult(tutorials, record)
+        graphResult(inputs, record)
     }
 }

@@ -16,7 +16,7 @@ internal data class MaterialLocation(
         (group == null || role == group) && description.contains(term.trim(), ignoreCase = true)
 }
 
-/** 只读索引列，不加载项目里全部问题的源码、问答和教程正文。 */
+/** 只读索引列，不加载项目里全部问题的源码和问答。 */
 internal fun UnderstandingRepository.locationsUnder(scope: String): List<MaterialLocation> = connect().use { db ->
     db.prepareStatement("""SELECT DISTINCT s.record_id,r.current_revision,s.node_id,
         COALESCE(v.display_title,v.question_text),s.role,s.label,s.path,s.start_line,s.symbol,s.secondary
@@ -56,3 +56,5 @@ internal fun UnderstandingRepository.candidatesAt(path: String, version: String,
             } }
         }
     }
+
+internal data class GraphReferenceTarget(val recordId: String, val nodeId: String? = null)

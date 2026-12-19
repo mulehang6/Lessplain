@@ -4,7 +4,7 @@ import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.geometry.PlacedCluster
 import com.lessplain.diagram.interaction.DiagramKeyboardActions
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.model.*
 import java.awt.geom.Rectangle2D
 import javax.swing.SwingUtilities
@@ -62,13 +62,13 @@ class LayersTest {
         val layout = layoutUnderstandingClusters(graph, listOf(
             DiagramCluster("g", "同名", setOf("one")), DiagramCluster("h", "同名", setOf("two")),
         ))
-        TutorialMcpFixture("ReadingActions").use { fixture ->
+        GraphMcpFixture("ReadingActions").use { fixture ->
             fixture.onEdt {
                 val diagram = createUnderstandingDiagram(record)
                 try {
                     diagram.layout = layout
                     diagram.setSize(640, 480)
-                    val dock = ReadingDock(diagram, fixture.graphs, false, emptyMap())
+                    val dock = ReadingDock(diagram, fixture.graphs, false)
                     val bar = dock.components.first() as javax.swing.JPanel
                     val toggle = bar.components.filterIsInstance<javax.swing.JButton>().single()
                     val tabs = bar.components.filterIsInstance<javax.swing.JPanel>().single()

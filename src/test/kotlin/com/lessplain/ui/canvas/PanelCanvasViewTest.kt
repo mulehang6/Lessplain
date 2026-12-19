@@ -8,7 +8,7 @@ import com.lessplain.model.GraphCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
@@ -17,9 +17,9 @@ import org.junit.jupiter.api.Test
 class PanelCanvasViewTest {
     @Test
     fun `root canvas preserves saved clusters just like the editor`() {
-        TutorialMcpFixture("PanelRootClusters").use { fixture ->
+        GraphMcpFixture("PanelRootClusters").use { fixture ->
             val sourceId = fixture.source()["sourceId"]!!.jsonPrimitive.content
-            val anchor = fixture.tutorials.sources.anchor(sourceId)
+            val anchor = com.lessplain.mcp.GraphInputs(fixture.graphs).anchor(sourceId)
             val graph = UnderstandingGraph(
                 nodes = listOf(GraphNode("a", "准备", anchor = anchor), GraphNode("b", "显示", anchor = anchor)),
                 edges = listOf(GraphEdge("ab", "a", "b", "control_flow")),
@@ -50,9 +50,9 @@ class PanelCanvasViewTest {
 
     @Test
     fun `question canvas keeps its explicit groups instead of owner root groups`() {
-        TutorialMcpFixture("PanelQuestionClusters").use { fixture ->
+        GraphMcpFixture("PanelQuestionClusters").use { fixture ->
             val sourceId = fixture.source()["sourceId"]!!.jsonPrimitive.content
-            val anchor = fixture.tutorials.sources.anchor(sourceId)
+            val anchor = com.lessplain.mcp.GraphInputs(fixture.graphs).anchor(sourceId)
             val graph = UnderstandingGraph(
                 nodes = listOf(GraphNode("a", "原节点", anchor = anchor)),
                 edges = emptyList(),

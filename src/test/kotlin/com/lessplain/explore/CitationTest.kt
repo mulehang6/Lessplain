@@ -1,7 +1,7 @@
 package com.lessplain.explore
 
 import com.lessplain.storage.recordHeaders
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.storage.getRecordVersion
 import com.lessplain.storage.updateDisplayTitle
 import com.lessplain.storage.deleteRootRecord
@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test
 
 class CitationTest {
     @Test fun twoQuestionsReuseOneFrozenNode() {
-        TutorialMcpFixture("ReuseNode").use { f ->
+        GraphMcpFixture("ReuseNode").use { f ->
             val id = f.source().getValue("sourceId")
             fun create(title: String, source: JsonElement, ref: JsonElement? = null, context: String? = null) = buildJsonObject {
                 put("contextId", context ?: f.graphs.core.captureContext().token)

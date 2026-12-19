@@ -44,6 +44,7 @@ internal fun UnderstandingDiagram.hoverNodeAt(point: Point): String? {
     val padding = 9.0 / zoom
     val actionEnd = 40.0
     val actionTop = 20.0
+    detailActionAt(point)?.let { return it }
     hoveredNodeId?.let { id ->
         (transition.frame ?: layout).nodes[id]?.bounds?.let { bounds ->
             if (world.x >= bounds.x - padding && world.x <= bounds.maxX + padding &&
@@ -83,17 +84,17 @@ internal fun UnderstandingDiagram.noteActionAt(point: Point): String? {
     }?.node?.id
 }
 
-internal fun UnderstandingDiagram.referenceActionAt(point: Point): String? {
-    if (referenceCallbacks.isEmpty()) return null
-    val hovered = hoveredNodeId?.let((transition.frame ?: layout).nodes::get) ?: return null
-    return hovered.node.id.takeIf {
-        hovered.node.kind != "placeholder" && DiagramNodePainter.referenceBounds(hovered.bounds).contains(screenToWorld(point))
-    }
+internal fun UnderstandingDiagram.detailActionAt(point: Point): String? {
+    val placed = (transition.frame ?: layout).nodes
+    val world = screenToWorld(point)
+    fun matches(id: String) = id in details.nodes &&
+        placed[id]?.let { DiagramNodePainter.detailBounds(it.bounds).contains(world) } == true
+    return hoveredNodeId?.takeIf(::matches) ?: currentNodeId?.takeIf(::matches)
 }
 
 internal fun UnderstandingDiagram.actionAvailability() = DiagramActionAvailability(
     copyCallbacks.isNotEmpty(), questionCallbacks.isNotEmpty(), noteCallbacks.isNotEmpty(),
-    addNoteCallbacks.isNotEmpty(), referenceCallbacks.isNotEmpty(),
+    addNoteCallbacks.isNotEmpty(),
 )
 
 /** 注释预览放在气泡下方，使气泡仍可点击固定预览。 */

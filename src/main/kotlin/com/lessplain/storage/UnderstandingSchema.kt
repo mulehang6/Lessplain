@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
 
-private const val DATABASE_SCHEMA_VERSION = 7
+private const val DATABASE_SCHEMA_VERSION = 8
 
 /** 在独占写锁内备份并升级旧数据库，再提交已校验的表结构。 */
 internal fun initializeUnderstandingSchema(databasePath: Path, connect: () -> Connection) {
@@ -56,7 +56,7 @@ private fun verifySchema(db: Connection) {
         ),
         "answers" to setOf("id", "question_id", "answer_text", "data"),
         "requests" to setOf("request_id", "operation", "payload_hash", "response"),
-        "material_references" to setOf("graph_id", "node_id", "tutorial_kind", "tutorial_id", "step_id"),
+        "graph_inputs" to setOf("id", "kind", "data"),
         "source_lookup" to setOf("record_id", "node_id", "label", "path", "symbol", "fragment", "secondary",
             "ref_record", "ref_node", "role", "version", "start_line", "end_line"),
         "review_notes" to setOf("record_id", "comparison", "data"),

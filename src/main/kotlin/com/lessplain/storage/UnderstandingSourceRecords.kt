@@ -8,7 +8,7 @@ import java.sql.Connection
 internal fun backfillSources(db: Connection) {
     db.createStatement().use { s ->
         val gson = Gson()
-        // 升级时只遍历一次活动版本，不展开历史版本和教程正文。
+        // 升级时只遍历一次活动版本，不展开历史版本。
         s.executeQuery("""SELECT v.data FROM records r JOIN record_versions v
             ON v.record_id=r.id AND v.revision=r.current_revision""").use { rows ->
             while (rows.next()) indexSources(db, gson.readUnderstandingRecord(rows.getString(1)))

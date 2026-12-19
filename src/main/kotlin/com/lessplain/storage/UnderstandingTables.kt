@@ -20,10 +20,8 @@ internal val understandingTables = listOf(
         request_id TEXT PRIMARY KEY, operation TEXT NOT NULL, payload_hash TEXT NOT NULL, response TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS browse_state (
         record_id TEXT PRIMARY KEY REFERENCES records(id), data TEXT NOT NULL)""",
-    """CREATE TABLE IF NOT EXISTS material_references (
-        graph_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE, node_id TEXT NOT NULL,
-        tutorial_kind TEXT NOT NULL, tutorial_id TEXT NOT NULL, step_id TEXT NOT NULL,
-        PRIMARY KEY(graph_id, node_id, tutorial_kind, tutorial_id, step_id))""",
+    """CREATE TABLE IF NOT EXISTS graph_inputs (
+        id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS review_notes (
         record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
         comparison TEXT NOT NULL, data TEXT NOT NULL)""",
@@ -42,7 +40,6 @@ internal val understandingIndexes = listOf(
     "idx_contexts_record ON contexts(json_extract(data, '$.recordId'))",
     "idx_versions_question ON record_versions(json_extract(data, '$.questionId'))",
     "idx_answers_question ON answers(question_id)",
-    "idx_material_references_tutorial ON material_references(tutorial_kind,tutorial_id,step_id)",
     "review_scope ON review_notes(record_id,comparison)",
     "source_record ON source_lookup(record_id)",
     "source_path ON source_lookup(path,fragment)",

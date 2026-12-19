@@ -31,7 +31,6 @@ internal class EditorSourceInsightMarker(
     label: String,
     private val navigation: SourceInlayNavigation,
     private val binding: SourceNodeBinding? = null,
-    val concealed: Boolean = false,
 ) : Disposable {
     private var highlighter: RangeHighlighter? = null
     private val renderer = InsightInlayRenderer(label, {
@@ -39,8 +38,8 @@ internal class EditorSourceInsightMarker(
     }, navigation.canPrevious, navigation.canNext)
     private val originalText = editor.document.charsSequence.subSequence(start, end).toString()
     private val lineStart = editor.document.getLineStartOffset(editor.document.getLineNumber(start))
-    private val inlay = if (concealed) null else editor.inlayModel.addBlockElement(lineStart, false, true, SOURCE_INLAY_PRIORITY, renderer)
-    val isInstalled: Boolean get() = inlay != null || concealed
+    private val inlay = editor.inlayModel.addBlockElement(lineStart, false, true, SOURCE_INLAY_PRIORITY, renderer)
+    val isInstalled: Boolean get() = inlay != null
     internal val animation = SourceSweepAnimation { editor.contentComponent.repaint() }
     private var hovered = false
     private val hoverState = SourceHighlightHoverState()
@@ -67,7 +66,7 @@ internal class EditorSourceInsightMarker(
                 start, end, HighlighterLayer.ADDITIONAL_SYNTAX,
                 TextAttributes(), HighlighterTargetArea.EXACT_RANGE,
             ).apply {
-                if (!concealed) customRenderer = SourceSweepRenderer { animation.progress }
+                customRenderer = SourceSweepRenderer { animation.progress }
             }
         } else null
         inlay?.update()

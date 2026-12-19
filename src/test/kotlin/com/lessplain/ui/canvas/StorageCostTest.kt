@@ -6,7 +6,6 @@ import com.google.gson.JsonDeserializer
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.ide.canvas.PanelPage
 import com.lessplain.ide.results.PendingResult
-import com.lessplain.ide.results.ResultTargetKind
 import com.lessplain.model.*
 import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.historyRows
@@ -60,8 +59,7 @@ class StorageCostTest {
             val next = core.prepareQuestion("细节", core.captureContext(child.id, "n").token).question
             val deep = PendingResult("answer:deep", child.id, next.id, 3)
             val first = PendingResult("record:child", child.id, q.id, 2)
-            val unread = listOf(first, deep, PendingResult("root", root.id, null, 1),
-                deep.copy(targetKind = ResultTargetKind.TUTORIAL, createdAt = 4))
+            val unread = listOf(first, deep, PendingResult("root", root.id, null, 1))
             decoded = 0
             val roots = setOf(root.id)
             assertEquals(mapOf(root.id to first), historyUnreadResults(repo, roots, listOf(first)))

@@ -184,11 +184,7 @@ private class UnderstandingEditorContent(
     }
     private val panel = JPanel(BorderLayout()).apply {
         add(builder.jComponent, BorderLayout.CENTER)
-        val references = builder.nodeIds.mapNotNull { id ->
-            val source = questionCanvas?.sources?.get(id) ?: if (questionCanvas == null) SourceNode(record, id) else null
-            source?.let { id to com.lessplain.storage.GraphReferenceTarget(it.record.id, it.nodeId) }
-        }.toMap()
-        add(com.lessplain.explore.ReadingDock(builder, service, questionCanvas != null, references), BorderLayout.SOUTH)
+        add(com.lessplain.explore.ReadingDock(builder, service, questionCanvas != null), BorderLayout.SOUTH)
     }
     private val fonts = CanvasUiFonts(listOf(backButton), onRefreshed = { panel.revalidate() })
     private var disposed = false

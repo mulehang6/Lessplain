@@ -8,9 +8,9 @@ import java.awt.Graphics2D
 import java.awt.RenderingHints
 import javax.swing.UIManager
 
-internal enum class DiagramNodeAction { COPY, QUESTIONS, NOTE, REFERENCE }
+internal enum class DiagramNodeAction { COPY, QUESTIONS, NOTE, DETAILS }
 
-internal data class DiagramActionAvailability(val copy: Boolean = true, val questions: Boolean = true, val openNote: Boolean = true, val addNote: Boolean = true, val reference: Boolean = false)
+internal data class DiagramActionAvailability(val copy: Boolean = true, val questions: Boolean = true, val openNote: Boolean = true, val addNote: Boolean = true)
 
 internal data class DiagramPaintState(
     val layout: UnderstandingGraphLayout,
@@ -41,9 +41,8 @@ internal data class DiagramPaintState(
     val focusedChoiceNodeId: String? = null,
     val actions: DiagramActionAvailability = DiagramActionAvailability(),
     val questionClusterIds: Set<String> = emptySet(),
-    val referencedNodes: Set<String> = emptySet(),
+    val detailNodes: Set<String> = emptySet(),
     val moving: Boolean = false,
-    val lessons: com.lessplain.diagram.lesson.DiagramLessons? = null,
 )
 
 /** 按快照绘制画布，输入和导航仍由图视图处理。 */
@@ -82,7 +81,7 @@ internal object DiagramCanvasPainter {
             DiagramNodePainter.paint(g, state.layout, state.currentNodeId, state.hoveredNodeId,
                 state.questionCounts, state.pendingNoteCounts, state.startIds, state.endIds, state.choiceTargets,
                 state.choicePhase, state.copiedNodeId, visible, state.branchIds, state.draftNoteNodes,
-                state.focusedChoiceNodeId, state.hoveredAction, state.actions, state.referencedNodes, state.lessons)
+                state.focusedChoiceNodeId, state.hoveredAction, state.actions, state.detailNodes)
             paintActionTooltip(graphics, state)
         } finally {
             g.dispose()
@@ -98,12 +97,12 @@ internal object DiagramCanvasPainter {
             DiagramNodeAction.COPY -> DiagramNodePainter.copyBounds(bounds)
             DiagramNodeAction.QUESTIONS -> DiagramNodePainter.questionBounds(bounds)
             DiagramNodeAction.NOTE -> DiagramNodePainter.noteBounds(bounds)
-            DiagramNodeAction.REFERENCE -> DiagramNodePainter.referenceBounds(bounds)
+            DiagramNodeAction.DETAILS -> DiagramNodePainter.detailBounds(bounds)
         }
         val label = when (action) {
             DiagramNodeAction.COPY -> "复制"
             DiagramNodeAction.QUESTIONS -> "查看 ${state.questionCounts[id] ?: 0} 个追问"
-            DiagramNodeAction.REFERENCE -> "教程引用"
+            DiagramNodeAction.DETAILS -> "展开细节"
             DiagramNodeAction.NOTE -> when {
                 (state.pendingNoteCounts[id] ?: 0) > 0 -> "查看待答注释"
                 id in state.draftNoteNodes -> "继续编辑注释"

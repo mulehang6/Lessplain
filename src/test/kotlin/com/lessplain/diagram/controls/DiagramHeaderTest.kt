@@ -80,12 +80,10 @@ class DiagramHeaderTest {
     @Test fun `all title actions share hover space and mouse focus does not keep them visible`() = withDiagram("根问题") { diagram ->
         val header = diagram.header
         var questions = 0
-        var references = 0
         val question = header.bindQuestion { questions++ }
-        val reference = header.bindReference({ references++ })
         header.bindEdit { }
         diagram.doLayout()
-        val buttons = listOf(header.questionButton, header.referenceButton, header.editButton)
+        val buttons = listOf(header.questionButton, header.editButton)
         assertTrue(buttons.none { it.isVisible })
         header.dispatchEvent(mouse(header, MouseEvent.MOUSE_ENTERED, header.width - 1))
         assertTrue(buttons.none { it.isVisible })
@@ -95,16 +93,13 @@ class DiagramHeaderTest {
         assertTrue(buttons.zipWithNext().none { (a, b) -> a.bounds.intersects(b.bounds) })
         assertEquals(before, header.label.bounds)
         header.questionButton.doClick(); assertEquals(1, questions)
-        header.referenceButton.doClick(); assertEquals(1, references)
         header.focusListeners.forEach {
             it.focusGained(FocusEvent(header, FocusEvent.FOCUS_GAINED, false, diagram, FocusEvent.Cause.MOUSE_EVENT))
         }
         header.label.dispatchEvent(mouse(header.label, MouseEvent.MOUSE_EXITED, -1))
         assertTrue(buttons.none { it.isVisible })
         question.close()
-        reference.close()
         header.questionButton.doClick(); assertEquals(1, questions)
-        header.referenceButton.doClick(); assertEquals(1, references)
     }
 
     @Test fun `pencil moves with actual title length and narrow title preserves full tooltip and surrogate pairs`() {

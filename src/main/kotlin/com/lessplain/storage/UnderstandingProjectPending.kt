@@ -1,6 +1,5 @@
 package com.lessplain.storage
 
-import com.lessplain.model.PendingSourceKind
 import com.lessplain.model.UnifiedPendingItem
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingQuestion
@@ -20,7 +19,7 @@ internal fun UnderstandingRepository.projectPendingQuestions(): List<UnifiedPend
             while (rows.next()) {
                 val question = gson.fromJson(rows.getString(1), UnderstandingQuestion::class.java)
                 val context = gson.fromJson(rows.getString(2), UnderstandingContext::class.java)
-                add(UnifiedPendingItem(question.id, PendingSourceKind.GRAPH_QUESTION, rows.getString(3),
+                add(UnifiedPendingItem(question.id, rows.getString(3),
                     context.anchor?.path ?: context.nodeId.orEmpty(), question.text,
                     graphScopeId = rows.getString(4), contextId = context.token))
             }

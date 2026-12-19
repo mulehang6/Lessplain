@@ -1,6 +1,6 @@
 package com.lessplain.storage
 
-internal data class UnderstandingHistorySummary(val pending: Int, val tutorials: Int)
+internal data class UnderstandingHistorySummary(val pending: Int)
 internal data class UnderstandingHistoryRow(val record: RecordHeader, val summary: UnderstandingHistorySummary)
 
 /** 默认首页先按根索引分页，仅递归本页。文字与文件可以分别匹配同一根下的不同追问。 */
@@ -41,10 +41,7 @@ internal fun UnderstandingRepository.historyRows(
             (SELECT count(*) FROM descendants d
                 JOIN contexts c ON json_extract(c.data, '$.recordId') = d.id
                 JOIN questions q ON q.context_token = c.token
-                WHERE d.root_id=p.id AND q.status='pending' AND json_extract(c.data, '$.nodeId') IS NOT NULL),
-            (SELECT count(DISTINCT ref.tutorial_id) FROM descendants d
-                JOIN material_references ref ON ref.graph_id=d.id
-                WHERE d.root_id=p.id AND ref.tutorial_kind IN ('FILE', 'STEP'))
+                WHERE d.root_id=p.id AND q.status='pending' AND json_extract(c.data, '$.nodeId') IS NOT NULL)
         FROM page p JOIN record_versions v ON v.record_id=p.id AND v.revision=p.current_revision
         ORDER BY p.created_at DESC, p.id DESC
         """.trimIndent(),
@@ -60,7 +57,7 @@ internal fun UnderstandingRepository.historyRows(
         statement.executeQuery().use { rows -> buildList {
             while (rows.next()) add(UnderstandingHistoryRow(
                 RecordHeader(rows.getString(1), rows.getString(2), rows.getInt(3), null),
-                UnderstandingHistorySummary(rows.getInt(4), rows.getInt(5)),
+                UnderstandingHistorySummary(rows.getInt(4)),
             ))
         } }
     }

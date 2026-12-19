@@ -10,8 +10,6 @@ import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.canvas.CanvasDraftHost
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.storage.GraphReferenceTarget
-import com.lessplain.ui.materials.showMaterialReferences
 
 internal fun UnderstandingDiagram.bindContentActions(
     service: UnderstandingService,
@@ -24,18 +22,11 @@ internal fun UnderstandingDiagram.bindContentActions(
 ): AutoCloseable {
     val actions = service.contentActions
     actions.attachCanvas(this, draftHost)
-    val reference: (String, java.awt.Point) -> Unit = { id, point ->
-        source(id)?.let { showMaterialReferences(service.project, this, point, GraphReferenceTarget(it.record.id, it.nodeId)) }
-    }
-    referenceCallbacks.add(reference)
     val subscriptions = listOf(
-        AutoCloseable { referenceCallbacks.remove(reference) },
+        details.bind(source) { origin, row -> service.selectDetail(origin, row, !navigationPinned) },
         bindQuestionOrigins(service, titleRecord, clusterSource, draftHost.editor),
         bindPendingQuestionHandoff(service),
         bindNodeQuestionCounts(service, source, onStaleSource),
-        header.bindReference(titleRecord?.let { record ->
-            { showMaterialReferences(service.project, this, header.popupAnchor, GraphReferenceTarget(record.id)) }
-        }),
         header.bindEdit(titleRecord?.let { record ->
             { actions.editRecordTitle(record.id, this, header.popupAnchor) }
         }),

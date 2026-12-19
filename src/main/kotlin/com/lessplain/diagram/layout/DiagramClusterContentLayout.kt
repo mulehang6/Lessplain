@@ -27,9 +27,8 @@ internal data class DiagramClusterContent(
 internal fun layoutClusterContent(
     graph: UnderstandingGraph, group: DiagramCluster, direction: LayoutDirection,
     labels: Map<String, String>, capacities: Map<String, Int>,
-    lesson: com.lessplain.diagram.lesson.LessonSize? = null,
 ): DiagramClusterContent {
-    val input = reserveDiagramPorts(DiagramLayoutInput.prepare(graph, direction, labels = labels, lesson = lesson), capacities)
+    val input = reserveDiagramPorts(DiagramLayoutInput.prepare(graph, direction, labels = labels), capacities)
     val layout = directClusterLayout(input) ?: ElkGraphLayoutAdapter.layout(input, separateLanes = true)
     val content = Rectangle2D.Double().apply {
         layout.nodes.values.firstOrNull()?.bounds?.let(::setRect)

@@ -74,7 +74,7 @@ class NativePopupTest {
                     popup.dispatchKeyEvent(escape)
                     assertTrue(popup.isDisposed)
                 } finally { if (!popup.isDisposed) com.intellij.openapi.util.Disposer.dispose(popup) }
-                val catalog = nativePopupBuilder(javax.swing.JPanel(), null, "教程目录", true).createPopup()
+                val catalog = nativePopupBuilder(javax.swing.JPanel(), null, "图目录", true).createPopup()
                 try { assertFalse(catalog.isPersistent) } finally { com.intellij.openapi.util.Disposer.dispose(catalog) }
             }
         } finally { com.intellij.openapi.application.ApplicationManager.getApplication().invokeAndWait { fixture.tearDown() } }

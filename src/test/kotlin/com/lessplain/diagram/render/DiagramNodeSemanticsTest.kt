@@ -23,28 +23,24 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class DiagramNodeSemanticsTest {
-    @Test fun `reference icon is visible on hover and avoids the other actions`() {
+    @Test fun `detail fan icon is visible on hover and avoids the other actions`() {
         val bounds = Rectangle2D.Double(40.0, 40.0, 200.0, 80.0)
-        fun image(hovered: String?, referencedNodes: Set<String> = emptySet()): BufferedImage {
+        fun image(hovered: String?, detailNodes: Set<String> = emptySet()): BufferedImage {
             val node = GraphNode("node", "同一个节点")
             val layout = UnderstandingGraphLayout(mapOf("node" to PlacedNode(node, bounds)), emptyList(), bounds)
             return BufferedImage(280, 160, BufferedImage.TYPE_INT_ARGB).also { image ->
                 val g = image.createGraphics()
                 try {
                     DiagramNodePainter.paint(g, layout, null, hovered, emptyMap(), emptyMap(), emptySet(), emptySet(),
-                        actions = DiagramActionAvailability(reference = true), referencedNodes = referencedNodes)
+                        detailNodes = detailNodes)
                 } finally { g.dispose() }
             }
         }
         val idle = image(null)
-        val hovered = image("node")
-        val linked = image(null, setOf("node"))
-        val button = DiagramNodePainter.referenceBounds(bounds)
+        val hovered = image("node", setOf("node"))
+        val button = DiagramNodePainter.detailBounds(bounds)
         assertTrue((button.x.toInt() until button.maxX.toInt()).any { x ->
             (button.y.toInt() until bounds.y.toInt()).any { y -> idle.getRGB(x, y) != hovered.getRGB(x, y) }
-        })
-        assertTrue((button.x.toInt() until button.maxX.toInt()).any { x ->
-            (button.y.toInt() until bounds.y.toInt()).any { y -> idle.getRGB(x, y) != linked.getRGB(x, y) }
         })
         assertTrue(!button.intersects(DiagramNodePainter.noteBounds(bounds)))
         assertTrue(!button.intersects(DiagramNodePainter.copyBounds(bounds)))

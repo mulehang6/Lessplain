@@ -9,7 +9,7 @@ import com.lessplain.ui.components.nativePopupBuilder
 import java.awt.Component
 import java.awt.Point
 
-/** 节点分页详情复用教程批注的原生外壳，窗口本身可移动和缩放。 */
+/** 节点批注在可移动和缩放的原生弹窗内分页显示。 */
 internal class NodeNotePopup(
     project: Project,
     owner: Component,

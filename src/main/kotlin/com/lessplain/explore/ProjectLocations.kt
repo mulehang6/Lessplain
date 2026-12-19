@@ -49,7 +49,7 @@ private fun UnderstandingService.showLocations(
     val open = button("打开节点") {
         val ref = material?.citation ?: return@button
         popup.cancel()
-        openGraphReference(GraphReferenceTarget(ref.recordId, ref.nodeId), false)
+        openGraphReference(GraphReferenceTarget(ref.recordId, ref.nodeId))
     }
     val update = button("复制局部修订") {
         val m = material ?: return@button

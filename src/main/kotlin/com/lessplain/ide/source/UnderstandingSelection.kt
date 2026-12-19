@@ -51,9 +51,14 @@ internal class UnderstandingSelection(
     var activeNodeId: String? = null
         private set
 
+    data class CaptureTarget(
+        val recordId: String, val nodeId: String?, val revision: Int,
+        val detail: com.lessplain.model.NodeDetail? = null,
+    )
+
     /** MCP 可以在浏览状态从磁盘返回前发起提问。一次性发布图和节点，避免沿用上次选择。 */
     @Volatile
-    var captureTarget: Pair<String, String?>? = null
+    var captureTarget: CaptureTarget? = null
         private set
 
     private var activeRecordRevision: Int? = null
@@ -70,6 +75,7 @@ internal class UnderstandingSelection(
         staticPath: List<String>? = null,
         navigationState: com.lessplain.model.RouteNavigationState? = null,
         activateSource: Boolean = false,
+        detail: com.lessplain.model.NodeDetail? = null,
     ) {
         if (disposed || project.isDisposed) return
         val request = ++selectionGeneration
@@ -81,7 +87,7 @@ internal class UnderstandingSelection(
             select(current, nodeId, navigateSource, staticPath, navigationState, activateSource)
             return
         }
-        captureTarget = record.id to nodeId
+        captureTarget = CaptureTarget(record.id, nodeId, record.revision, detail)
         if (storage.browse(record.id) == null) {
             sourceSelection.cancel()
             sourceScrollAnimation.cancel()
@@ -89,13 +95,13 @@ internal class UnderstandingSelection(
             selectionRead = service.readBackground({ storage.loadBrowse(record.id) }) { result ->
                 if (request == selectionGeneration) result.onSuccess { browse ->
                     storage.rememberBrowse(record.id, browse)
-                    applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource)
+                    applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource, detail)
                 }.onFailure {
-                    captureTarget = activeRecordId?.let { id -> id to activeNodeId }
+                    captureTarget = activeRecordId?.let { id -> CaptureTarget(id, activeNodeId, activeRecordRevision ?: 0) }
                     service.storageFailed(it)
                 }
             }
-        } else applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource)
+        } else applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource, detail)
     }
 
     private fun applySelection(
@@ -105,6 +111,7 @@ internal class UnderstandingSelection(
         staticPath: List<String>?,
         navigationState: com.lessplain.model.RouteNavigationState?,
         activateSource: Boolean,
+        detail: com.lessplain.model.NodeDetail?,
     ) {
         val recordChanged = activeRecordId != record.id
         val previousNodeId = activeNodeId
@@ -165,7 +172,7 @@ internal class UnderstandingSelection(
         val selectionUnchanged = !selectionChanged
         activeRecordId = record.id
         activeNodeId = validNode
-        captureTarget = record.id to validNode
+        captureTarget = CaptureTarget(record.id, validNode, record.revision, detail)
         activeRecordRevision = record.revision
         activeStaticPath = selectedPath
         if (!selectionUnchanged) sourceLocationMessage = null
@@ -177,10 +184,10 @@ internal class UnderstandingSelection(
             sourceNavigation.cancelChoices()
             service.selectionChanged(record.id, validNode)
         }
-        if (selectionUnchanged && sourceLocationMessage == null && !(activateSource && navigateSource)) return
+        if (detail == null && selectionUnchanged && sourceLocationMessage == null && !(activateSource && navigateSource)) return
         if (validNode != null) {
             val node = record.graph.nodes.first { it.id == validNode }
-            val anchor = record.graph.sourceAnchor(node)
+            val anchor = detail?.anchor ?: record.graph.sourceAnchor(node)
             if (anchor == null) {
                 sourceLocationMessage = "当前节点没有源码证据"
                 SwingUtilities.invokeLater {
@@ -212,12 +219,11 @@ internal class UnderstandingSelection(
                             },
                         )
                         val located = sourceHints.show(
-                            anchor, resolution, node.label, navigation,
+                            anchor, resolution, detail?.description ?: node.label, navigation,
                             SourceNodeBinding(record.id, record.revision, validNode, node.label, selectedPath.toList())
                         )
-                        if (navigateSource && nodeId != null && located?.offset != null &&
-                            !sourceHints.coveredByTutorial(resolution.document, located.offset, located.offset + anchor.focusedText.length)) {
-                            navigateToSource(project, anchor, sourceScrollAnimation, located, resolution.file)
+                        if (navigateSource && nodeId != null && located?.offset != null) {
+                            navigateToSource(project, anchor, sourceScrollAnimation, located, resolution.file, requestFocus = detail == null)
                             sourceHints.refreshOpenEditors()
                         }
                         sourceEvidenceMessage(located)

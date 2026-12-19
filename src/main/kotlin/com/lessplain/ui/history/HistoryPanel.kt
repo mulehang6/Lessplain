@@ -27,7 +27,7 @@ internal class HistoryPanel(
     val records = RecordListPanel(service, allowDeletion = chooseGraph == null) { item ->
         if (chooseGraph != null) item.recordId?.let(chooseGraph)
         else if (item.pending != null) service.showResult(item.pending)
-        else item.recordId?.let { service.openGraphReference(com.lessplain.storage.GraphReferenceTarget(it), ensureSplit = false) }
+        else item.recordId?.let { service.openGraphReference(com.lessplain.storage.GraphReferenceTarget(it)) }
     }
     val paging = HistoryPagingPanel()
     private val heading = JLabel(if (chooseGraph == null) "图历史" else "选择图")

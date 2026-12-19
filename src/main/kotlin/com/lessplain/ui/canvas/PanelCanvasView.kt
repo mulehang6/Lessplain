@@ -19,7 +19,6 @@ import com.lessplain.ide.canvas.CanvasDraftHost
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.model.BrowseState
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.storage.GraphReferenceTarget
 import com.lessplain.ui.components.CanvasUiFonts
 import com.lessplain.ui.components.UnderstandingUiMetrics
 import com.lessplain.ui.components.compactIconButton
@@ -52,11 +51,6 @@ internal class PanelCanvasView(
         saved?.navigationState, scopes = canvas?.sources?.mapValues { it.value.record.id }.orEmpty())
     private val navigation = bindDiagramSourceNavigation(service, graphKey, diagram, explorer, record, canvas)
     private fun source(id: String) = canvas?.sources?.get(id) ?: if (canvas == null) SourceNode(record, id) else null
-    internal val referenceNodes: Map<String, GraphReferenceTarget> =
-        diagram.nodeIds.mapNotNull { id -> source(id)?.let { id to GraphReferenceTarget(it.record.id, it.nodeId) } }.toMap()
-    internal val referenceScope: GraphReferenceTarget?
-        get() = diagram.currentNodeId?.let(referenceNodes::get)
-            ?: GraphReferenceTarget(record.id).takeIf { canvas == null && diagram.currentNodeId == null }
     private val copy = diagram.bindNodeContextCopy(service, ::source)
     private val content = diagram.bindContentActions(service, record.id, ::source,
         { canvas?.clusterSources?.get(it) }, titleRecord = record.takeIf { canvas == null },
@@ -121,7 +115,7 @@ internal class PanelCanvasView(
         add(readOnly, BorderLayout.NORTH)
         add(JPanel(BorderLayout()).apply {
             add(overlay, BorderLayout.CENTER)
-            add(com.lessplain.explore.ReadingDock(diagram, service, canvas != null, referenceNodes), BorderLayout.SOUTH)
+            add(com.lessplain.explore.ReadingDock(diagram, service, canvas != null), BorderLayout.SOUTH)
         }, BorderLayout.CENTER)
         back.addActionListener { if (parentIndex >= 0) navigate(parentIndex) }
         previous.addActionListener { returnPrevious() }

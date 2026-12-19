@@ -23,9 +23,6 @@ import com.lessplain.ide.inlay.SourceSweepRenderer
 import com.lessplain.ide.source.ResolvedMaterialHit
 import com.lessplain.ide.source.SourceMaterialIndex
 import com.lessplain.ide.uiRead
-import com.lessplain.storage.GraphReferenceTarget
-import com.lessplain.storage.TutorialReferenceTarget
-import com.lessplain.tutorial.TutorialService
 import java.awt.BorderLayout
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -137,16 +134,12 @@ private fun showMaterialPopup(editor: Editor, popup: JBPopup, highlight: Materia
 private fun openMaterial(editor: Editor, hit: ResolvedMaterialHit) {
     val project = editor.project ?: return
     uiRead {
-        when (val target = hit.ref.target) {
-            is GraphReferenceTarget -> project.getService(UnderstandingService::class.java).openGraphReference(target)
-            is TutorialReferenceTarget -> project.getService(TutorialService::class.java).let { it.attempt { it.navigation.revealReference(target) } }
-        }
+        project.getService(UnderstandingService::class.java).openGraphReference(hit.ref.target)
     }
 }
 
 private fun ResolvedMaterialHit.displayText(): String {
-    val kind = if (ref.target is GraphReferenceTarget) "图" else "教程"
-    return listOf(kind, ref.title, ref.location).filter(String::isNotBlank).joinToString(" · ").take(120)
+    return listOf(ref.title, ref.location).filter(String::isNotBlank).joinToString(" · ").take(120)
 }
 
 private class MaterialHighlight(private val editor: Editor) : AutoCloseable {

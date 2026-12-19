@@ -22,18 +22,13 @@ import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.GraphReferenceTarget
-import com.lessplain.storage.MaterialReferenceTarget
-import com.lessplain.storage.TutorialReferenceKind
-import com.lessplain.storage.TutorialReferenceTarget
 import com.lessplain.storage.sourceRecords
-import com.lessplain.tutorial.TutorialService
-import com.lessplain.tutorial.markdown.tutorialSteps
 import java.nio.file.Path
 import javax.swing.Timer
 import org.jetbrains.concurrency.CancellablePromise
 
 internal data class IndexedMaterialRef(
-    val target: MaterialReferenceTarget,
+    val target: GraphReferenceTarget,
     val title: String,
     val location: String,
     val anchor: SourceAnchor,
@@ -53,13 +48,8 @@ internal class SourceMaterialIndex(private val project: Project) : Disposable {
     private var resolving: CancellablePromise<Map<Document, ResolvedMaterialFile>>? = null
     private val documentsChanged = Timer(140) { resolveOpenFiles() }.apply { isRepeats = false }
     private val materialsChanged: Timer = Timer(140) { loadMaterials() }.apply { isRepeats = false }
-    private var tutorialChanges: AutoCloseable? = null
     private val loader = LatestBackgroundRead<Map<String, List<IndexedMaterialRef>>>(graphs::readBackground) { result ->
         result.onSuccess { next ->
-            if (tutorialChanges == null) {
-                tutorialChanges = project.getServiceIfCreated(TutorialService::class.java)?.onChanged { materialsChanged.restart() }
-                if (tutorialChanges != null) materialsChanged.restart()
-            }
             if (materials != next) {
                 materials = next
                 resolved = emptyMap()
@@ -103,22 +93,8 @@ internal class SourceMaterialIndex(private val project: Project) : Disposable {
     }
 
     private fun materialsFor(paths: Set<String>): Map<String, List<IndexedMaterialRef>> {
-        // 通过后端读取初始化教程存储，编辑器打开时只创建动作。
-        val tutorials = project.getService(TutorialService::class.java)
         val graphRefs = graphs.repository.sourceRecords(paths).flatMap(::graphMaterials)
-        val tutorialRefs = tutorials.store.list().flatMap { record ->
-            val steps = tutorialSteps(record.markdown)
-            val bound = steps.mapNotNull { it.sourceId }.toSet()
-            val entries = steps.mapNotNull { step -> step.sourceId?.let { Triple(it, step.id, TutorialReferenceKind.STEP) } } +
-                record.sourceIds.filterNot(bound::contains).map { Triple(it, "", TutorialReferenceKind.FILE) }
-            entries.mapNotNull { (sourceId, stepId, kind) ->
-                val source = com.lessplain.core.cancellationAwareResult { tutorials.store.source(sourceId) }.getOrNull()
-                    ?: return@mapNotNull null
-                IndexedMaterialRef(TutorialReferenceTarget(kind, record.id, stepId), record.title, stepId,
-                    SourceAnchor(source.path, null, source.context, source.version, focusStart = source.start, focusEnd = source.end))
-            }
-        }
-        return (graphRefs + tutorialRefs).groupBy { materialPathKey(it.anchor.path) }
+        return graphRefs.groupBy { materialPathKey(it.anchor.path) }
     }
 
     private fun resolveOpenFiles() {
@@ -144,7 +120,6 @@ internal class SourceMaterialIndex(private val project: Project) : Disposable {
         materialsChanged.stop()
         documentsChanged.stop()
         graphChanges.close()
-        tutorialChanges?.close()
         loader.close()
         resolving?.cancel()
         resolved = emptyMap()

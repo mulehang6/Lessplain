@@ -37,9 +37,9 @@ internal class DiagramMouseInteraction(
         }
         diagram.requestFocusInWindow()
         diagram.overlays.pressed(event.point)
-        if (diagram.lessons.hit(event.point) == null && diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
-            diagram.noteActionAt(event.point) == null && diagram.referenceActionAt(event.point) == null) {
-            if (diagram.layers.perspective == null && diagram.lessons.size == null) draggedNodeId = diagram.draggableNodeAt(event.point)
+        if (diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
+            diagram.noteActionAt(event.point) == null && diagram.detailActionAt(event.point) == null) {
+            if (diagram.layers.perspective == null) draggedNodeId = diagram.draggableNodeAt(event.point)
         }
         dragged = false
     }
@@ -77,18 +77,17 @@ internal class DiagramMouseInteraction(
             val copyNode = diagram.copyActionAt(event.point)
             val questionNode = diagram.questionActionAt(event.point)
             val noteNode = diagram.noteActionAt(event.point)
-            val referenceNode = diagram.referenceActionAt(event.point)
+            val detailNode = diagram.detailActionAt(event.point)
             val origin = diagram.clusterQuestionAt(event.point)
             val titleEdit = diagram.clusterEditAt(event.point)
-            if (diagram.lessons.click(event.point)) event.consume()
-            else if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
+            if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
             else if (titleEdit != null) diagram.titleCallbacks.toList().forEach { it(titleEdit) }
             else if (noteNode != null) {
                 if (diagram.hasNodeNote(noteNode)) {
                     diagram.noteCallbacks.toList().forEach { it(noteNode, diagram, event.point) }
                 } else diagram.addNoteCallbacks.toList().forEach { it(noteNode) }
             }
-            else if (referenceNode != null) diagram.referenceCallbacks.toList().forEach { it(referenceNode, event.point) }
+            else if (detailNode != null) diagram.details.open(detailNode)
             else if (copyNode != null) diagram.copyCallbacks.toList().forEach { it(copyNode) }
             else if (questionNode != null) diagram.questionCallbacks.toList().forEach { it(questionNode) }
             else {
@@ -139,12 +138,12 @@ internal class DiagramMouseInteraction(
             diagram.copyActionAt(event.point) != null -> DiagramNodeAction.COPY
             diagram.questionActionAt(event.point) != null -> DiagramNodeAction.QUESTIONS
             diagram.noteActionAt(event.point) != null -> DiagramNodeAction.NOTE
-            diagram.referenceActionAt(event.point) != null -> DiagramNodeAction.REFERENCE
+            diagram.detailActionAt(event.point) != null -> DiagramNodeAction.DETAILS
             else -> null
         }
         diagram.overlays.moved(event.point)
         if (oldHover != hover || oldAction != diagram.hoveredAction) diagram.repaint()
-        diagram.cursor = if (diagram.lessons.hit(event.point) != null || edge != null || hover != null || diagram.hoveredAction != null ||
+        diagram.cursor = if (edge != null || hover != null || diagram.hoveredAction != null ||
             diagram.clusterTitleAt(event.point) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         else Cursor.getDefaultCursor()
     }

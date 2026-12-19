@@ -12,8 +12,6 @@ import com.lessplain.ide.source.sourceEvidenceMessage
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.tutorial.*
-import com.lessplain.tutorial.markdown.sourceIds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
@@ -25,46 +23,8 @@ import kotlinx.serialization.json.put
 abstract class LessplainToolsSupport : McpToolset {
     protected val gson = Gson()
     protected suspend fun project() = requireNotNull(currentCoroutineContext().projectOrNull) { "没有活动项目" }
-    protected suspend fun tutorial() = project().getService(TutorialService::class.java)
+    protected suspend fun inputs() = GraphInputs(graph())
     protected suspend fun graph() = project().getService(UnderstandingService::class.java)
-    protected suspend fun writeResult(operation: String, arguments: Any, targetId: String? = null,
-        afterCommit: suspend (String, JsonObject) -> Unit = { _, _ -> },
-        action: suspend (String) -> Any?): McpToolCallResult {
-        return response(resultEnvelope {
-            val store = tutorial().store
-            val key = com.lessplain.storage.sha256(gson.toJson(listOf(operation, arguments)))
-            suspend fun publish(reply: String): JsonObject {
-                val committed = Json.parseToJsonElement(reply) as JsonObject
-                if (committed["ok"].toString() == "true") afterCommit(key, committed)
-                return JsonObject(committed - "unread")
-            }
-            store.registerToolWrite(key, targetId)
-            store.toolReceipt(key)?.let {
-                store.flush()
-                val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除")
-                return@resultEnvelope publish(reply)
-            }
-            val value = action(key)
-            store.flush()
-            store.saveToolReceipt(key, store.toolReceipt(key) ?: success(value).toString())
-            store.flush()
-            val reply = store.toolReceipt(key) ?: throw TutorialProblem("NOT_FOUND", "id", "写入结果已被删除，无法完成答复")
-            publish(reply)
-        })
-    }
-    protected suspend fun tutorialResultSaved(key: String, id: String, isUpdate: Boolean, annotationId: String? = null, stepId: String? = null,
-                                             unreadStepIds: Set<String>? = null, unreadFile: Boolean = false) {
-        graph().registerResult(com.lessplain.ide.results.PendingResult(
-            "tutorial:$key", null, null, System.currentTimeMillis(), isUpdate = isUpdate,
-            targetKind = com.lessplain.ide.results.ResultTargetKind.TUTORIAL, tutorialId = id,
-            annotationId = annotationId, stepId = stepId, unreadStepIds = unreadStepIds, unreadFile = unreadFile,
-        ))
-    }
-
-    /** 冻结来源或上下文的读取也必须在成功返回 ID 前落盘；反馈消费独立使用 SQLite。 */
-    protected suspend fun durableResult(action: suspend () -> Any?): McpToolCallResult = result {
-        action().also { tutorial().store.flush() }
-    }
     protected suspend fun result(action: suspend () -> Any?): McpToolCallResult = response(resultObject(action))
     private fun response(value: JsonObject) = McpToolCallResult(arrayOf(McpToolCallResultContent.Text(value.toString())), value, value["ok"].toString() != "true")
     private suspend fun resultObject(action: suspend () -> Any?): JsonObject = resultEnvelope { success(action()) }
@@ -75,10 +35,10 @@ abstract class LessplainToolsSupport : McpToolset {
         buildJsonObject {
             put("ok", false)
             put("error", buildJsonObject {
-                put("code", (failure as? TutorialProblem)?.code ?: "INVALID_STATE")
-                put("field", (failure as? TutorialProblem)?.field ?: "")
+                put("code", (failure as? GraphInputProblem)?.code ?: "INVALID_STATE")
+                put("field", (failure as? GraphInputProblem)?.field ?: "")
                 put("message", failure.message ?: "操作失败")
-                (failure as? TutorialProblem)?.currentRevision?.let { put("currentRevision", it) }
+                (failure as? GraphInputProblem)?.currentRevision?.let { put("currentRevision", it) }
             })
         }
     }
@@ -87,44 +47,51 @@ abstract class LessplainToolsSupport : McpToolset {
         put("ok", true); put("data", Json.parseToJsonElement(gson.toJson(value)))
     }
 
-    protected fun importContext(service: TutorialService, context: UnderstandingContext, question: String = ""): TutorialContext {
-        val sources = context.anchor?.let { listOf(service.sources.registerFrozen(it).id) }.orEmpty()
-        return service.store.saveContext(TutorialContext(context.token, question, sources, context.token))
+    protected fun importContext(service: GraphInputs, context: UnderstandingContext, question: String = ""): FrozenContext {
+        val sources = context.anchor?.let { listOf(service.registerFrozen(it).id) }.orEmpty()
+        return service.saveContext(FrozenContext(context.token, question, sources, context.token, createdAt = context.createdAt))
     }
 
-    protected fun graphResult(service: TutorialService, record: UnderstandingRecord, checkSources: Boolean = false): Map<String, Any?> {
-        val anchors = mutableMapOf<String, SourceAnchor>()
-        fun register(anchor: SourceAnchor): String = service.sources.registerFrozen(anchor).id.also { anchors[it] = anchor }
-        val graph = TutorialGraph(
-            record.graph.nodes.map { TutorialNode(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.citation) },
-            record.graph.edges.map { TutorialEdge(it.id, it.from, it.to, it.summary.orEmpty(), it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred) },
-            record.graph.evidence.map { TutorialEvidence(it.id, register(it.anchor), it.note, it.dependencies.map(::register)) },
-            record.graph.clusters.map { TutorialCluster(it.id, it.title, it.nodeIds, it.parents) },
+    protected fun graphResult(service: GraphInputs, record: UnderstandingRecord, checkSources: Boolean = false): Map<String, Any?> {
+        val snapshots = service.registerAll(buildSet {
+            record.graph.nodes.mapNotNullTo(this) { it.anchor }
+            record.graph.evidence.forEach { item ->
+                add(item.anchor)
+                addAll(item.dependencies)
+            }
+        })
+        val anchors = snapshots.keys.associateBy { snapshots.getValue(it).id }
+        fun register(anchor: SourceAnchor): String = snapshots.getValue(anchor).id
+        val graph = GraphInput(
+            record.graph.nodes.map { NodeInput(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.citation) },
+            record.graph.edges.map { EdgeInput(it.id, it.from, it.to, it.summary.orEmpty(), it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred) },
+            record.graph.evidence.map { EvidenceInput(it.id, register(it.anchor), it.note, it.dependencies.map(::register)) },
+            record.graph.clusters.map { ClusterInput(it.id, it.title, it.nodeIds, it.parents) },
         )
         val issues = if (checkSources && anchors.isNotEmpty()) commitSourceDocuments(service.project) {
             anchors.mapValues { (_, anchor) -> sourceEvidenceMessage(resolveSourceInReadAction(service.project, anchor).located) }
         } else emptyMap()
         return mapOf("id" to record.id, "revision" to record.revision, "title" to (record.displayTitle ?: record.question),
             "parentId" to record.parentId, "graph" to graph,
-            "sources" to graph.sourceIds().distinct().map { id -> sourceResult(service.store.source(id), issues[id]) })
+            "sources" to anchors.keys.map { id -> sourceResult(service.source(id), issues[id]) })
     }
 
-    protected fun sourceResult(source: TutorialSource, issue: String?): Any =
+    protected fun sourceResult(source: FrozenSource, issue: String?): Any =
         if (issue == null) source
         else gson.toJsonTree(source).asJsonObject.apply { addProperty("sourceIssue", issue) }
 
     protected suspend fun invalid(field: String, message: String): McpToolCallResult =
-        result { throw TutorialProblem("INVALID_INPUT", field, message) }
+        result { throw GraphInputProblem("INVALID_INPUT", field, message) }
 
     protected fun pageStart(limit: Int, cursor: String): Int {
-        tutorialRequire(limit in 1..100, "INVALID_LIMIT", "limit", "limit 需为 1..100")
-        val start = if (cursor.isEmpty()) 0 else cursor.toIntOrNull() ?: throw TutorialProblem("INVALID_CURSOR", "cursor", "分页游标无效")
-        tutorialRequire(start >= 0, "INVALID_CURSOR", "cursor", "分页游标无效")
+        requireInputField(limit in 1..100, "INVALID_LIMIT", "limit", "limit 需为 1..100")
+        val start = if (cursor.isEmpty()) 0 else cursor.toIntOrNull() ?: throw GraphInputProblem("INVALID_CURSOR", "cursor", "分页游标无效")
+        requireInputField(start >= 0, "INVALID_CURSOR", "cursor", "分页游标无效")
         return start
     }
 
     protected fun page(items: List<Any>, total: Int, start: Int): Map<String, Any?> {
-        tutorialRequire(start <= total, "INVALID_CURSOR", "cursor", "分页游标超出结果范围")
+        requireInputField(start <= total, "INVALID_CURSOR", "cursor", "分页游标超出结果范围")
         val end = start + items.size
         return mapOf("items" to items, "nextCursor" to if (end < total) end.toString() else null)
     }

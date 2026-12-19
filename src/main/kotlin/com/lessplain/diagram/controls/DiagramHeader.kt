@@ -4,8 +4,6 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.geometry.DiagramTextMetrics
-import com.lessplain.diagram.render.GraphControlIcon
-import com.lessplain.diagram.render.GraphControlIconKind
 import com.lessplain.ui.components.UnderstandingUiStyle
 import java.awt.Cursor
 import java.awt.Font
@@ -40,17 +38,6 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         accessibleContext.accessibleName = "查看原始提问"
         border = JBUI.Borders.empty(2); isContentAreaFilled = false; isBorderPainted = false; isOpaque = false; isVisible = false
     }
-    internal val referenceButton = DiagramIconButton(GraphControlIcon(GraphControlIconKind.REFERENCE)).apply {
-        toolTipText = HtmlChunk.text("教程引用…").toString()
-        accessibleContext.accessibleName = "教程引用"
-        border = JBUI.Borders.empty(2)
-        isContentAreaFilled = false
-        isBorderPainted = false
-        isOpaque = false
-        isVisible = false
-    }
-    private var reference: (() -> Unit)? = null
-    private val referenceAction = java.awt.event.ActionListener { reference?.invoke() }
     private var question: (() -> Unit)? = null
     private val questionAction = java.awt.event.ActionListener { question?.invoke() }
     private val displayTitle = title.replace(Regex("\\s+"), " ")
@@ -72,12 +59,12 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
             refreshEdit()
         }
         override fun mousePressed(e: MouseEvent) {
-            if (e.button == MouseEvent.BUTTON1 && e.component != editButton && e.component != questionButton && e.component != referenceButton) {
+            if (e.button == MouseEvent.BUTTON1 && e.component != editButton && e.component != questionButton) {
                 requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT)
             }
         }
         override fun mouseClicked(e: MouseEvent) {
-            if (e.button == MouseEvent.BUTTON1 && e.clickCount == 2 && e.component != editButton && e.component != questionButton && e.component != referenceButton) edit?.invoke()
+            if (e.button == MouseEvent.BUTTON1 && e.clickCount == 2 && e.component != editButton && e.component != questionButton) edit?.invoke()
         }
     }
     private val focus = object : FocusAdapter() {
@@ -98,7 +85,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     }
 
     private fun isHeaderControl(component: java.awt.Component?): Boolean =
-        component === this || component === editButton || component === questionButton || component === referenceButton
+        component === this || component === editButton || component === questionButton
 
     init {
         isOpaque = false
@@ -107,19 +94,17 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         label.accessibleContext.accessibleName = title
         getAccessibleContext().accessibleName = title
         add(label)
-        add(editButton); add(questionButton); add(referenceButton)
-        referenceButton.addActionListener(referenceAction)
-        referenceButton.addFocusListener(focus)
+        add(editButton); add(questionButton)
         questionButton.addActionListener(questionAction)
         questionButton.addFocusListener(focus)
         editButton.addActionListener(editAction)
-        listOf(this, label, editButton, questionButton, referenceButton).forEach { it.addMouseListener(pointer) }
+        listOf(this, label, editButton, questionButton).forEach { it.addMouseListener(pointer) }
         addFocusListener(focus)
         editButton.addFocusListener(focus)
         getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "activate")
         getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("F2"), "edit")
         actionMap.put("activate", object : AbstractAction() {
-            override fun actionPerformed(e: ActionEvent) { (edit ?: reference)?.invoke() }
+            override fun actionPerformed(e: ActionEvent) { edit?.invoke() }
         })
         actionMap.put("edit", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) { edit?.invoke() }
@@ -154,21 +139,6 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         return AutoCloseable { if (question === action) { question = null; refreshEdit(); parent?.revalidate() } }
     }
 
-    fun bindReference(action: (() -> Unit)?, description: String = "教程引用"): AutoCloseable {
-        reference = action
-        referenceButton.toolTipText = HtmlChunk.text(description).toString()
-        referenceButton.accessibleContext.accessibleName = description
-        refreshEdit()
-        parent?.revalidate()
-        return AutoCloseable {
-            if (reference === action) {
-                reference = null
-                refreshEdit()
-                parent?.revalidate()
-            }
-        }
-    }
-
     override fun paintComponent(g: java.awt.Graphics) {
         g.color = com.lessplain.ui.components.UnderstandingUiStyle.canvas
         g.fillRoundRect(0, 0, width, height, 10, 10)
@@ -184,7 +154,6 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         val metrics = label.getFontMetrics(label.font)
         val buttons = listOfNotNull(
             questionButton.takeIf { question != null },
-            referenceButton.takeIf { reference != null },
             editButton.takeIf { edit != null },
         )
         hasIconSpace = buttons.isNotEmpty() && available >= metrics.stringWidth("…") + (gap + iconSize) * buttons.size
@@ -215,14 +184,12 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     }
 
     private fun refreshEdit() {
-        isFocusable = !closed && (edit != null || question != null || reference != null)
+        isFocusable = !closed && (edit != null || question != null)
         getAccessibleContext().accessibleDescription = when {
             edit != null -> "Enter 或 F2 编辑标题"
-            reference != null -> "Enter 查看教程引用"
             else -> null
         }
         val showActions = !closed && hasIconSpace && (hovered || focusWithin)
-        referenceButton.isVisible = showActions && reference != null
         questionButton.isVisible = showActions && question != null
         editButton.isVisible = showActions && edit != null
         repaint()
@@ -231,18 +198,16 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     override fun close() {
         if (closed) return
         closed = true
-        edit = null; question = null; reference = null
+        edit = null; question = null
         hovered = false
         focusWithin = false
         isFocusable = false
         refreshEdit()
-        listOf(this, label, editButton, questionButton, referenceButton).forEach { it.removeMouseListener(pointer) }
+        listOf(this, label, editButton, questionButton).forEach { it.removeMouseListener(pointer) }
         removeFocusListener(focus)
         editButton.removeFocusListener(focus)
         questionButton.removeActionListener(questionAction); questionButton.removeFocusListener(focus)
         editButton.removeActionListener(editAction)
-        referenceButton.removeActionListener(referenceAction)
-        referenceButton.removeFocusListener(focus)
         getInputMap(WHEN_FOCUSED).clear()
         actionMap.clear()
     }

@@ -11,13 +11,13 @@ import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.storage.sha256
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import kotlin.test.*
 import org.junit.jupiter.api.Test
 
 class OpenUnderstandingInEditorActionTest {
     @Test fun `title action uses panel record even with no global selection or another editor selection`() {
-        TutorialMcpFixture("LessplainOpenPanelRecord").use { fixture ->
+        GraphMcpFixture("LessplainOpenPanelRecord").use { fixture ->
             val text = "fun run(): Flow<Event> = TODO()"
             fixture.source(text)
             val graph = UnderstandingGraph(listOf(GraphNode("n", "节点", anchor = SourceAnchor("Flow.txt", null, text, sha256(text), 1))), emptyList())

@@ -19,7 +19,6 @@ internal data class ResultLocation(
 internal data class GraphAnswerResult(val question: String, val answer: String)
 
 internal fun loadResultLocation(repository: UnderstandingRepository, result: PendingResult, openAnswer: Boolean = false): ResultLocation? {
-    if (result.targetKind == ResultTargetKind.TUTORIAL) return null
     val question = result.questionId?.let { cancellationAwareResult { repository.getQuestion(it) }.getOrNull() }
     val context = question?.let { cancellationAwareResult { repository.getContext(it.contextToken) }.getOrNull() }
     val ownerId = question?.ownerRecordId ?: context?.recordId

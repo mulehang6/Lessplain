@@ -56,7 +56,6 @@ internal class RecordListPanel(private val service: UnderstandingService, allowD
                     if (value.pending != null) add(JLabel(UnreadDotIcon).apply { toolTipText = "有未读" })
                     value.summary?.let { summary ->
                         if (summary.pending > 0) add(JLabel("待答 ${summary.pending}"))
-                        if (summary.tutorials > 0) add(JLabel("教程 ${summary.tutorials}"))
                     }
                 }, BorderLayout.EAST)
                 add(JLabel(value.title).apply { putClientProperty("html.disable", true); font = UIUtil.getLabelFont(); foreground = if (active) owner.selectionForeground else owner.foreground })

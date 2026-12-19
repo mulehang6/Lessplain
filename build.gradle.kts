@@ -35,7 +35,6 @@ dependencies {
             local(home)
         }
         testFramework(TestFrameworkType.Platform)
-        bundledPlugin("org.intellij.plugins.markdown")
         bundledPlugin("com.intellij.mcpServer")
     }
 }

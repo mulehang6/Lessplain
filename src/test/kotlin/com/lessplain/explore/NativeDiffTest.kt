@@ -6,7 +6,7 @@ import com.intellij.diff.util.Side
 import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
-import com.lessplain.tutorial.TutorialMcpFixture
+import com.lessplain.mcp.GraphMcpFixture
 import kotlin.test.*
 import org.junit.jupiter.api.Test
 
@@ -25,7 +25,7 @@ class NativeDiffTest {
     }
 
     @Test fun pinnedTextLineAndReturnTarget() {
-        TutorialMcpFixture("NativeDiffTarget").use { f ->
+        GraphMcpFixture("NativeDiffTarget").use { f ->
             val file = Snapshot("fee.txt", "rate\nfull", "rate\nsale", Versions("before", "after"))
             val change = Change(file, Hunk(2, 1, 2, 1), listOf("gate"))
             f.onEdt {

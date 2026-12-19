@@ -19,7 +19,6 @@ internal class ReadingDock(
     val diagram: UnderstandingDiagram,
     val service: UnderstandingService,
     private val combined: Boolean,
-    references: Map<String, com.lessplain.storage.GraphReferenceTarget>,
 ) : JPanel(BorderLayout()) {
     val project get() = service.project
     val record get() = diagram.record
@@ -87,13 +86,11 @@ internal class ReadingDock(
                 diagram.requestFocusInWindow()
             }
         })
-        val binding = com.lessplain.diagram.lesson.DiagramLessonBinding(diagram, service, references)
         val evidence = diagram.onNodeSelected { if (page == "查证据") materials(false) }
         layers.layoutChanged = { if (page == "视角") views() }
         layers.closeDock = {
             layers.layoutChanged = null
             evidence.close()
-            binding.close()
             job?.close()
             generation++
         }

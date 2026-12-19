@@ -6,13 +6,10 @@ import java.awt.Component
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
-import java.awt.geom.Path2D
 import javax.swing.Icon
 
-internal enum class TitleActionKind { BOOK, GRAPH, STACKED }
-
 /** 工具窗口标题动作使用的小型主题图标。 */
-internal class TitleActionIcon(private val kind: TitleActionKind, private val unread: Boolean = false) : Icon {
+internal class TitleActionIcon(private val unread: Boolean = false) : Icon {
     override fun getIconWidth(): Int = 20
     override fun getIconHeight(): Int = 20
 
@@ -25,28 +22,11 @@ internal class TitleActionIcon(private val kind: TitleActionKind, private val un
             g.stroke = BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             if (unread) { g.color = UnderstandingUiStyle.accent; g.fillOval(1, 0, 5, 5); g.color = component?.foreground ?: JBColor.foreground() }
-            when (kind) {
-                TitleActionKind.BOOK -> {
-                    g.draw(Path2D.Double().apply {
-                        moveTo(8.0, 4.0); curveTo(5.0, 2.0, 3.0, 2.0, 1.5, 3.0)
-                        lineTo(1.5, 13.0); curveTo(4.0, 12.0, 6.0, 12.5, 8.0, 14.0)
-                        curveTo(10.0, 12.5, 12.0, 12.0, 14.5, 13.0)
-                        lineTo(14.5, 3.0); curveTo(13.0, 2.0, 11.0, 2.0, 8.0, 4.0)
-                    })
-                    g.drawLine(8, 4, 8, 14)
-                }
-                TitleActionKind.GRAPH -> {
-                    g.drawLine(6, 7, 10, 4)
-                    g.drawLine(6, 9, 10, 12)
-                    g.drawRoundRect(1, 6, 5, 4, 1, 1)
-                    g.drawRoundRect(10, 2, 5, 4, 1, 1)
-                    g.drawRoundRect(10, 10, 5, 4, 1, 1)
-                }
-                TitleActionKind.STACKED -> {
-                    g.drawRoundRect(1, 2, 14, 12, 2, 2)
-                    g.drawLine(1, 8, 15, 8)
-                }
-            }
+            g.drawLine(6, 7, 10, 4)
+            g.drawLine(6, 9, 10, 12)
+            g.drawRoundRect(1, 6, 5, 4, 1, 1)
+            g.drawRoundRect(10, 2, 5, 4, 1, 1)
+            g.drawRoundRect(10, 10, 5, 4, 1, 1)
         } finally { g.dispose() }
     }
 }

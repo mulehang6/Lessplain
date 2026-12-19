@@ -14,7 +14,7 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
         pendingNoteCounts,
         startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
-        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, referencedNodes = referencedNodes(), lessons = lessons,
+        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, detailNodes = details.nodes,
         moving = transition.frame != null))
     if (!layoutReady || layoutFailure != null) {
         val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
@@ -25,7 +25,6 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
 }
 
 internal fun UnderstandingDiagram.diagramTooltip(event: java.awt.event.MouseEvent): String? {
-    lessons.hit(event.point)?.let { return it.row?.title ?: if (lessons.size?.node == it.node) "收起教程" else "展开教程" }
     noteActionAt(event.point)?.let { return if (hasNodeNote(it)) null else "添加注释" }
     clusterQuestionAt(event.point)?.let { return "查看这个回答的原始提问" }
     clusterEditAt(event.point)?.let { return "编辑标题" }

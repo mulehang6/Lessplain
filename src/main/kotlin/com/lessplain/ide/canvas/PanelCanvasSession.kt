@@ -9,6 +9,8 @@ import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository
 
 /** 工具窗口图导航驻留于项目会话，持久化逻辑路由与运行中代次独立。 */
+internal enum class PanelPage { HISTORY, CANVAS }
+
 internal data class PanelCanvasRoute(val rootId: String, val layers: List<FollowUpLayer> = emptyList())
 internal class PanelCanvasSession(private val read: () -> String?, private val write: (String?) -> Unit) {
     constructor(project: Project) : this(
@@ -50,11 +52,9 @@ internal fun loadPanelCanvas(repository: UnderstandingRepository, route: PanelCa
 
 internal data class PanelLocation(
     val page: PanelPage,
-    val graphPage: PanelPage,
     val recordId: String?,
     val nodeId: String?,
     val layers: List<FollowUpLayer>,
     val rootRecordId: String?,
     val focusQuestionId: String?,
-    val tutorialId: String?,
 )

@@ -16,15 +16,12 @@
 
     <!-- 产品和插件兼容要求，更多说明：https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
     <depends>com.intellij.modules.platform</depends>
-    <depends>org.intellij.plugins.markdown</depends>
     <depends>com.intellij.mcpServer</depends>
 
     <!-- 插件定义的扩展，更多说明：https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
     <extensions defaultExtensionNs="com.intellij">
         <projectService serviceImplementation="com.lessplain.ide.UnderstandingService"/>
-        <projectService serviceImplementation="com.lessplain.tutorial.TutorialService"/>
         <fileEditorProvider implementation="com.lessplain.diagram.UnderstandingFileEditorProvider"/>
-        <fileEditorProvider implementation="com.lessplain.tutorial.TutorialEditorProvider"/>
         <editorTabTitleProvider implementation="com.lessplain.diagram.UnderstandingTabTitleProvider"/>
         <iw.actionProvider implementation="com.lessplain.ide.SourceMaterialWidgetProvider"/>
         <toolWindow id="Understanding" factoryClass="com.lessplain.ui.UnderstandingToolWindowFactory"
@@ -34,7 +31,6 @@
     <extensions defaultExtensionNs="com.intellij.mcpServer">
         <mcpToolset implementation="com.lessplain.mcp.LessplainQueryTools"/>
         <mcpToolset implementation="com.lessplain.mcp.LessplainGraphTools"/>
-        <mcpToolset implementation="com.lessplain.mcp.LessplainTutorialTools"/>
     </extensions>
     <actions>
         <!-- 复用 Project 原生跟随设置与同一状态，不复制其实现。 -->
@@ -44,24 +40,6 @@
         <action id="Lessplain.ProjectMaterials" class="com.lessplain.explore.ProjectMaterialsAction" text="Lessplain 项目材料">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
             <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Lessplain.ReaderPreferences" class="com.lessplain.tutorial.ReaderPreferencesAction" text="讲解偏好">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Lessplain.OpenTutorials" class="com.lessplain.tutorial.OpenTutorialsAction" text="教程目录">
-            <add-to-group group-id="ToolsMenu" anchor="last"/>
-        </action>
-        <action id="Lessplain.Tutorial.Note" class="com.lessplain.tutorial.TutorialNoteAction" text="写笔记">
-            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
-        </action>
-        <action id="Lessplain.Tutorial.Question" class="com.lessplain.tutorial.TutorialQuestionAction" text="追问此处">
-            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
-        </action>
-        <action id="Lessplain.Tutorial.Index" class="com.lessplain.tutorial.TutorialIndexAction" text="批注索引">
-            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
-        </action>
-        <action id="Lessplain.Tutorial.Sources" class="com.lessplain.tutorial.TutorialSourcesAction" text="关联源码">
-            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
         </action>
         <action id="Lessplain.AskSelectedCode" class="com.lessplain.ui.AskSelectedCodeAction"
                 text="提问" description="将所选代码的问题添加到当前源码节点" icon="AllIcons.General.QuestionDialog">

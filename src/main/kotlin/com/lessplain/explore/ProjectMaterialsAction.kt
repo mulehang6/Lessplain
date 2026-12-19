@@ -42,7 +42,7 @@ class ProjectMaterialsAction : DumbAwareAction() {
         lateinit var popup: com.intellij.openapi.ui.popup.JBPopup
         val content = materialChooser(records, field, { id ->
             popup.cancel()
-            service.openGraphReference(GraphReferenceTarget(id), false)
+            service.openGraphReference(GraphReferenceTarget(id))
         }, {
             popup.cancel()
             service.browseLocations(scope)
@@ -66,14 +66,14 @@ class ProjectMaterialsAction : DumbAwareAction() {
         val panel = JPanel(BorderLayout()).apply {
             preferredSize = JBUI.size(840, 620)
             add(diagram)
-            add(ReadingDock(diagram, service, true, view.targets), BorderLayout.SOUTH)
+            add(ReadingDock(diagram, service, true), BorderLayout.SOUTH)
         }
         val popup = JBPopupFactory.getInstance().createComponentPopupBuilder(panel, diagram)
             .setTitle("已探索范围  ·  单击节点返回原图").setResizable(true).setMovable(true).createPopup()
         diagram.onNodeSelected { id ->
             view.targets[id]?.let { target ->
                 popup.cancel()
-                service.openGraphReference(target, false)
+                service.openGraphReference(target)
             }
         }
         Disposer.register(popup, diagram)

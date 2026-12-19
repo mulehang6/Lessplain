@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 
 class ListDeletionMenuTest {
     @Test fun `menu freezes clicked row never targets blank area and exposes readonly state`() = SwingUtilities.invokeAndWait {
-        val list = JList(arrayOf("教程一", "教程二")).apply { fixedCellHeight = 30; setSize(300, 180) }
+        val list = JList(arrayOf("图一", "图二")).apply { fixedCellHeight = 30; setSize(300, 180) }
         var menu = emptyList<NativeMenuItem>()
         var deleted = ""
         var canDelete = true
@@ -20,7 +20,7 @@ class ListDeletionMenuTest {
         val target = menu.single()
         list.selectedIndex = 0
         target.perform()
-        assertEquals("教程二", deleted, "选择改变不能更改菜单已冻结的目标")
+        assertEquals("图二", deleted, "选择改变不能更改菜单已冻结的目标")
         menu = emptyList()
         list.componentPopupMenu.show(list, 10, 140)
         assertTrue(menu.isEmpty())

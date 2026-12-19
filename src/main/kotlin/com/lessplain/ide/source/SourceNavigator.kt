@@ -125,6 +125,7 @@ internal fun navigateToSource(
     animation: SourceScrollAnimation,
     located: LocatedSource = locateSource(project, anchor),
     resolvedFile: VirtualFile? = null,
+    requestFocus: Boolean = true,
 ): LocatedSource {
     val offset = located.offset ?: return located
     val root = Path.of(project.basePath ?: return located).toAbsolutePath().normalize()
@@ -138,7 +139,7 @@ internal fun navigateToSource(
         return located
     }
     animation.cancel()
-    OpenFileDescriptor(project, file, offset).navigate(true)
+    OpenFileDescriptor(project, file, offset).navigate(requestFocus)
     FileEditorManager.getInstance(project).selectedTextEditor?.takeIf {
         FileDocumentManager.getInstance().getFile(it.document) == file
     }?.selectionModel?.removeSelection()

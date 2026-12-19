@@ -50,17 +50,11 @@ internal class UnderstandingDiagram(
     internal var layout = automaticLayout
     internal val layers = CanvasLayers(this)
     internal val transition = DiagramTransition(this)
-    internal val lessons = com.lessplain.diagram.lesson.DiagramLessons(this)
+    internal val details = com.lessplain.diagram.detail.DetailFan(this)
     internal val minimap by lazy { DiagramMinimap(this) }
     private val layoutCoordinator = DiagramLayoutCoordinator({ direction ->
         val groups = layers.perspective
-        val size = lessons.size
-        when {
-            groups != null -> layoutUnderstandingClusters(record.graph, groups, direction, size)
-            size == null -> layoutComputer(direction)
-            clusterSpecs.isEmpty() -> layoutUnderstandingGraph(record.graph, direction, size)
-            else -> layoutUnderstandingClusters(record.graph, clusterSpecs, direction, size)
-        }
+        if (groups == null) layoutComputer(direction) else layoutUnderstandingClusters(record.graph, groups, direction)
     }, ::onLayoutResult)
     private var reframing = false
     internal fun reframe() {
@@ -88,7 +82,6 @@ internal class UnderstandingDiagram(
     internal val questionCallbacks = mutableSetOf<(String) -> Unit>()
     internal val clusterCallbacks = mutableSetOf<(String) -> Unit>()
     internal val copyCallbacks = mutableSetOf<(String) -> Unit>()
-    internal val referenceCallbacks = mutableSetOf<(String, java.awt.Point) -> Unit>()
     internal val addNoteCallbacks = mutableSetOf<(String) -> Unit>()
     internal val renameNodeCallbacks = mutableSetOf<(String) -> Unit>()
     internal val edgeLabelCallbacks = mutableSetOf<(String) -> Unit>()
@@ -211,7 +204,7 @@ internal class UnderstandingDiagram(
     }
 
     fun setNodePositions(positions: Map<String, GraphNodePosition>) {
-        if (layers.perspective != null || lessons.size != null) return
+        if (layers.perspective != null) return
         if (!layoutReady) {
             directionPositions[activeDirection] = positions
             nodePositions = positions
@@ -263,7 +256,7 @@ internal class UnderstandingDiagram(
         val viewportChanged = viewport != null && directionViewports[direction] != viewport
         if (viewport != null) directionViewports[direction] = viewport
         directionPositions[direction] = positions
-        if (layers.perspective == null && lessons.size == null && layoutReady && activeDirection == direction) {
+        if (layers.perspective == null && layoutReady && activeDirection == direction) {
             setNodePositions(positions)
             if (viewportChanged && initializedViewport &&
                 (zoom != viewport.zoom || centerX != viewport.panX || centerY != viewport.panY)) {
@@ -293,10 +286,10 @@ internal class UnderstandingDiagram(
             layoutReady = true
             layout = automaticLayout
             nodePositions = emptyMap()
-            if (layers.perspective == null && lessons.size == null) setNodePositions(directionPositions[activeDirection].orEmpty())
+            if (layers.perspective == null) setNodePositions(directionPositions[activeDirection].orEmpty())
             if (reframing) {
                 reframing = false
-                if (!lessons.keepHeader(before)) (lessons.size?.node ?: currentNodeId)?.let(::centerOnNode)
+                currentNodeId?.let(::centerOnNode)
             } else if (!initializedViewport) {
                 if (width > 0 && height > 0) initializeViewport()
             } else {
@@ -376,6 +369,7 @@ internal class UnderstandingDiagram(
         add(controls.routeButton)
         add(minimap)
         add(layers)
+        add(details, 0)
         isOpaque = true
         isFocusable = true
         ToolTipManager.sharedInstance().registerComponent(this)
@@ -403,6 +397,7 @@ internal class UnderstandingDiagram(
         header.arrange(width, controls.bounds, controls.components.first().height)
         controls.arrangeSide(width, height)
         controls.arrangeSteps(width, height)
+        details.setBounds(0, 0, width, height)
         layers.setBounds(0, 0, width, height)
         minimap.arrange()
         super.doLayout()
@@ -421,15 +416,6 @@ internal class UnderstandingDiagram(
     private fun <T> MutableSet<T>.subscribe(callback: T): AutoCloseable {
         add(callback)
         return AutoCloseable { remove(callback) }
-    }
-
-    private var referencedNodeIds = emptySet<String>()
-
-    internal fun referencedNodes(): Set<String> = referencedNodeIds
-
-    internal fun setReferencedNodes(ids: Set<String>) {
-        referencedNodeIds = ids
-        repaint()
     }
 
     fun setPendingNoteCounts(counts: Map<String, Int>) {
@@ -455,7 +441,7 @@ internal class UnderstandingDiagram(
         disposed = true
         transition.stop()
         layers.motion.stop()
-        lessons.dispose()
+        details.close()
         layers.closeDock?.invoke()
         ToolTipManager.sharedInstance().unregisterComponent(this)
         routeNavigation?.close()
@@ -481,7 +467,6 @@ internal class UnderstandingDiagram(
         questionCallbacks.clear()
         clusterCallbacks.clear()
         copyCallbacks.clear()
-        referenceCallbacks.clear()
         addNoteCallbacks.clear()
         renameNodeCallbacks.clear()
         edgeLabelCallbacks.clear()

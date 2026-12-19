@@ -7,36 +7,9 @@ import kotlin.test.assertTrue
 
 class ResultInboxTest {
     @Test
-    fun `reading one step preserves sibling steps and answers across restart`() {
-        var saved: String? = null
-        fun inbox() = ResultInbox({ saved }, { saved = it })
-        val result = PendingResult("tutorial:new", null, null, 1, targetKind = ResultTargetKind.TUTORIAL,
-            tutorialId = "tut_new", unreadStepIds = setOf("one", "two"))
-        inbox().register(result)
-        inbox().register(result.copy(key = "tutorial:answer", annotationId = "q1", stepId = "one", unreadStepIds = null))
-        assertTrue(inbox().markTutorialViewed("tut_new", stepId = "one"))
-        assertEquals(listOf(setOf("two"), setOf("answer:q1")), inbox().pending().map { it.unreadTutorialRows() })
-        assertFalse(inbox().register(result))
-        assertFalse(inbox().markTutorialViewed("tut_new"))
-        assertTrue(inbox().markTutorialViewed("tut_new", "q1"))
-        assertTrue(inbox().removeTutorialSteps("tut_new", setOf("two")))
-        assertTrue(inbox().pending().isEmpty())
-    }
-
-    @Test
-    fun `legacy graph and tutorial targets retain independent unread state`() {
+    fun `existing graph targets remain readable`() {
         var saved = """{"pending":[{"key":"record:old","recordId":"old","createdAt":1,"notified":true}],"seenKeys":["record:old"]}"""
         val inbox = ResultInbox({ saved }, { saved = it })
-        assertEquals(ResultTargetKind.GRAPH, inbox.pending().single().targetKind)
-        val created = PendingResult("tutorial:create", null, null, 2, targetKind = ResultTargetKind.TUTORIAL, tutorialId = "tut_1")
-        val answered = created.copy(key = "tutorial:answer", createdAt = 3, isUpdate = true, annotationId = "q_a", stepId = "one")
-        assertTrue(inbox.register(created))
-        assertTrue(inbox.register(answered))
-        assertEquals("教程已创建", resultNotificationTitle(listOf(created)))
-        assertEquals("问题已答复", resultNotificationTitle(listOf(answered)))
-        inbox.markTutorialViewed("tut_1")
-        assertEquals(listOf("record:old", answered.key), inbox.pending().map { it.key })
-        inbox.markTutorialViewed("tut_1", "q_a")
         assertEquals(listOf("record:old"), inbox.pending().map { it.key })
     }
 

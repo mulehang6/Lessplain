@@ -50,7 +50,7 @@ internal class SourceSweepRenderer(private val progress: () -> Float) : CustomHi
     }
 }
 
-/** 教学步骤与源码证据共用颜色、渐变和圆角；模拟只显示当前预设步骤。 */
+/** 绘制当前源码片段的渐变高亮和圆角。 */
 internal fun paintSourceSweep(graphics: Graphics2D, bounds: Rectangle, amount: Float = 1f) {
     if (amount <= 0f) return
     val g = graphics.create() as Graphics2D

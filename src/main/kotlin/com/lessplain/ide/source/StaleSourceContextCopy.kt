@@ -9,7 +9,6 @@ import com.lessplain.core.graph.SourceNode
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.sourceAnchor
-import com.lessplain.tutorial.TutorialService
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 
@@ -29,13 +28,6 @@ internal fun SourceNode.sourceAnchor(): SourceAnchor? {
 internal fun UnderstandingService.copyStaleSource(source: SourceNode) {
     val anchor = source.sourceAnchor() ?: return
     copyStaleSource(StaleSourceContext(source.record.id, source.record.revision, "节点 ID：${source.nodeId}", anchor, "lessplain_graph_update"))
-}
-
-internal fun TutorialService.copyStaleSource(id: String, stepId: String, sourceId: String) {
-    val record = store.record(id)
-    project.getService(UnderstandingService::class.java).copyStaleSource(
-        StaleSourceContext(id, record.revision, "步骤 ID：$stepId\n源码 ID：$sourceId", sources.anchor(sourceId), "lessplain_tutorial_update"),
-    )
 }
 
 private fun UnderstandingService.copyStaleSource(context: StaleSourceContext) {

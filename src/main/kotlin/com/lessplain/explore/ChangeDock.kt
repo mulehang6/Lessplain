@@ -68,7 +68,7 @@ internal fun ReadingDock.changes(all: List<Change>, focus: Int = 0, other: Boole
         val item = selected()
         showNativeDiff(project, item, item.nodes.associateWith { byId.getValue(it).label }, fragment) { id ->
             if (!diagram.disposed) layers.jump(id)
-            service.openGraphReference(GraphReferenceTarget(record.id, id), false)
+            service.openGraphReference(GraphReferenceTarget(record.id, id))
         }
     }
     val diff = button("片段 Diff") { openDiff(true) }.apply {
@@ -112,7 +112,7 @@ private fun ReadingDock.affected(change: Change) {
         val list = rows(hits.map { "${it.title}   ·   ${it.node.label}   ·   ${it.location}   ·   ${it.state}" })
         fun selected() = hits.getOrNull(list.selectedIndex)
         val open = button("定位") {
-            selected()?.let { service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id), false) }
+            selected()?.let { service.openGraphReference(GraphReferenceTarget(it.record.id, it.node.id)) }
         }
         list.open { open.doClick() }
         showContent(scroller(list), buttons(back(change), open,

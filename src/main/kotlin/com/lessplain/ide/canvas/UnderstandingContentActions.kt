@@ -8,7 +8,6 @@ import com.lessplain.ide.results.nodeQuestionPresentation
 import com.lessplain.ide.source.SourceSelectionQuestionSession
 import com.lessplain.model.UnderstandingQuestion
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.model.sourceAnchor
 import com.lessplain.storage.editPendingQuestion
 import com.lessplain.storage.renameNodeLabel
 import com.lessplain.storage.updateDisplayTitle
@@ -40,14 +39,15 @@ internal class UnderstandingContentActions(private val service: UnderstandingSer
         component: Component? = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner, point: Point = Point()
     ) {
         if (service.readOnly || component == null) return
-        val label = record.graph.nodes.firstOrNull { it.id == nodeId }?.label ?: return
+        val node = record.graph.nodes.firstOrNull { it.id == nodeId } ?: return
+        val label = node.label
+        val anchor = service.selectedAnchor(record, node)
         val fixedPath = (service.graphStates.get(GraphLayerKey(record.id)).browse
             ?: service.storage.browse(record.id))?.staticPath.orEmpty().toList()
         session(component).edit(noteKey(record.id, nodeId, ""), questionEditorTitle(label), "", point, true) { text ->
             val current = service.repository.getRecord(record.id)
             check(current.revision == record.revision) { "来源记录已更新，请重新打开注释；输入已保留" }
-            val node = current.graph.nodes.firstOrNull { it.id == nodeId } ?: error("节点已不存在")
-            val anchor = current.graph.sourceAnchor(node)
+            check(current.graph.nodes.any { it.id == nodeId }) { "节点已不存在" }
             val context = service.core.captureContext(record.id, nodeId, anchor, fixedPath)
             service.core.prepareQuestion(text, context.token)
         }

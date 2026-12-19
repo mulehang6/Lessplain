@@ -10,7 +10,6 @@ import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.historyRows
 import com.lessplain.storage.questionRoots
 import com.lessplain.ide.results.PendingResult
-import com.lessplain.ide.results.ResultTargetKind
 import com.lessplain.ui.history.HISTORY_PAGE_SIZE
 import com.lessplain.ui.history.HistoryPage
 
@@ -70,10 +69,9 @@ internal fun historyUnreadResults(
     repository: UnderstandingRepository, roots: Set<String>, pending: List<PendingResult>,
 ): Map<String, PendingResult> {
     if (pending.isEmpty() || roots.isEmpty()) return emptyMap()
-    val graphs = pending.filterNot { it.targetKind == ResultTargetKind.TUTORIAL }
-    val parents = repository.questionRoots(graphs.mapNotNullTo(hashSetOf()) { it.questionId })
+    val parents = repository.questionRoots(pending.mapNotNullTo(hashSetOf()) { it.questionId })
     return buildMap {
-        for (result in graphs) {
+        for (result in pending) {
             val root = parents[result.questionId] ?: result.recordId ?: continue
             if (root in roots && (get(root)?.createdAt ?: Long.MIN_VALUE) < result.createdAt) put(root, result)
         }
