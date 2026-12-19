@@ -25,4 +25,4 @@ node --test learning-trials/*.test.mjs
 
 “记不住”“还是太多”“不知道下一步看哪里”都算有效反馈，不把打开次数或速度当成理解程度。
 
-已验证的自动化行为与本轮结果见 [验证记录](../../docs/for-agents/learning-trials-2026-11-06.md)。
+在 `prototype/` 下运行 `node --test learning-trials/*.test.mjs`，可检查目录导航、阅读位置恢复、分遍显示和模拟回退。真实阅读体验仍需手动验证。

@@ -47,7 +47,7 @@ ID 与 revision 均从工具返回值取得。插件负责偏移、文件版本�
 
 默认沿用提问所在的材料。图里的节点追问继续在图里回答，需要新材料时做图。教程里的追问继续讲教程，气泡追问归入原步骤。
 
-每个节点只绑定一个配套入口。单篇用 lessplain_link 的 graphId、nodeId 和 tutorialId；拆篇用 graphId、nodeId 和 folderPath 绑定整个专属目录。读回核对节点下能按顺序读完所需内容。只在用户明确要求直达某一步时传 stepId。分屏从图选中入口，从教程的步骤返回所属节点。
+每个节点只绑定一个配套入口。单篇用 lessplain_link 的 graphId、nodeId 和 tutorialId，拆篇用 graphId、nodeId 和 folderPath 绑定整个专属目录。只在用户明确要求直达某一步时传 stepId。读回核对引用范围和步骤顺序。用户点击节点上的书本就能展开目录，源码气泡的前后导航只经过该节点关联的讲解。
 
 ## 回答已有问题
 
