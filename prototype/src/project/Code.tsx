@@ -53,14 +53,6 @@ function tokens(line: string) {
       /^(val|fun|suspend|if|return|null)$/.test(token) ? "kw" : "fn"}>{token}</span>);
 }
 
-const tips:Record<NodeId,string> = {
-  open:"打开会话后，先取回这个会话的快照，再恢复消息和草稿。",
-  load:"同一个快照里，messages 存历史消息，draft 存还没发出的文字。",
-  messages:"清掉旧列表，再放入当前会话的消息。这里没有修改输入框。",
-  draft:"参数 text 可以是 null。清空旧文字的动作在函数内部。",
-  clear:"如果 text 是 null，orEmpty() 会返回空字符串。前提是这个函数被调用了。",
-};
-
 function Example({review,state,send}:Props & {review:boolean}) {
   const empty=state.emptySession;
   const section=useRef<HTMLElement>(null);
@@ -110,7 +102,6 @@ export function Code({state:s,send}:Props) {
       return <div key={i} className="line-wrap">
         {target && !deleted ? <button className={tone} title={"定位到"+nodes[target].label}
           onClick={()=>send({type:"select",node:target})}>{content}</button> : <div className={tone}>{content}</div>}
-        {active && (s.panel==="tutorial"||s.split) && <p className="inlay">{tips[s.file]}</p>}
       </div>;
     })}</div>
     <Example state={s} send={send} review={diff||test}/>

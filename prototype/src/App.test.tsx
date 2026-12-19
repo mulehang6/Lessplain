@@ -132,7 +132,7 @@ test("new user can follow the guide through both originals, diff, simulation and
   assert.equal(JSON.parse(localStorage.getItem(storageId)!).tracked,true);
 });
 
-test("tutorial split, pinned source, history search and pending handoff stay in the IDE",async()=>{
+test("pinned source, history search and pending handoff stay in the IDE",async()=>{
   await click("项目理解");
   await click("自由探索");
   const input = element<HTMLInputElement>(".history input");
@@ -147,9 +147,7 @@ test("tutorial split, pinned source, history search and pending handoff stay in 
   assert.match(element(".lp-file").textContent!,/SnapshotStore/);
   await click("已固定");
   assert.match(element(".lp-file").textContent!,/DraftStore/);
-  await clickLabel("上下分屏");
-  await click("空草稿清空输入框",".lessons button");
-  assert.match(element(".inlay").textContent!,/空字符串/);
+  await click("空草稿清空输入框",".vertex");
   await click("节点操作");
   await click("在此追问");
   const note=element<HTMLTextAreaElement>(".node-menu textarea");

@@ -4,18 +4,14 @@ import { Changes, type Difference } from "./Changes";
 import { flow, groupOf, groupsFor, questions, refs, views, type Point, type View } from "./model";
 import { Flow, type Focus } from "./Flow";
 import { Source } from "./Source";
-import { lessonTree, lessonPath } from "./lesson";
 
 type Tool="查找"|"视角"|"变更";
 const tools={查找:"search",视角:"eye",变更:"swap"} as const;
-type Cursor={opened?:Record<string,boolean>;point:Point;step:number;depth:number;view:View;folds:string[];zoom:number};
-const initial:Cursor={point:flow[3],step:1,depth:0,view:"原图",folds:[],zoom:1};
+type Cursor={point:Point;step:number;view:View;folds:string[];zoom:number};
+const initial:Cursor={point:flow[3],step:-1,view:"原图",folds:[],zoom:1};
 
 export default function Reading(){
   const [cursor,set]=useState<Cursor>(initial);
-  const [layout,setLayout]=useState("目录树");
-  const layers=layout==="拆解", outline=layout==="目录树";
-  const [spread,setSpread]=useState(false);
   const [parent,setParent]=useState<Cursor|null>(null);
   const {point,step,view,folds,zoom}=cursor;
   const points=parent?questions[parent.point.id]:flow;
@@ -23,7 +19,6 @@ export default function Reading(){
   const [focus,setFocus]=useState<Focus>({id:point.id});
   const viewport=useRef<HTMLDivElement>(null);
   const savedScroll=useRef<number|undefined>(undefined);
-  const progress=useRef(new Map([[initial.point.id,{step:initial.step,depth:initial.depth}]]));
   const [tray,showTray]=useState(false);
   const [tool,showTool]=useState<Tool|null>(null);
   const [map,setMap]=useState(true);
@@ -32,20 +27,13 @@ export default function Reading(){
   const [query,search]=useState("");
   const [width,resize]=useState(46);
   const [phone,setPhone]=useState(false);
-  const tree=useMemo(()=>point.lesson && lessonTree(point.lesson),[point]);
-  const path=tree && step>=0 ? lessonPath(tree,step).slice(0,layers||outline?undefined:cursor.depth+1) : [];
-  const reading=path.at(-1)?.children[0].kind==="step";
-  const steps=reading ? point.lesson!.chapters.flatMap(c=>c.steps) : [];
+  const steps=point.details??[];
   const group=groupOf(point,view), index=points.indexOf(point);
   const results=points.filter(p=>[p.title,p.group,p.file,p.role,p.question??""].join(" ").toLowerCase()
     .includes(query.trim().toLowerCase()));
-  function go(p:Point,at=-1,name?:string,depth=0,local=false){
-    const box=local && viewport.current?.querySelector('[data-point="'+p.id+'"]'+(outline?' .point-row':''))?.getBoundingClientRect();
-    const origin=box?{x:box.left+box.width/2,y:box.top+box.height/2}:undefined;
-    if(p!==point||at<0)setSpread(false);
-    if(at>=0)progress.current.set(p.id,{step:at,depth});
-    set({...cursor,point:p,step:at,depth,opened:p===point && at===step?cursor.opened:undefined,folds:folds.filter(g=>g!==groupOf(p,view))});
-    setFocus({id:p.id,group:name,origin});setDiff(null);
+  function go(p:Point,at=-1,name?:string){
+    set({...cursor,point:p,step:at,folds:folds.filter(g=>g!==groupOf(p,view))});
+    setFocus({id:p.id,group:name});setDiff(null);
   }
   function jump(name:string){
     const target=groups.find(([g])=>g===name)?.[1][0];
@@ -61,17 +49,14 @@ export default function Reading(){
     showTool(null);showTray(false);
   }
   function reveal(p:Point){
-    const saved=progress.current.get(p.id);
-    if (point===p && step>=0) go(p,-1,undefined,0,true);
-    else go(p,saved?.step??0,undefined,saved?.depth??0,true);
+    if (point===p && step>=0) go(p);
+    else go(p,0);
   }
-  function move(at:number, depth?:number){
-    if(!tree)return;
-    const destination=depth??lessonPath(tree,at).length-1;
-    go(point,at,undefined,destination,true);
+  function move(at:number){
+    if(steps[at])set({...cursor,step:at});
   }
   function locate(){
-    go(point,step,undefined,cursor.depth);
+    go(point,step);
   }
   function ask(p:Point){
     savedScroll.current=p===point?viewport.current?.scrollTop:undefined;
@@ -90,12 +75,17 @@ export default function Reading(){
   }
   useEffect(()=>{
     function key(e:KeyboardEvent){
+      if(step>=0&&!tool&&!diff){
+        if(e.key==="ArrowUp")move(step-1);
+        if(e.key==="ArrowDown")move(step+1);
+        if(e.key==="ArrowLeft"&&previous?.details)go(previous,0);
+        if(e.key==="ArrowRight"&&next?.details)go(next,0);
+        if(e.key.startsWith("Arrow"))e.preventDefault();
+      }
       if(e.key==="Escape") {
         if(tool)showTool(null);
         else if(tray)showTray(false);
         else if(diff)setDiff(null);
-        else if(layers && spread && step>=0){setSpread(false);move(step);}
-        else if(!layers && !outline && path.length>1)move(step,path.length-2);
         else if(step>=0)reveal(point);
         else if(parent)restore();
       }
@@ -115,13 +105,6 @@ export default function Reading(){
       <b className="read-logo">L</b><strong>Lessplain</strong>
       <span className="read-row read-git"><Icon name="branch"/>codex-cloud/lessplain-islands</span>
       <span className="read-grow"/>
-      <div className="read-row layout-demo" role="group" aria-label="教程原型对照">
-        {["目录树","拆解","分支"].map(label=><button key={label} aria-pressed={layout===label} onClick={()=>{
-          if(layout===label)return;
-          setLayout(label);setSpread(false);
-          if(step>=0)move(step);
-        }}>{label}</button>)}
-      </div>
       <a href="#project">其他原型<Icon name="next" size={14}/></a>
       <button className="phone" onClick={()=>setPhone(!phone)}>{phone?"看图":"看源码"}</button>
     </header>
@@ -187,21 +170,34 @@ export default function Reading(){
           {tool==="变更"&&<Changes open={diff} onCompare={selectDiff} pair={pair} setPair={setPair}/>}
         </div>}
         <Flow scene={parent?.point.id??"main"} viewport={viewport} points={points} groups={groups} point={point} step={step} view={view} folds={folds} map={map}
-          focus={focus} zoom={zoom} fold={fold} jump={jump} select={p=>go(p)} lesson={reveal}
-          outline={outline} tree={tree} opened={cursor.opened} toggle={(key,open)=>{
-            set({...cursor,opened:{...cursor.opened,[key]:open}});
-            setFocus({id:point.id,keep:true});
-          }}
-          path={path} move={move} ask={ask} layers={layers} spread={spread}
-          toggleSpread={()=>{setSpread(!spread);go(point,step,undefined,cursor.depth,true);}}/>
+          focus={focus} zoom={zoom} fold={fold} jump={jump} select={p=>go(p)} reveal={reveal} ask={ask}/>
+        {step>=0&&steps.length>0&&<div className="detail-fan" onWheel={e=>move(step+Math.sign(e.deltaY))}>
+          <button aria-label="上游节点" disabled={!previous?.details} onClick={()=>go(previous,0)}>‹</button>
+          <div className="detail-rows">
+            <button aria-label="上一条" disabled={!step} onClick={()=>move(step-1)}>⌃</button>
+            {steps.map(([line,title,text],i)=>{
+              const start=Math.max(0,Math.min(step-1,steps.length-4));
+              if(i<start||i>=start+4)return null;
+              const y=(.5-(i-start))*100 + (Math.min(steps.length,4)-2)*50;
+              return <button className="detail-item" key={i} aria-current={i===step?"step":undefined}
+                  onClick={()=>move(i)} title={text}>
+                <span>{title}</span><small>{point.file}:{line}</small>
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d={"M0 50 C50 50 50 "+(50+y)+" 100 "+(50+y)}/></svg>
+              </button>
+            })}
+            <button aria-label="下一条" disabled={step===steps.length-1} onClick={()=>move(step+1)}>⌄</button>
+          </div>
+          <button className="detail-main" onClick={()=>go(point)}>{point.title}<small>{step+1} / {steps.length} · 收起</small></button>
+          <button aria-label="下游节点" disabled={!next?.details} onClick={()=>go(next,0)}>›</button>
+        </div>}
         <div className="read-row read-bottom">
           <button title="上一个节点" disabled={!previous} onClick={()=>go(previous)}><Icon name="back"/></button>
           <span>{index+1} / {points.length}</span>
           <button title="下一个节点" disabled={!next} onClick={()=>go(next)}><Icon name="arrow"/></button>
           <button title="定位当前节点" onClick={locate}><Icon name="target"/></button>
           <div className="read-grow"/>
-          {point.lesson&&<button aria-pressed={step>=0} onClick={()=>reveal(point)}><Icon name="book"/>
-            {step>=0?"收起教程":"展开教程"}</button>}
+          {point.details&&<button aria-pressed={step>=0} onClick={()=>reveal(point)}><Icon name="branch"/>
+            {step>=0?"收起细节":"展开细节"}</button>}
           {point.question&&<button className="read-question" onClick={()=>ask(point)}><Icon name="question"/>追问子图</button>}
           {parent&&<button onClick={restore}><Icon name="back"/>返回提问处</button>}
         </div>

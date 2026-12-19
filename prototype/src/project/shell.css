@@ -104,7 +104,7 @@
 .understanding>header button:last-child svg {transform:rotate(90deg)}
 .mode {font-size:12px;gap:4px;padding:5px 10px;border-bottom:1px solid #383a40}
 .mode span {color:#a8acb6;font-size:11px;padding-left:10px;margin-left:auto;border-left:1px solid #44464c}
-.history,.compare,.lessons {padding:16px}
+.history,.compare {padding:16px}
 .history input { margin:14px 0 6px; }
 .caption {color:#a1a4ae;margin:13px 0 7px;font-size:12px}
 .history .record {padding:13px 12px;display:block;width:100%;text-align:left;margin-bottom:7px;white-space:pre-line;border-color:#383a40;background:#26282c}

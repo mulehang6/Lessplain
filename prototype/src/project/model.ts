@@ -22,7 +22,7 @@ export const records: Record<Original, { title:string; question:string; path:Nod
     path: ["load","draft","clear"], time: "10:41",
   },
 };
-export const panels = ["source","history","compare","materials","tutorial","pending","import","diff","old","spec","test","queue"] as const;
+export const panels = ["source","history","compare","materials","pending","import","diff","old","spec","test","queue"] as const;
 export type Panel = typeof panels[number];
 export type State = {
   node: NodeId;
@@ -40,7 +40,6 @@ export type State = {
   finished: boolean;
   explorer: boolean;
   questions: { node:NodeId; graph:Graph; text:string }[];
-  split: boolean;
   pinned: boolean;
 };
 
@@ -48,7 +47,7 @@ export const initial: State = {
   node:"open", file:"open", panel:"history", graph:"messages", semantic:false,
   positions:{ messages:"open",draft:"load",both:"load" }, imported:false, revised:false,
   tracked:false, emptySession:false, tour:true, step:0, finished:false, explorer:false,
-  questions:[], split:false, pinned:false,
+  questions:[],  pinned:false,
 };
 export const storageId = "lessplain.ide.v2";
 
@@ -78,7 +77,7 @@ export type Action =
   | { type:"panel"; panel:Panel }
   | { type:"ask"; text:string }
   | { type:"guide"; step:number }
-  | { type:"semantic"|"import"|"revise"|"track"|"pause"|"resume"|"finish"|"switch"|"pin"|"split"|"empty"|"filled" };
+  | { type:"semantic"|"import"|"revise"|"track"|"pause"|"resume"|"finish"|"switch"|"pin"|"empty"|"filled" };
 
 export function graphFor(graph:Graph, node:NodeId):Graph {
   if (graph==="both" || records[graph].path.includes(node)) return graph;
@@ -108,14 +107,13 @@ export function update(s:State, a:Action):State {
     case "revise": return {...s,revised:true,panel:"diff",step:advance(3)};
     case "track": return {...s,tracked:true,panel:"queue",step:advance(4)};
     case "pin": return {...s,pinned:!s.pinned,file:s.pinned ? s.node : s.file};
-    case "split": return {...s,split:!s.split,panel:"source"};
     case "ask": return {...s,questions:[...s.questions,{node:s.node,graph:s.graph,text:a.text}]};
     case "guide": {
       const panel:Panel = (["history","materials","source","diff","test","queue"] as const)[a.step];
       const graph = a.step < 2 ? "messages" : "both";
       const node = a.step===0 ? "open" : "load";
       return {...s,panel,graph,node,file:node,positions:{...s.positions,[graph]:node},
-        step:a.step,finished:false,tour:true,split:false,pinned:false,semantic:false,emptySession:false};
+        step:a.step,finished:false,tour:true,pinned:false,semantic:false,emptySession:false};
     }
     case "finish": return {...s,tour:false,finished:true};
     case "pause": return {...s,tour:false};

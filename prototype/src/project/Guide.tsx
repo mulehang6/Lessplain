@@ -2,7 +2,7 @@ import { Icon } from "./Icon";
 import type { Props } from "./Canvas";
 import type { Action, Panel, State } from "./model";
 
-export function lesson(s:State) {
+export function guideStage(s:State) {
   function hint(title:string,body:string,label:string,action:Action,target:string) {
     return {title,body,label,action,target};
   }
@@ -45,7 +45,7 @@ export function lesson(s:State) {
 }
 
 export function Guide({state,send}:Props) {
-  const item=lesson(state);
+  const item=guideStage(state);
   return <section className="coach" aria-label="新手引导">
     <header><Icon name="book" size={15}/>演示引导 · {state.step+1} / 6
       <span>{["认识理解图","从源码找图","项目知识","维护旧图","分层审查","回看缺口"][state.step]}</span>

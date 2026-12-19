@@ -178,7 +178,6 @@ export function Canvas({state:s,send}:Props) {
     {menu && <div className="node-menu"><strong>{nodes[s.node].label}</strong>
       <button onClick={()=>{setAsk(true);setMenu(false);}}>在此追问</button>
       <button onClick={()=>{void copy();setMenu(false);}}>复制节点位置</button>
-      <button onClick={()=>send({type:"panel",panel:"tutorial"})}>查看教程</button>
       <button onClick={()=>setMenu(false)}>关闭</button></div>}
     {ask && <form className="node-menu" onSubmit={e=>{e.preventDefault();send({type:"ask",text:text.trim()});setText("");setAsk(false);send({type:"panel",panel:"pending"});}}>
       <label>追问 · {nodes[s.node].label}<textarea autoFocus value={text} onChange={e=>setText(e.target.value)}/></label>
