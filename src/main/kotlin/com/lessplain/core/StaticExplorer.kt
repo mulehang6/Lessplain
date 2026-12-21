@@ -21,11 +21,11 @@ class StaticExplorer(
     private var filling: IncomingRouteResolver.Fill? = null
     var routeNotice: String? = null
         private set
-    private val edgesById = graph.edges.associateBy { it.id }
-    private val traversableEdges = routeGraph.edges
+    private val edgesById = routeGraph.edges.associateBy { it.id }
     private val upstream = UpstreamPathResolver(routeGraph)
     private val selectedEdges = mutableListOf<String>()
     private var startNodeId = defaultStartNodeId()
+    private val visits = hashMapOf<String, Int>()
 
     /** staticPath 仅暴露有序且由用户明确选择的后缀。 */
     val path: List<String> get() = selectedEdges.toList()
@@ -52,8 +52,7 @@ class StaticExplorer(
         if (nodeId == currentNodeId) return true
         cancelIncoming()
         routeNotice = null
-        selectedEdges.clear()
-        startNodeId = nodeId
+        resetPath(nodeId)
         explicitStart = true
         return true
     }
@@ -73,16 +72,18 @@ class StaticExplorer(
     ): Boolean {
         cancelIncoming()
         routeNotice = null
-        selectedEdges.clear()
         val nodeId = savedNodeId?.takeIf { it in nodeIds }
-        startNodeId = nodeId ?: defaultStartNodeId()
+        resetPath(nodeId ?: defaultStartNodeId())
         if (nodeId == null) return savedEdges.isEmpty() && savedNavigationState == null
         val candidate = savedNavigationState?.selectedEdgeIds ?: savedEdges
         val restored = validateSavedPath(candidate, nodeId) ?: return false
         if (savedNavigationState != null && savedNavigationState.prefixNodeId != restored.first) return false
-        startNodeId = restored.first
-        selectedEdges += restored.second
-        restored.second.forEach { id -> edgesById[id]?.let { remembered[it.to] = id } }
+        resetPath(restored.first)
+        for (id in restored.second) {
+            val edge = edgesById.getValue(id)
+            appendEdge(edge)
+            remembered[edge.to] = id
+        }
         return true
     }
 
@@ -92,8 +93,8 @@ class StaticExplorer(
 
     private fun step(direction: StepDirection): StepResult {
         if (isChoosingIncoming) return StepResult.InvalidChoice
-        if (direction == StepDirection.NEXT && availableEdges().isNotEmpty() && !canNext) return StepResult.Limit
         val edges = availableEdges(direction)
+        if (direction == StepDirection.NEXT && edges.isNotEmpty() && edges.none(::canAppend)) return StepResult.Limit
         return when (edges.size) {
             0 -> StepResult.End
             1 -> choose(edges.single().id, direction)
@@ -105,7 +106,7 @@ class StaticExplorer(
         val edge = availableEdges(direction).firstOrNull { it.id == edgeId } ?: return StepResult.InvalidChoice
         if (direction == StepDirection.NEXT) {
             if (!canAppend(edge)) return StepResult.Limit
-            selectedEdges += edge.id
+            appendEdge(edge)
         } else if (!truncateToVisit(edge.from)) {
             jumpTo(edge.from)
         }
@@ -116,15 +117,21 @@ class StaticExplorer(
 
     private fun truncateToVisit(nodeId: String): Boolean {
         // 排除末尾访问位置，使循环中的后退只移除一次出现。
-        val visits = listOf(startNodeId) + selectedEdges.map { edgesById.getValue(it).to }
-        val index = visits.dropLast(1).indexOfLast { it == nodeId }
-        if (index < 0) return false
-        selectedEdges.subList(index, selectedEdges.size).clear()
-        return true
+        for (index in selectedEdges.indices.reversed()) {
+            if (edgesById.getValue(selectedEdges[index]).from == nodeId) {
+                while (selectedEdges.size > index) {
+                    val target = edgesById.getValue(selectedEdges.removeLast()).to
+                    val count = visits.getValue(target)
+                    if (count == 1) visits.remove(target) else visits[target] = count - 1
+                }
+                return true
+            }
+        }
+        return false
     }
 
     private fun defaultStartNodeId(): String = graph.nodes.firstOrNull { it.id in nodeIds && "start" in it.flowRoles }?.id
-        ?: graph.nodes.firstOrNull { node -> node.id in nodeIds && traversableEdges.none { it.to == node.id } }?.id
+        ?: graph.nodes.firstOrNull { node -> node.id in nodeIds && node.id !in routeGraph.incoming }?.id
         ?: graph.nodes.firstOrNull { it.id in nodeIds }?.id.orEmpty()
 
     private fun validateSavedPath(savedEdges: List<String>, savedNodeId: String): Pair<String, List<String>>? {
@@ -133,7 +140,7 @@ class StaticExplorer(
         var first: GraphEdge? = null
         var previous: GraphEdge? = null
         for (edgeId in savedEdges) {
-            val edge = edgesById[edgeId]?.takeIf { it in traversableEdges } ?: return null
+            val edge = edgesById[edgeId] ?: return null
             if (previous != null && previous.to != edge.from) return null
             if (first == null) first = edge
             previous = edge
@@ -192,8 +199,21 @@ class StaticExplorer(
         routeNotice = fill.reason
     }
 
+    private fun resetPath(start: String) {
+        startNodeId = start
+        selectedEdges.clear()
+        visits.clear()
+        visits[start] = 1
+    }
+
+    private fun appendEdge(edge: GraphEdge) {
+        selectedEdges += edge.id
+        visits[edge.to] = (visits[edge.to] ?: 0) + 1
+    }
+
+    /** 重复次数等于访问总数减去不同节点数。候选很多时无需逐条重扫后缀。 */
     private fun canAppend(edge: GraphEdge): Boolean =
-        repeatedVisits(startNodeId, selectedEdges + edge.id) <= MAX_REPEATED_VISITS
+        edge.to !in visits || selectedEdges.size + 1 - visits.size < MAX_REPEATED_VISITS
 
     private fun repeatedVisits(start: String, edgeIds: List<String>): Int {
         val visited = mutableSetOf(start)

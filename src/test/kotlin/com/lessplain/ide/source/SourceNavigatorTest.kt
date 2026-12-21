@@ -124,4 +124,19 @@ class SourceNavigatorTest {
         assertEquals(LocationStatus.AMBIGUOUS, duplicate.location)
         assertNull(duplicate.offset)
     }
+
+    @Test fun `one file snapshot resolves multiple hints and rejects overlapping duplicates`() {
+        val text = "prefix\r\naaaa\r\nsecond\r\nsecond\r\n"
+        val snapshot = SourceTextSnapshot(text)
+        val anchor = SourceAnchor("File.kt", null, "second", sha256(text), 4)
+        fun resolve(a: SourceAnchor) = snapshot.locate(a, { null }) { emptyList() }
+        assertEquals(4, snapshot.lineNumber(text.lastIndexOf("second")))
+        assertEquals(5, snapshot.lineNumber(text.length))
+        assertEquals(text.lastIndexOf("second"), resolve(anchor).offset)
+        assertEquals(text.indexOf("second"), resolve(anchor.copy(lineHint = 3)).offset)
+        assertEquals(LocationStatus.AMBIGUOUS, resolve(anchor.copy(text = "aaa", lineHint = 2)).location)
+        assertEquals(LocationStatus.AMBIGUOUS, resolve(anchor.copy(version = "stale")).location)
+        assertEquals(0, resolve(anchor.copy(text = "prefix", lineHint = 999)).offset)
+        assertEquals(LocationStatus.UNRESOLVED, resolve(anchor.copy(text = "")).location)
+    }
 }

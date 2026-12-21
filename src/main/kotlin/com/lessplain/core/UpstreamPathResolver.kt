@@ -10,13 +10,17 @@ internal class UpstreamPathResolver(private val graph: RouteGraph) {
     private val edges = graph.edges
     private val outgoing = graph.outgoing
     private val incoming = graph.incoming
-    private val cache = mutableMapOf<String, Set<String>>()
+    // 沿长链连续阅读时，保存每个前缀会占用平方级空间。
+    private val cache = object : LinkedHashMap<String, Set<String>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Set<String>>?) = size > 8
+    }
 
     fun edgeIdsTo(target: String): Set<String> = cache.getOrPut(target) {
         if (target !in nodeIds) return@getOrPut emptySet()
         val ancestors = reach(listOf(target)) { node ->
             incoming[node].orEmpty().filter { it.from != target }.map { it.from }
         }
+        if (ancestors.size == 1) return@getOrPut emptySet()
         val starts = graph.nodes.filter { it.id in ancestors && "start" in it.flowRoles }.map { it.id }
         val roots = starts.ifEmpty { sourceComponents(ancestors) }
         val reachable = reach(roots) { node ->

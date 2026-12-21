@@ -157,11 +157,12 @@ private fun graphMaterials(record: UnderstandingRecord): List<IndexedMaterialRef
 
 private fun resolveMaterials(project: Project, document: Document, refs: List<IndexedMaterialRef>): List<ResolvedMaterialHit> {
     val text = document.text
+    val snapshot = SourceTextSnapshot(text)
     val psi = PsiDocumentManager.getInstance(project).getPsiFile(document)
     val symbols = mutableMapOf<String, List<Int>>()
     return refs.mapNotNull { ref ->
         val anchor = ref.anchor
-        val located = matchAnchorText(anchor, text, { symbolPathAt(psi?.findElementAt(it)) }) { symbol ->
+        val located = snapshot.locate(anchor, { symbolPathAt(psi?.findElementAt(it)) }) { symbol ->
             symbols.getOrPut(symbol) { functionOffsetsForSymbol(psi, symbol) }
         }
         val start = located.offset ?: return@mapNotNull null

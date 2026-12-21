@@ -8,11 +8,12 @@ import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingInputException
 import com.lessplain.model.mapAnchors
 import com.lessplain.model.validate
-import com.lessplain.storage.sha256
 import java.nio.file.Path
 
 /** 同一次读操作捕获的源码文本与符号查询，只在准备阶段使用。 */
-internal data class AnchorSourceSnapshot(val content: String, val symbolAt: (Int) -> String?)
+internal class AnchorSourceSnapshot(content: String, val symbolAt: (Int) -> String?) {
+    val text = SourceTextSnapshot(content.replace("\r\n", "\n"))
+}
 
 /** 不使用行号或符号回退修复新图；有任何错误就保留原存储和注释。 */
 internal fun validateGraphAnchors(
@@ -21,8 +22,9 @@ internal fun validateGraphAnchors(
 ): UnderstandingGraph {
     val errors = mutableListOf<String>()
     val snapshots = mutableMapOf<String, AnchorSourceSnapshot?>()
+    val evidenceIds = graph.evidence.mapTo(hashSetOf()) { it.id }
     graph.nodes.filter { it.kind != "placeholder" && it.anchor == null &&
-        graph.evidence.none { evidence -> evidence.id in it.evidenceIds } }.forEach {
+        it.evidenceIds.none(evidenceIds::contains) }.forEach {
         errors += "nodes[" + it.id + "]：缺少可定位的锚点或证据"
     }
     val prepared = graph.mapAnchors { reference, anchor ->
@@ -32,7 +34,7 @@ internal fun validateGraphAnchors(
             if (!snapshots.containsKey(anchor.path)) snapshots[anchor.path] = snapshotFor(anchor.path)
             val snapshot = snapshots[anchor.path]
                 ?: throw UnderstandingInputException("文件不存在或无法读取当前文档")
-            val content = snapshot.content.replace("\r\n", "\n")
+            val content = snapshot.text.content
             val text = anchor.text.replace("\r\n", "\n")
             val offset = content.indexOf(text)
             if (offset < 0) throw UnderstandingInputException("源码片段已变化或不存在")
@@ -44,12 +46,10 @@ internal fun validateGraphAnchors(
             if (anchor.symbol != null && !symbolMatches(anchor.symbol, snapshot.symbolAt(symbolOffset))) {
                 throw UnderstandingInputException("源码片段所属符号不匹配")
             }
-            val version = sha256(content)
-            val supplied = anchor.version.removePrefix("sha256:").lowercase()
-            if (anchor.version.isNotEmpty() && supplied != version && supplied != sha256(content.replace("\n", "\r\n"))) {
+            if (anchor.version.isNotEmpty() && !snapshot.text.matchesVersion(anchor.version)) {
                 throw UnderstandingInputException("文件版本已变化，请重新核实源码")
             }
-            anchor.copy(text = text, version = version, lineHint = content.take(offset).count { it == '\n' } + 1,
+            anchor.copy(text = text, version = snapshot.text.version, lineHint = snapshot.text.lineNumber(offset),
                 focusStart = focusStart, focusEnd = focusEnd)
         } catch (failure: IllegalArgumentException) {
             errors += reference + "（" + anchor.path + "）：" + failure.message
