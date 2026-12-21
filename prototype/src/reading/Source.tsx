@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../project/Icon";
 import { sources, type Point, type Step } from "./model";
 import { canAnimate } from "./flowMotion";
@@ -17,6 +17,8 @@ function Kotlin({line}:{line:string}) {
 export function Source({point,step,steps,move,diff,back,hide}:{
   point:Point;step:number;steps:Step[];move:(n:number)=>void;diff:Difference|null;back:()=>void;hide:()=>void;
 }) {
+  const [questions,setQuestions]=useState<Record<string,string[]>>({});
+  const key=JSON.stringify([point.id,point.details?.findIndex(file=>file.steps===steps),step]);
   const line=steps[step]?.[0]??point.line;
   const scroll=useRef<HTMLDivElement>(null);
   const target=useRef<HTMLDivElement>(null);
@@ -31,7 +33,7 @@ export function Source({point,step,steps,move,diff,back,hide}:{
     } else area.scrollTop=destination;
     previous.current=point;
     area.scrollLeft=0;
-  },[line,point,diff,step]);
+  },[line,point,diff,step,steps]);
   const h=diff?.hunk;
   return <section className="read-source">
     <div className="read-tabs">
@@ -53,12 +55,38 @@ export function Source({point,step,steps,move,diff,back,hide}:{
             <button title="收起讲解" onClick={hide}><Icon name="close" size={14}/></button>
           </div>
           <p>{steps[step][2]}</p>
-          <div className="read-row"><button disabled={!step} onClick={()=>move(step-1)}><Icon name="back"/>上一步</button>
-            <span>{step+1} / {steps.length}</span>
-            <button disabled={step===steps.length-1} onClick={()=>move(step+1)}>下一步<Icon name="arrow"/></button>
-          </div>
+          <BubbleQuestion key={key} saved={questions[key]??[]} save={q=>setQuestions({...questions,[key]:[...questions[key]??[],q]})}
+            step={step} count={steps.length} move={move}/>
         </article>}
       </Fragment>)}
     </div>
   </section>
+}
+
+function BubbleQuestion({saved,save,step,count,move}:{
+  saved:string[];save:(question:string)=>void;step:number;count:number;move:(n:number)=>void;
+}){
+  const [editing,edit]=useState(false);
+  const [draft,set]=useState("");
+  if(!editing)return <>
+    {saved.map((text,i)=><p className="bubble-pending" key={i}>待回答 · {text}</p>)}
+    <div className="read-row">
+      <button disabled={!step} onClick={()=>move(step-1)}><Icon name="back"/>上一步</button>
+      <span>{step+1} / {count}</span>
+      <button className="bubble-question" onClick={()=>edit(true)}><Icon name="question"/>提问</button>
+      <button disabled={step===count-1} onClick={()=>move(step+1)}>下一步<Icon name="arrow"/></button>
+    </div>
+  </>;
+  return <form className="bubble-ask" onSubmit={e=>{
+    e.preventDefault();
+    if(draft.trim()){save(draft.trim());set("");edit(false);}
+  }}>
+    <textarea autoFocus aria-label="输入问题" value={draft} onChange={e=>set(e.target.value)}
+      placeholder="关于这条讲解，你想问什么？" onKeyDown={e=>{
+        if(e.key==="Escape")edit(false);
+        if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}
+      }}/>
+    <button type="button" onClick={()=>{set("");edit(false);}}>取消</button>
+    <button disabled={!draft.trim()}>保存问题</button>
+  </form>
 }

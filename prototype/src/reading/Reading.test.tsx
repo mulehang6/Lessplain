@@ -33,22 +33,78 @@ beforeEach(async()=>{
 });
 afterEach(async()=>{await act(()=>root.unmount());});
 
-test("节点细节按窗口滚动，左右换节点，Esc 返回主图",async()=>{
-  await click("展开细节");
-  await click("上游节点");
+test("左右换讲解文件，上下换分支，气泡跟随同一原节点",async()=>{
+  const viewport=get(".read-scroll");
+  Object.defineProperties(viewport,{clientWidth:{value:450},clientHeight:{value:600}});
+  viewport.scrollTop=135;
+  const original=get('[data-point="files"]');
+  const cluster=original.closest(".read-group");
+  const count=document.querySelectorAll(".read-point").length;
+  await click("找出有改动的文件 · 细节");
+  assert.ok(original===get('[data-point="files"]'));
+  assert.ok(original.parentElement===get(".detail-fan").parentElement);
+  assert.equal(original.textContent,"找出有改动的文件");
+  assert.ok(Number(get(".read-strip").style.zoom)<1);
+  assert.ok(cluster===get(".detail-fan").closest(".read-group"));
+  assert.equal(document.querySelectorAll(".read-point").length,count);
+  get(".read-map");
+  const wheel=new window.WheelEvent("wheel",{deltaY:1,bubbles:true,cancelable:true});
+  await act(()=>{get(".detail-item").dispatchEvent(wheel);});
+  assert.ok(wheel.defaultPrevented);
+  assert.equal(get(".read-inlay .read-row:last-child span").textContent,"2 / 7");
   assert.equal(document.querySelectorAll(".detail-item").length,4);
-  for(let i=0;i<5;i++)await act(()=>window.dispatchEvent(new window.KeyboardEvent("keydown",{key:"ArrowDown"})) && undefined);
-  assert.match(get(".detail-main").textContent!,/6 \/ 12/);
+  for(let i=0;i<4;i++)await act(()=>{window.dispatchEvent(new window.KeyboardEvent("keydown",{key:"ArrowDown"}));});
+  assert.match(get(".read-inlay").textContent!,/6 \/ 7/);
   assert.match(get(".read-inlay").textContent!,/只看当前项目/);
-  await click("下游节点");
-  assert.equal(document.querySelectorAll(".detail-item").length,2);
+  await click("下一篇讲解");
+  assert.match(get(".detail-heading").textContent!,/解析文件对象/);
+  assert.match(original.textContent!,/找出有改动的文件/);
+  assert.match(get(".read-inlay").textContent!,/每次读取一对字段/);
+  await click("下一步");
+  assert.match(get(".read-inlay").textContent!,/2 \/ 5/);
+  await act(()=>{window.dispatchEvent(new window.KeyboardEvent("keydown",{key:"ArrowLeft"}));});
+  assert.match(get(".read-inlay").textContent!,/只看当前项目/);
   await act(()=>{window.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape"}));});
-  assert.equal(document.querySelector(".detail-fan"),null);
+  assert.equal(document.querySelectorAll(".detail-fan").length,0);
+  assert.ok(original===get('[data-point="files"]'));
+  assert.equal(Number(get(".read-strip").style.zoom),1);
+  assert.equal(viewport.scrollTop,135);
+  assert.equal(document.querySelectorAll(".read-inlay").length,0);
+});
+
+test("单条细讲直接接在原节点旁，不显示翻页和序号",async()=>{
+  const node=get('[data-point="filter"]');
+  await click("区分问题内和同文件其他 · 细节");
+  assert.ok(node.previousElementSibling===get(".detail-fan"));
+  assert.equal(node.textContent,"区分问题内和同文件其他");
+  assert.equal(get(".detail-heading").textContent,"归属判断");
+  assert.equal(document.querySelectorAll(".detail-fan button").length,1);
+  assert.equal(get(".detail-item small").textContent,"Change.kt:61");
+  await click("区分问题内和同文件其他 · 细节");
+  assert.equal(document.querySelectorAll(".detail-fan").length,0);
+});
+
+test("气泡直接提问，输入时方向键不换页，问题只属于当前条目",async()=>{
+  await click("展开细节");
+  await click("提问",".read-inlay");
+  const input=get<HTMLTextAreaElement>(".bubble-ask textarea");
+  await act(()=>{
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,"value")!.set!.call(input,"为什么去掉上下文？");
+    input.dispatchEvent(new window.Event("input",{bubbles:true}));
+    input.dispatchEvent(new window.KeyboardEvent("keydown",{bubbles:true,key:"ArrowRight"}));
+  });
+  assert.match(get(".detail-heading").textContent!,/一个块有多大/);
+  await click("保存问题");
+  assert.match(get(".read-inlay").textContent!,/待回答 · 为什么去掉上下文/);
+  await click("下一条");
+  assert.doesNotMatch(get(".read-inlay").textContent!,/待回答/);
+  await click("上一步");
+  assert.match(get(".read-inlay").textContent!,/为什么去掉上下文/);
 });
 
 test("视角保持展开，选择分组会改变焦点及源码",async()=>{
   await click("工具");
-  assert.equal(document.querySelector(".read-views"),null);
+  assert.equal(document.querySelectorAll(".read-views").length,0);
   await click("视角");
   for(const view of ["目录","流程角色","原图","文件"]){
     await click(view);
@@ -59,22 +115,20 @@ test("视角保持展开，选择分组会改变焦点及源码",async()=>{
   await act(()=>{select.value="Change.kt";select.dispatchEvent(new window.Event("change",{bubbles:true}));});
   assert.equal(get(".read-point[data-active=true]").dataset.point,"locate");
   assert.match(get(".read-tabs").textContent!,/Change.kt/);
-  await click("折叠");
-  get(".folded");
+  assert.doesNotMatch(get(".read-tools").textContent!,/查找|折叠/);
+  const shortcut=new window.KeyboardEvent("keydown",{key:"f",ctrlKey:true,cancelable:true});
+  await act(()=>{window.dispatchEvent(shortcut);});
+  assert.equal(shortcut.defaultPrevented,false);
+  await click("收起分组 Change.kt");
+  assert.equal(document.querySelectorAll(".folded").length,1);
+  await click("展开分组 Change.kt");
+  assert.equal(document.querySelectorAll(".folded").length,0);
+  await click("全部收起");
+  assert.equal(document.querySelectorAll(".folded").length,select.options.length);
   await click("全部展开");
-  assert.equal(document.querySelector(".folded"),null);
-  await click("查找");
-  const input=get<HTMLInputElement>(".read-search input");
-  await act(()=>{
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,"value")!.set!.call(input,"回归验证");
-    input.dispatchEvent(new window.Event("input",{bubbles:true}));
-    input.dispatchEvent(new window.Event("keydown",{bubbles:true}));
-  });
-  assert.equal(document.querySelectorAll(".read-search button").length,1);
-  await act(()=>get(".read-search button").click());
-  assert.equal(get(".read-point[data-active=true]").dataset.point,"test");
+  assert.equal(document.querySelectorAll(".folded").length,0);
   await click("收起工具");
-  assert.equal(document.querySelector(".read-tools"),null);
+  assert.equal(document.querySelectorAll(".read-tools").length,0);
 });
 
 test("选择基准和目标，切换范围并从 Diff 返回源码",async()=>{
@@ -91,7 +145,7 @@ test("选择基准和目标，切换范围并从 Diff 返回源码",async()=>{
   await act(()=>get(".change-list button").click());
   get(".read-diff");
   await click("返回图");
-  assert.equal(document.querySelector(".read-diff"),null);
+  assert.equal(document.querySelectorAll(".read-diff").length,0);
   await act(()=>get(".changes>.read-row button:last-child").click());
   assert.match(get(".change-list").textContent!,/仅同文件/);
 });

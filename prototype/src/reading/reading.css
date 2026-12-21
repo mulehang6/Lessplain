@@ -89,7 +89,7 @@
 .point-row .point-name {flex:1;justify-content:flex-start;text-align:left;gap:9px}
 .point-name i {width:7px;height:7px;flex:none;border-radius:50%;background:#9199a8}
 [data-active=true] .point-name i {background:var(--purple)}
-.point-row .detail-trigger,.read-bottom button[aria-pressed] svg {color:var(--purple)}
+.point-row .detail-trigger,.read-bottom button[aria-pressed] svg {color:#967bef}
 .point-row .detail-trigger[aria-expanded=true] {background:#43395e}
 .read-group .folded {background:#2c2d35;width:100%;border:1px dashed #686b78;position:relative}
 .folded span {position:absolute;inset:0;pointer-events:none}
@@ -104,15 +104,14 @@
 .read-tools {padding:5px 12px 9px;border-bottom:1px solid var(--border);background:#222328;font-size:13px;flex:none}
 .read-tools>.read-row>button {padding:4px 11px}
 .read-tools p {font-size:12px;color:var(--quiet);margin:6px 4px 0}
-.read-views,.read-search,.changes {display:grid;gap:6px;padding-top:7px}
+.read-views,.changes {display:grid;gap:6px;padding-top:7px}
 .read-views .read-row {flex-wrap:wrap}
 .read-views select {flex:1;cursor:pointer;min-width:90px}
 .read-views label {width:max-content}
 .read-views input {accent-color:#4a86ed}
-.read-search>div,.change-list {overflow:auto;max-height:min(160px,22dvh)}
-.read-search button,.change-list button {width:100%;justify-content:start;gap:8px}
-.read-search code,.change-list span {color:#afb4c0;font-size:12px;text-overflow:ellipsis;overflow:hidden}
-.read-search code {margin-left:auto}
+.change-list {overflow:auto;max-height:min(160px,22dvh)}
+.change-list button {width:100%;justify-content:start;gap:8px}
+.change-list span {color:#afb4c0;font-size:12px;text-overflow:ellipsis;overflow:hidden}
 .change-list em {margin-left:auto;color:#8ad899;font-style:normal}
 .change-list i {color:#ed9997;font-style:normal}
 .versions-row {display:grid;grid-template-columns:1fr 30px 1fr auto;align-items:end;gap:6px}
@@ -165,19 +164,49 @@
   @keyframes read-enter {from {opacity:0;transform:translateY(-3px)}}
 }
 .read-slot {width:min(100%,315px)}
-.read-flow:has(+.detail-fan) {display:none}
-.detail-fan {flex:1;min-height:0;display:grid;align-items:center;justify-content:center;grid-template-columns:28px minmax(0,310px) minmax(0,190px) 28px;overflow:auto;background:#191a1d}
-.detail-rows {display:grid;justify-items:center;gap:8px;width:80%}
-.reading .detail-item,.reading .detail-main {display:grid;position:relative;text-align:left;justify-content:stretch;width:100%;gap:3px;min-height:54px;padding:8px 10px;border:1px solid #505460;border-radius:9px;background:#27292f}
+.read-strip[data-expanded=true] {width:min(calc(100% - 70px),710px)}
+.read-slot[data-expanded=true] {width:100%;display:grid;grid-template-columns:1fr min(49%,315px);align-items:center}
+.read-group:has(> .read-slot[data-expanded=true]) > .read-slot[data-expanded=false] {align-self:flex-end;width:min(49%,315px)}
+.detail-fan {position:relative;width:80%;transform-origin:125% 50%}
+.detail-fan[data-heading=true] {padding-block:34px}
+.detail-heading {position:absolute;top:0;width:100%;justify-content:center;gap:6px}
+.detail-heading strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.read-slot[data-expanded=true] .point-name span {white-space:normal;overflow-wrap:anywhere}
+@container reader (max-width:530px) {
+  .read-strip[data-expanded=true] {width:calc(100% - 52px)}
+  .read-slot[data-expanded=true] .point-row {padding:4px 2px;gap:0}
+  .read-slot[data-expanded=true] .point-row button {padding-inline:3px;font-size:12px}
+}
+.detail-heading button {font:24px/1 sans-serif;color:var(--purple)}
+.detail-heading span {color:var(--quiet);font:12px var(--lp-mono)}
+.read-inlay button.bubble-question {cursor:pointer}
+.read-inlay button.bubble-question:hover {background:#444751}
+.read-inlay button.bubble-question:active {background:var(--selected);transform:translateY(1px)}
+.bubble-ask {display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;color:#adc8ff}
+.bubble-pending {white-space:pre-wrap;color:#adc8ff}
+.read-inlay .read-row:last-child {flex-wrap:wrap}
+.read-inlay .read-row:last-child span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bubble-ask textarea {width:100%;min-height:4em;resize:vertical;padding:8px;color:inherit;background:#191a1d;border:1px solid #8170cc;border-radius:6px;font:inherit}
+.detail-rows[data-before=true] .detail-item:nth-child(2)::before,
+.detail-rows[data-after=true] .detail-item:nth-last-child(2)::after {
+  content:"";position:absolute;left:6px;right:6px;height:10px;pointer-events:none;
+  border:1px solid #777a87;border-radius:7px 7px 0 0;border-bottom:0;
+  mask-image:linear-gradient(#000,transparent);
+}
+.detail-rows[data-before=true] .detail-item:nth-child(2)::before {bottom:calc(100% + 6px);transform:rotate(180deg)}
+.detail-rows[data-after=true] .detail-item:nth-last-child(2)::after {top:calc(100% + 6px)}
+.detail-rows {display:grid;align-content:center;justify-items:center;gap:8px;width:100%}
+.reading .detail-item {display:grid;position:relative;text-align:left;justify-content:stretch;width:100%;gap:3px;height:54px;padding:5px 8px;line-height:1.3;
+  border:1px solid #505460;border-radius:9px;background:#27292f}
 .detail-item span,.detail-item small {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.detail-item small,.detail-main small {color:#a9aebe}
+.detail-item small {color:#a9aebe}
 .detail-item svg {position:absolute;left:100%;top:-5px;width:calc(25% + 2px);height:calc(100% + 10px);overflow:visible;fill:none;stroke:#747982;pointer-events:none}
 .detail-item path {vector-effect:non-scaling-stroke}
-.reading .detail-main,.reading .detail-item[aria-current] {border-color:#aa92ff;background:#272738}
+.reading .detail-item[aria-current] {border-color:#aa92ff;background:#272738}
 .detail-item[aria-current] svg {stroke:#ad95ff;stroke-width:2}
-.detail-item[aria-current] small,.detail-main small {color:var(--purple)}
+.detail-item[aria-current] small {color:var(--purple)}
 .detail-fan button:disabled {visibility:hidden}
 @media(prefers-reduced-motion:no-preference) {
-  .detail-item {animation:fan-in .18s ease-out}
-  @keyframes fan-in {from{opacity:.28;transform:translateX(10px)}}
+  .detail-rows {animation:fan-in .18s ease-out}
+  @keyframes fan-in {from{opacity:.28}}
 }
