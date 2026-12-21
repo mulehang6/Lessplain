@@ -36,15 +36,24 @@ internal class PanelCanvasSession(private val read: () -> String?, private val w
     fun clear() = write(null)
 }
 
+/** 只有已失效的导航目标可以静默丢弃。存储故障保留恢复位置，供下次重试。 */
+internal class ExpiredCanvasRoute : IllegalArgumentException("上次画布已失效")
+
 /** 在后台验证整条路由，不按失效的节点或列表下标猜测替代目标。 */
 internal fun loadPanelCanvas(repository: UnderstandingRepository, route: PanelCanvasRoute): List<UnderstandingRecord> {
-    val root = repository.getRecord(route.rootId)
-    require(root.parentId == null) { "上次画布的根记录已失效" }
+    fun lookup(id: String) = try {
+        repository.getRecord(id)
+    } catch (failure: com.lessplain.model.UnderstandingInputException) {
+        if (repository.recordExists(id)) throw failure
+        throw ExpiredCanvasRoute()
+    }
+    val root = lookup(route.rootId)
+    if (root.parentId != null) throw ExpiredCanvasRoute()
     var parent = root.id
     return listOf(root) + route.layers.mapIndexed { index, layer ->
-        val record = repository.getRecord(layer.recordId)
-        require(if (index == 0) record.id == root.id else record.parentId == parent) { "上次的追问层级已变化" }
-        require(record.graph.nodes.any { it.id == layer.nodeId }) { "上次的节点已删除" }
+        val record = lookup(layer.recordId)
+        val linked = if (index == 0) record.id == root.id else record.parentId == parent
+        if (!linked || record.graph.nodes.none { it.id == layer.nodeId }) throw ExpiredCanvasRoute()
         parent = record.id
         record
     }

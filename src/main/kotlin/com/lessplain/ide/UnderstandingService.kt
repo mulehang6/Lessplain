@@ -49,7 +49,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     private val log = Logger.getInstance(UnderstandingService::class.java)
     @Volatile
     private var disposed = false
-    private var storageError: String? = null
     private val tasks = BackgroundTasks(coroutineScope) { action ->
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(action)
     }
@@ -70,10 +69,9 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal fun isCurrent(record: UnderstandingRecord): Boolean =
         storage.record(record.id)?.revision == record.revision
 
-    internal fun storageFailed(failure: Throwable) {
+    internal fun storageFailed(failure: Throwable, operation: String = "数据操作失败") {
         log.warn("Lessplain storage operation failed", failure)
-        storageError = "数据操作失败：${failure.message ?: "未知错误"}"
-        notifyChanged()
+        if (!disposed) contentActions.notifyQuestionCopy("$operation：${failure.message ?: "未知错误"}", true)
     }
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
@@ -84,6 +82,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal val resultInbox = ResultInbox(project)
     internal var panelPage = PanelPage.HISTORY
     internal val panelSession = PanelCanvasSession(project)
+    internal val historyFolders = com.lessplain.ide.canvas.HistoryFolderSettings(project)
     internal var panelRecordId by panelSession::recordId
     internal var panelFocusQuestionId by panelSession::focusQuestionId
     internal var panelAnswer by panelSession::answer
@@ -233,7 +232,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         val request = panelSession.beginNavigation()
         readBackground({ loadResultLocation(repository, result, openAnswer = true)?.also { storage.remember(it.record) } }) { loaded ->
             if (request != panelSession.navigationGeneration) return@readBackground
-            loaded.onFailure { storageFailed(it); contentActions.notifyQuestionCopy("结果无法打开：${it.message}", true) }.onSuccess { destination ->
+            loaded.onFailure { storageFailed(it, "结果无法打开") }.onSuccess { destination ->
                 if (destination == null || storage.record(destination.record.id) == null) { contentActions.notifyQuestionCopy("该结果已失效，无法定位", true); return@onSuccess }
                 panelRecordId = destination.record.id
                 panelLayers = destination.layers
@@ -254,7 +253,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     val activeRecordId: String? get() = selection.activeRecordId
     val activeNodeId: String? get() = selection.activeNodeId
-    val sourceLocationMessage: String? get() = selection.sourceLocationMessage ?: storageError
+    val sourceLocationMessage: String? get() = selection.sourceLocationMessage
 
     fun select(
         record: UnderstandingRecord,
@@ -330,7 +329,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     private fun deleteConfirmedRoot(recordId: String) {
         check(!project.isDisposed && !readOnly) { "当前项目不可删除记录" }
         confirmedWrites.dispatch({ repository.deleteRootRecord(recordId) }) { result ->
-            result.onFailure { storageFailed(it); contentActions.notifyQuestionCopy("删除失败：${it.message}", true) }
+            result.onFailure { storageFailed(it, "删除失败") }
                 .onSuccess(::applyGraphDeletion)
         }
     }
@@ -351,6 +350,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
             }
         }
         panelSession.removeDeleted(deleted.recordIds)
+        historyFolders.assign(deleted.recordIds, null)
         if (panelOrigins.isInitialized()) panelOrigins.value.removeDeleted(deleted.recordIds)
         if (editorOrigins.isInitialized()) editorOrigins.value.removeDeleted(deleted.recordIds)
         if (activeRecordId in deleted.recordIds || selection.captureTarget?.recordId in deleted.recordIds) selection.reset()
@@ -386,9 +386,11 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 select(displayed, navigateSource = false)
                 notifyChanged()
             }.onFailure {
-                if (it is IllegalArgumentException) panelSession.clear()
-                storageFailed(it)
-                contentActions.notifyQuestionCopy("上次画布无法恢复，可从历史记录重新打开：${it.message}", true)
+                // 上次打开的图或追问已失效。只清理恢复指针，保留历史记录和源码状态。
+                if (it is com.lessplain.ide.canvas.ExpiredCanvasRoute) {
+                    panelSession.clear()
+                    showHistory()
+                } else storageFailed(it, "上次画布无法恢复，可从历史记录重新打开")
             }
         }
     }

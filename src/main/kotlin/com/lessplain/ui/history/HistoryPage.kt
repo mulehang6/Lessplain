@@ -14,4 +14,5 @@ internal data class HistoryPage(
     val unread: Map<String, PendingResult> = emptyMap(),
     val summaries: Map<String, UnderstandingHistorySummary> = emptyMap(),
     val preview: UnderstandingRecord? = null,
+    val folders: HistoryFolderPage = HistoryFolderPage(),
 )

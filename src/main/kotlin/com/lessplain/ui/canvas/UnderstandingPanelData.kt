@@ -12,6 +12,8 @@ import com.lessplain.storage.questionRoots
 import com.lessplain.ide.results.PendingResult
 import com.lessplain.ui.history.HISTORY_PAGE_SIZE
 import com.lessplain.ui.history.HistoryPage
+import com.lessplain.ui.history.HistoryFolderPage
+import com.lessplain.ui.history.historyFolderPage
 
 /** 在界面线程捕获加载参数，后台读取不接触 Service 的活动选择。 */
 internal data class UnderstandingPanelRequest(
@@ -22,6 +24,7 @@ internal data class UnderstandingPanelRequest(
     val search: String,
     val historyPage: Int = 0,
     val filePath: String? = null,
+    val folders: Map<String, String> = emptyMap(),
 )
 
 internal data class UnderstandingPanelData(
@@ -44,9 +47,17 @@ internal fun readUnderstandingPanelData(
     val layer = request.layers.lastOrNull()?.takeUnless { request.page == PanelPage.HISTORY }
     val displayed = if (layer == null) selected else if (layer.recordId == selected?.id) selected
         else repository.getRecord(layer.recordId)
-    val rows = if (request.page == PanelPage.HISTORY || displayed == null)
-        repository.historyRows(request.search, HISTORY_PAGE_SIZE + 1, request.historyPage * HISTORY_PAGE_SIZE, request.filePath) else emptyList()
-    val history = rows.take(HISTORY_PAGE_SIZE).map { it.record }
+    var folders: HistoryFolderPage? = null
+    val rows = when {
+        request.page != PanelPage.HISTORY && displayed != null -> emptyList()
+        request.search.isBlank() && request.filePath == null -> repository.historyRows("", HISTORY_PAGE_SIZE, 0) { headers ->
+            val (page, ids) = historyFolderPage(headers, request.folders, request.historyPage)
+            folders = page
+            ids
+        }
+        else -> repository.historyRows(request.search, HISTORY_PAGE_SIZE + 1, request.historyPage * HISTORY_PAGE_SIZE, request.filePath)
+    }
+    val history = (if (folders == null) rows.take(HISTORY_PAGE_SIZE) else rows).map { it.record }
     val rootId = if (request.page == PanelPage.HISTORY) null else
         request.rootRecordId ?: if (request.layers.isEmpty()) displayed?.id else null
     val hierarchy = if (displayed != null && request.page != PanelPage.HISTORY)
@@ -59,8 +70,8 @@ internal fun readUnderstandingPanelData(
         com.lessplain.core.cancellationAwareResult { repository.getRecord(header.id) }.getOrNull()
             ?.takeIf { it.revision == header.revision }
     } else null
-    val historyPage = HistoryPage(history, rows.size > HISTORY_PAGE_SIZE, unread,
-        rows.associate { it.record.id to it.summary }, preview)
+    val historyPage = HistoryPage(history, folders?.hasNext ?: (rows.size > HISTORY_PAGE_SIZE), unread,
+        rows.associate { it.record.id to it.summary }, preview, folders ?: HistoryFolderPage())
     return UnderstandingPanelData(selected, displayed, historyPage, rootId, hierarchy, initialBrowse)
 }
 

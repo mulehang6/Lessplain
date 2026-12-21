@@ -95,7 +95,8 @@ internal class HistoryPanel(
     fun update(result: Result<HistoryPage>?, page: Int, back: () -> Unit, forward: () -> Unit) {
         readOnly.isVisible = service.readOnly
         val data = result?.getOrNull()
-        records.records(data?.records.orEmpty(), data?.unread.orEmpty(), data?.summaries.orEmpty())
+        records.records(data?.records.orEmpty(), data?.unread.orEmpty(), data?.summaries.orEmpty(),
+            data?.folders ?: HistoryFolderPage())
         records.list.emptyText.text = when {
             result == null -> "正在搜索…"
             result.isFailure -> "历史无法加载：${result.exceptionOrNull()?.message}"

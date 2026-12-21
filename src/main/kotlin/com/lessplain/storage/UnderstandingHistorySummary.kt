@@ -3,15 +3,31 @@ package com.lessplain.storage
 internal data class UnderstandingHistorySummary(val pending: Int)
 internal data class UnderstandingHistoryRow(val record: RecordHeader, val summary: UnderstandingHistorySummary)
 
-/** 默认首页先按根索引分页，仅递归本页。文字与文件可以分别匹配同一根下的不同追问。 */
+/** 文件夹分页只读取根标题，按选出的 ID 递归统计本页。筛选时直接按匹配的根图分页。 */
 internal fun UnderstandingRepository.historyRows(
     query: String,
     limit: Int,
     offset: Int,
     filePath: String? = null,
+    selectPage: ((List<RecordHeader>) -> List<String>)? = null,
 ): List<UnderstandingHistoryRow> = connect().use { db ->
     val filter = query.trim()
-    val search = if (filter.isEmpty() && filePath == null) "" else """
+    val ids = selectPage?.let { select ->
+        require(filter.isEmpty() && filePath == null)
+        db.autoCommit = false
+        val headers = db.prepareStatement("""
+            SELECT r.id, COALESCE(v.display_title,v.question_text), r.current_revision
+            FROM records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision
+            WHERE r.parent_id IS NULL ORDER BY r.created_at DESC, r.id DESC
+        """.trimIndent()).use { queryHeaders ->
+            queryHeaders.executeQuery().use { rows -> buildList {
+                while (rows.next()) add(RecordHeader(rows.getString(1), rows.getString(2), rows.getInt(3), null))
+            } }
+        }
+        select(headers)
+    }
+    val search = if (ids != null) "AND root.id IN (SELECT value FROM json_each(?))"
+    else if (filter.isEmpty() && filePath == null) "" else """
         AND EXISTS (
             WITH RECURSIVE family(id) AS (
                 SELECT root.id UNION ALL
@@ -26,7 +42,7 @@ internal fun UnderstandingRepository.historyRows(
                     SELECT 1 FROM family f JOIN source_lookup s ON s.record_id=f.id WHERE s.path=?))
         )
     """
-    db.prepareStatement(
+    val result = db.prepareStatement(
         """
         WITH RECURSIVE page AS MATERIALIZED (
             SELECT root.id, root.created_at, root.current_revision FROM records root
@@ -47,12 +63,13 @@ internal fun UnderstandingRepository.historyRows(
         """.trimIndent(),
     ).use { statement ->
         var index = 1
-        if (search.isNotEmpty()) {
+        if (ids != null) statement.setString(index++, gson.toJson(ids))
+        else if (search.isNotEmpty()) {
             statement.setString(index++, filter)
             repeat(3) { statement.setString(index++, containsLikePattern(filter)) }
             repeat(2) { statement.setString(index++, filePath?.replace('\\', '/')) }
         }
-        statement.setInt(index++, limit.coerceIn(1, 500))
+        statement.setInt(index++, ids?.size ?: limit.coerceIn(1, 500))
         statement.setInt(index, offset.coerceAtLeast(0))
         statement.executeQuery().use { rows -> buildList {
             while (rows.next()) add(UnderstandingHistoryRow(
@@ -61,6 +78,8 @@ internal fun UnderstandingRepository.historyRows(
             ))
         } }
     }
+    if (ids != null) db.commit()
+    result
 }
 
 /** 未读列表只需要根 ID。兼容仍在问题表中的回答和已经转为子图的追问。 */

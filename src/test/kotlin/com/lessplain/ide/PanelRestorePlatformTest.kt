@@ -78,6 +78,24 @@ class PanelRestorePlatformTest {
         } finally { edt { fixture.tearDown() } }
     }
 
+    @Test fun `missing startup graph clears only the route and never marks source as stale`() {
+        val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("LessplainMissingGraph", true).fixture
+        fixture.setUp()
+        try {
+            lateinit var service: UnderstandingService
+            edt {
+                PanelCanvasSession(fixture.project).remember(PanelCanvasRoute("missing"))
+                service = fixture.project.getService(UnderstandingService::class.java)
+            }
+            await { service.panelSession.load() == null }
+            edt {
+                assertEquals(PanelPage.HISTORY, service.panelPage)
+                assertNull(service.panelRecordId)
+                assertNull(service.sourceLocationMessage)
+            }
+        } finally { edt { fixture.tearDown() } }
+    }
+
     @Test fun `explicit history navigation wins over queued startup restore`() {
         val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("LessplainRestoreCancel", true).fixture
         fixture.setUp()

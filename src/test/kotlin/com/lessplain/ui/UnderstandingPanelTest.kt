@@ -77,10 +77,8 @@ class UnderstandingPanelTest {
                 Disposer.dispose(panel)
                 fixture.graphs.notifyChanged()
             } }
-            // 队列屏障交付后，已经关闭的面板不能被迟到结果重新填充。
-            val done = java.util.concurrent.CountDownLatch(1)
-            fixture.graphs.readBackground({ Unit }) { done.countDown() }
-            assertTrue(done.await(10, TimeUnit.SECONDS))
+            // 等到打开根图的异步选择完成，关闭的面板不能被迟到结果重新填充。
+            fixture.awaitFirstBrowse(root.id)
             fixture.onEdt { assertEquals(0, panel.componentCount); assertNull(panel.canvas) }
         }
     }

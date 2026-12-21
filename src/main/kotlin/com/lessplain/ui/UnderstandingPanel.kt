@@ -65,6 +65,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             service.panelRecordId, service.panelRootRecordId, service.panelLayers.toList(),
             if (historyVisible) historySearch else "", historyPage,
             history.filterFilePath.takeIf { historyVisible },
+            if (historyVisible) service.historyFolders.entries else emptyMap(),
         )
         if (request != next) {
             request = next

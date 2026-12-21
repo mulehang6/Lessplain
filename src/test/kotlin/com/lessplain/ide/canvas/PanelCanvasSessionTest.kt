@@ -31,9 +31,9 @@ class PanelCanvasSessionTest {
             val child = core.present(4, "child", question.text, graph, "child", questionId = question.id)
             val route = PanelCanvasRoute(record.id, listOf(FollowUpLayer(record.id, "n"), FollowUpLayer(child.id, "n")))
             assertEquals(listOf(record, record, child), loadPanelCanvas(repository, route))
-            assertFails { loadPanelCanvas(repository, route.copy(layers = listOf(FollowUpLayer(record.id, "missing")))) }
-            assertFails { loadPanelCanvas(repository, PanelCanvasRoute(child.id)) }
-            assertFails { loadPanelCanvas(repository, PanelCanvasRoute("missing")) }
+            assertFailsWith<ExpiredCanvasRoute> { loadPanelCanvas(repository, route.copy(layers = listOf(FollowUpLayer(record.id, "missing")))) }
+            assertFailsWith<ExpiredCanvasRoute> { loadPanelCanvas(repository, PanelCanvasRoute(child.id)) }
+            assertFailsWith<ExpiredCanvasRoute> { loadPanelCanvas(repository, PanelCanvasRoute("missing")) }
         }
     }
 }

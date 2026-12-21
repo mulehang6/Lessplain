@@ -65,6 +65,16 @@ internal class GraphMcpFixture(name: String) : AutoCloseable {
 
     fun onEdt(action: () -> Unit) = ApplicationManager.getApplication().invokeAndWait(action)
 
+    /** 浏览写入和面板读取并行，单独的读回调无法保证 Windows 已经释放 SQLite 日志文件。 */
+    fun awaitFirstBrowse(recordId: String) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline) {
+            if (graphs.repository.getBrowseState(recordId) != null) return
+            Thread.sleep(10)
+        }
+        fail("首次浏览状态没有写入")
+    }
+
     override fun close() = onEdt {
         uiRead { FileEditorManager.getInstance(project).openFiles.forEach { FileEditorManager.getInstance(project).closeFile(it) } }
         fixture.tearDown()

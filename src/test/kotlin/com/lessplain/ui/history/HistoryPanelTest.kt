@@ -126,6 +126,7 @@ class HistoryPanelTest {
                 assertEquals(graph.id, fixture.graphs.panelRecordId)
                 assertTrue(fixture.graphs.resultInbox.pending().isEmpty())
             }
+            fixture.awaitFirstBrowse(graph.id)
         }
     }
 
