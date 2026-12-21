@@ -22,7 +22,7 @@ internal object DiagramClusterText {
     val titleFont: Font get() = baseFont.deriveFont(Font.BOLD)
 
     fun measure(title: String, width: Double): ClusterTextLayout {
-        val availableWidth = min((width - HORIZONTAL_PADDING * 2 - 56).toInt(), MAX_TEXT_WIDTH).coerceAtLeast(1)
+        val availableWidth = min((width - HORIZONTAL_PADDING * 2 - 84).toInt(), MAX_TEXT_WIDTH).coerceAtLeast(1)
         val metrics = DiagramTextMetrics.metrics(titleFont)
         val titleLines = wrap(title, availableWidth, metrics::stringWidth)
         val height = TOP_PADDING + titleLines.size * metrics.height + BOTTOM_PADDING
@@ -35,6 +35,10 @@ internal object DiagramClusterText {
         cluster.bounds.width - HORIZONTAL_PADDING * 2,
         cluster.textLayout.titleLines.size * cluster.textLayout.titleLineHeight.toDouble(),
     )
+
+    fun foldBounds(cluster: PlacedCluster): Rectangle2D.Double = titleBounds(cluster).let {
+        Rectangle2D.Double(it.x, it.y - 3, 24.0, 24.0)
+    }
 
     fun editBounds(cluster: PlacedCluster): Rectangle2D.Double {
         val title = titleBounds(cluster)

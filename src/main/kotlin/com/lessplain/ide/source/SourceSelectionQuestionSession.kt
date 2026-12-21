@@ -10,6 +10,9 @@ import java.awt.Dimension
 import java.awt.Point
 import java.awt.Rectangle
 
+/** 细讲正文就在输入框旁，只给从编辑器选区发起的问题补充节点名。 */
+internal fun SourceNodeBinding.popupTitle() = if (detail == null) questionEditorTitle(label) else "提问"
+
 /** 一份草稿始终对应一份冻结的选区；关闭弹层不会丢弃未提交文字。 */
 internal class SourceSelectionQuestionSession(private val service: UnderstandingService) : AutoCloseable {
     private val drafts = SourceSelectionDrafts()
@@ -18,13 +21,17 @@ internal class SourceSelectionQuestionSession(private val service: Understanding
     private var generation = 0L
     private var closed = false
 
-    fun show(editor: Editor, binding: SourceNodeBinding, anchor: SourceAnchor) {
+    fun show(editor: Editor, binding: SourceNodeBinding, anchor: SourceAnchor, button: Rectangle? = null) {
         if (service.readOnly || closed) return
         if (editor.project == null) return
         popup?.close()
-        val selection = uiRead {
+        val area = button ?: uiRead {
             val model = editor.selectionModel
-            editor.offsetToXY(model.selectionStart) to editor.offsetToXY((model.selectionEnd - 1).coerceAtLeast(model.selectionStart))
+            selectedCodePopupAnchor(
+                editor.offsetToXY(model.selectionStart),
+                editor.offsetToXY((model.selectionEnd - 1).coerceAtLeast(model.selectionStart)),
+                editor.lineHeight, editor.contentComponent.visibleRect,
+            )
         }
         val request = ++generation
         loading?.close()
@@ -40,13 +47,12 @@ internal class SourceSelectionQuestionSession(private val service: Understanding
             result.onFailure { service.contentActions.notifyQuestionCopy(it.message ?: "无法准备问题", true) }
             result.onSuccess { captured ->
                 val question = drafts.restoreOrCapture(binding, anchor) { captured }
-                val area = uiRead { selectedCodePopupAnchor(selection.first, selection.second, editor.lineHeight, editor.contentComponent.visibleRect) }
                 popup = CanvasEditorPopup(
                     owner = editor.contentComponent,
                     point = Point(area.x, area.y + area.height),
                     anchorBounds = area,
                     size = Dimension(420, 200),
-                    title = questionEditorTitle(question.binding.label),
+                    title = question.binding.popupTitle(),
                     draft = question.draft,
                     multiline = true,
                     save = { text ->

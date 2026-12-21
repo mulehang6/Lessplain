@@ -61,7 +61,7 @@ internal fun repairEdgeRoutes(
 
 /** 分组标题占用内容空间，分组边框仍可穿过。 */
 internal fun clusterRoutingObstacles(clusters: List<PlacedCluster>): List<Rectangle2D> =
-    clusters.map(DiagramClusterText::titleBounds)
+    clusters.filterNot { it.compact }.map(DiagramClusterText::titleBounds)
 
 /** 连线可进入自身端点所属的分组，但必须绕开其他分组。 */
 internal fun unrelatedClusterObstacles(clusters: List<PlacedCluster>, edges: List<PlacedEdge>): Map<String, List<Rectangle2D>> =

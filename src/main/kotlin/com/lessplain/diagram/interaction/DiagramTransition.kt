@@ -13,7 +13,7 @@ import javax.swing.Timer
 internal class DiagramTransition(private val diagram: UnderstandingDiagram) {
     private val clock = UnderstandingCameraMotion(0.0, 0.0)
     private var interpolate: ((Double) -> UnderstandingGraphLayout)? = null
-    private var scene = 0
+    private var zoomDelta = 0.0
     private var progress = 1.0
     private val timer = Timer(16) {
         val now = System.nanoTime()
@@ -26,15 +26,17 @@ internal class DiagramTransition(private val diagram: UnderstandingDiagram) {
     }
     var frame: UnderstandingGraphLayout? = null
         private set
-    val zoomFactor get() = 1.0 + scene * (1.0 - progress) * 0.09
+    val layoutProgress get() = if (frame == null) 1.0 else progress.coerceIn(0.0, 1.0)
+    val zoomFactor get() = 1.0 + zoomDelta * (1.0 - progress)
 
     private fun canPlay() = diagram.isShowing && !diagram.disposed &&
         !java.lang.Boolean.getBoolean("lessplain.reduceMotion")
 
-    fun start(before: UnderstandingGraphLayout, after: UnderstandingGraphLayout) {
+    fun start(before: UnderstandingGraphLayout, after: UnderstandingGraphLayout, initialZoom: Double = diagram.zoom) {
         stop()
         if (!canPlay() || before.nodes.isEmpty() || before === after ||
             after.nodes.size > 150 || after.edges.size > 240) return
+        zoomDelta = initialZoom / diagram.zoom - 1.0
         val frames = LayoutFrames(before, after)
         interpolate = frames::at
         frame = before
@@ -48,7 +50,7 @@ internal class DiagramTransition(private val diagram: UnderstandingDiagram) {
         arrival = null
         stop()
         if (!canPlay()) return
-        scene = if (returning) 1 else -1
+        zoomDelta = if (returning) 0.09 else -0.09
         startClock()
     }
 
@@ -62,7 +64,7 @@ internal class DiagramTransition(private val diagram: UnderstandingDiagram) {
         timer.stop()
         interpolate = null
         frame = null
-        scene = 0
+        zoomDelta = 0.0
         progress = 1.0
     }
 }
@@ -70,7 +72,11 @@ internal class DiagramTransition(private val diagram: UnderstandingDiagram) {
 /** 曲线只在切换开始时拆成折线。相邻帧复用采样，端点分别跟随原来的出入端口。 */
 internal class LayoutFrames(private val from: UnderstandingGraphLayout, private val to: UnderstandingGraphLayout) {
     private val routes = to.edges.map { edge ->
-        val old = from.edgesById[edge.edge.id] ?: edge
+        val old = from.edgesById[edge.edge.id] ?: from.nodes[edge.edge.from]?.bounds?.takeIf { it.isEmpty }?.let { origin ->
+            // 收起时没有组内边，重新展开时连线与节点一起从摘要位置伸出。
+            edge.copy(path = Path2D.Double().apply { moveTo(origin.x, origin.y) },
+                arrowX = origin.x, arrowY = origin.y, labelX = origin.x, labelY = origin.y)
+        } ?: edge
         EdgeFrames(old, edge)
     }
 
@@ -79,7 +85,9 @@ internal class LayoutFrames(private val from: UnderstandingGraphLayout, private 
         if (t >= 1) return to
         val nodes = to.nodes.mapValues { (id, target) ->
             val previous = from.nodes[id] ?: return@mapValues target
-            target.copy(bounds = mix(previous.bounds, target.bounds, t))
+            if (target.bounds.isEmpty) return@mapValues target
+            val bounds = mix(previous.bounds, target.bounds, t)
+            target.copy(bounds = bounds, reveal = if (previous.bounds.isEmpty) t else 1.0)
         }
         val groups = to.clusters.map { group ->
             val old = from.clusters.firstOrNull { it.id == group.id && it.nodeIds == group.nodeIds }

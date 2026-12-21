@@ -17,6 +17,7 @@ data class NodeInput(
     val flowRoles: List<String> = emptyList(),
     val endOutcome: String? = null,
     val citation: com.lessplain.model.GraphCitation? = null,
+    val detailFiles: List<com.lessplain.model.DetailFile>? = null,
 )
 
 @Serializable
@@ -64,6 +65,7 @@ data class FrozenContext(
     val sourceIds: List<String>,
     val graphContextToken: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    val detail: com.lessplain.model.DetailContext? = null,
 )
 
 /** 可恢复的输入错误包含字段位置，版本冲突附带当前版本。 */
@@ -75,7 +77,7 @@ internal fun requireInputField(condition: Boolean, code: String, field: String, 
 
 /** 结构化工具及两种画布宿主共享图模型，源码引用先由插件解析。 */
 internal fun GraphInput.toUnderstanding(source: (String) -> com.lessplain.model.SourceAnchor = { error("未提供源码解析器：$it") }): UnderstandingGraph = UnderstandingGraph(
-    nodes = nodes.map { GraphNode(it.id, it.label, it.kind, it.sourceId?.let(source), it.evidenceIds, it.flowRoles, it.endOutcome, it.citation) },
+    nodes = nodes.map { GraphNode(it.id, it.label, it.kind, it.sourceId?.let(source), it.evidenceIds, it.flowRoles, it.endOutcome, it.citation, it.detailFiles) },
     edges = edges.map { GraphEdge(it.id, it.from, it.to, it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred, it.label.ifBlank { null }) },
     evidence = evidence.map { Evidence(it.id, source(it.sourceId), it.note, it.dependencySourceIds.map(source)) },
     clusters = clusters.map { com.lessplain.model.GraphCluster(it.id, it.label, it.nodeIds, it.parents) },

@@ -35,6 +35,7 @@ internal fun UnderstandingDiagram.installDiagramInteractions() {
         override fun componentResized(event: ComponentEvent) {
             if (disposed || width <= 0 || height <= 0) return
             if (layoutRequestPending) requestLayout()
+            else if (details.node != null && layoutReady && !layoutBusy) details.place()
             else if (!initializedViewport && !layoutBusy && layoutFailure == null) initializeViewport()
             applyPendingClusterFocus()
             if (autoFollowNode) pendingCenterNodeId?.let { centerOnNode(it) }

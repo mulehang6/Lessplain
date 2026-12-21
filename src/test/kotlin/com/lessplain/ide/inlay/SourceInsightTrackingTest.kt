@@ -19,6 +19,105 @@ import org.junit.jupiter.api.Test
 
 /** 原生 Document 与 Editor 的范围跟踪，覆盖没有编辑器和重新打开的窗口。 */
 class SourceInsightTrackingTest {
+    @Test fun `detail bubble follows last character and asks without any selection`() {
+        val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("DetailBubble", true).fixture
+        fixture.setUp()
+        val factory = EditorFactory.getInstance()
+        val lifetime = Disposer.newDisposable()
+        val document = factory.createDocument("before()\nline1()\nline2()\nafter()")
+        lateinit var editor: Editor
+        try {
+            onEdt { uiRead {
+                editor = factory.createEditor(document, fixture.project)
+                val marker = SourceInsightMarker(fixture.project, lifetime)
+                Disposer.register(lifetime, marker)
+                val excerpt = "line1()\nline2()"
+                val anchor = SourceAnchor("Example.kt", null, excerpt, "snapshot")
+                val detail = com.lessplain.model.NodeDetail(anchor,
+                    com.lessplain.model.DetailContext("f", "执行顺序", "first", "两行调用", "先执行第一行\n接着执行第二行"), 0, 2)
+                val start = document.text.indexOf(excerpt)
+                val resolution = SourceResolution(LocatedSource(LocationStatus.EXACT, EvidenceStatus.UNCHANGED, start),
+                    document = document, modificationStamp = document.modificationStamp)
+                var asked = 0
+                val reading = DetailReading(detail, DetailControls(0, 1, {}, {}, {})) { source, _ ->
+                    assertSame(editor, source)
+                    asked++
+                }
+                marker.show(anchor, resolution, "两行调用", navigation(), reading = reading)
+                val block = editor.inlayModel.getBlockElementsInRange(0, document.textLength).single()
+                assertEquals(start + excerpt.length - 1, block.offset)
+                assertFalse(block.renderer is InsightInlayRenderer)
+                fun children(c: java.awt.Container): List<java.awt.Component> =
+                    c.components.toList() + c.components.filterIsInstance<java.awt.Container>().flatMap(::children)
+                val controls = children(editor.contentComponent)
+                val text = controls.filterIsInstance<javax.swing.JTextPane>().single()
+                assertEquals("两行调用\n${detail.context.body}", text.document.getText(0, text.document.length))
+                assertNull(text.selectedText)
+                assertFalse(editor.selectionModel.hasSelection())
+                val button = controls.filterIsInstance<javax.swing.JButton>().single { it.text == "提问" }
+                assertTrue(controls.filterIsInstance<javax.swing.JLabel>().any { it.text == "1 / 2" })
+                assertFalse(controls.any { it.accessibleContext?.accessibleName == "下一主题" })
+                assertTrue(button.isRolloverEnabled)
+                assertEquals(java.awt.Cursor.HAND_CURSOR, button.cursor.type)
+                button.size = button.preferredSize
+                fun pixels(): IntArray {
+                    val image = java.awt.image.BufferedImage(button.width, button.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                    val g = image.createGraphics()
+                    try { button.paint(g) } finally { g.dispose() }
+                    return image.getRGB(0, 0, button.width, button.height, null, 0, button.width)
+                }
+                val normal = pixels()
+                button.model.isRollover = true
+                val hover = pixels()
+                assertFalse(normal.contentEquals(hover))
+                button.model.isArmed = true
+                button.model.isPressed = true
+                assertFalse(hover.contentEquals(pixels()))
+                assertEquals(0, asked)
+                button.model.isPressed = false
+                button.model.isArmed = false
+                assertEquals(1, asked)
+                button.model.isRollover = false
+                assertContentEquals(normal, pixels())
+                marker.show(anchor, resolution, "普通节点", navigation())
+                assertFalse(block.isValid)
+                assertFalse(text in children(editor.contentComponent))
+                button.doClick(0)
+                assertEquals(1, asked)
+                assertIs<InsightInlayRenderer>(editor.inlayModel.getBlockElementsInRange(0, document.textLength).single().renderer)
+                val actions = mutableListOf<String>()
+                val topics = DetailControls(0, 2, { actions.add("step:$it") }, { actions.add("topic:$it") }, { actions.add("exit") })
+                marker.show(anchor, resolution, "两行调用", navigation(), reading = reading.copy(controls = topics))
+                val buttons = children(editor.contentComponent)
+                    .filterIsInstance<com.intellij.openapi.actionSystem.impl.ActionButton>()
+                    .associateBy { it.accessibleContext.accessibleName }
+                val labels = children(editor.contentComponent).filterIsInstance<javax.swing.JLabel>()
+                assertTrue(labels.any { it.text == "1 / 2" })
+                assertFalse(labels.any { it.text.orEmpty().contains(detail.context.fileTitle) })
+                val back = buttons.getValue("返回节点")
+                val card = back.parent.parent
+                val layout = card.layout as java.awt.BorderLayout
+                assertSame(back.parent, layout.getLayoutComponent(java.awt.BorderLayout.WEST))
+                assertSame(back, (back.parent.layout as java.awt.BorderLayout).getLayoutComponent(java.awt.BorderLayout.NORTH))
+                assertFalse(javax.swing.SwingUtilities.isDescendingFrom(back, layout.getLayoutComponent(java.awt.BorderLayout.SOUTH)))
+                assertFalse(buttons.getValue("上一主题").isEnabled)
+                assertFalse(buttons.getValue("上一条讲解").isEnabled)
+                for (name in listOf("下一条讲解", "下一主题", "返回节点")) {
+                    val control = buttons.getValue(name)
+                    assertTrue(control.isEnabled)
+                    control.actionMap.get("activate").actionPerformed(java.awt.event.ActionEvent(control, 0, "activate"))
+                }
+                assertEquals(listOf("step:1", "topic:1", "exit"), actions)
+                marker.clear()
+                val stale = buttons.getValue("下一主题")
+                stale.actionMap.get("activate").actionPerformed(java.awt.event.ActionEvent(stale, 0, "activate"))
+                assertEquals(3, actions.size)
+            } }
+        } finally {
+            onEdt { uiRead { Disposer.dispose(lifetime); factory.releaseEditor(editor) }; fixture.tearDown() }
+        }
+    }
+
     @Test fun `editing before evidence moves hints in existing split and reopened editors`() {
         val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("LessplainSourceHintTracking", true).fixture
         fixture.setUp()

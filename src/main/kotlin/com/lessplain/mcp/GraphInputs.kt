@@ -102,7 +102,7 @@ class GraphInputs internal constructor(private val graph: UnderstandingService) 
         }
         val context = if (selection != null) graph.core.captureContext(anchor = selection) else graph.captureCurrentContext()
         val sourceIds = context.anchor?.let { listOf(registerFrozen(it).id) }.orEmpty()
-        return saveContext(FrozenContext(context.token, question, sourceIds, context.token, createdAt = context.createdAt))
+        return saveContext(FrozenContext(context.token, question, sourceIds, context.token, createdAt = context.createdAt, detail = context.detail))
     }
 
     private fun file(path: String): com.intellij.openapi.vfs.VirtualFile? {

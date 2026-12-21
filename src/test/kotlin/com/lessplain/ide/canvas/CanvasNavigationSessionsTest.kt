@@ -6,6 +6,25 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CanvasNavigationSessionsTest {
+    @Test fun `detail follows active canvas and releases disposed hosts`() {
+        val sessions = CanvasNavigationSessions()
+        val visits = mutableListOf<String>()
+        fun host(id: String) = sessions.register(
+            { r, n -> r == "record" && n == "node" }, { false }, {}, {},
+            detail = { visits.add(id) },
+        )
+        val first = host("panel")
+        val second = host("editor")
+        first.activate()
+        assertFalse(sessions.enterDetail("record", "other"))
+        assertTrue(sessions.enterDetail("record", "node"))
+        first.close()
+        assertTrue(sessions.enterDetail("record", "node"))
+        second.close()
+        assertFalse(sessions.enterDetail("record", "node"))
+        assertEquals(listOf("panel", "editor"), visits)
+    }
+
     @Test
     fun `a busy matching owner receives the source direction instead of swallowing it`() {
         val sessions = CanvasNavigationSessions()

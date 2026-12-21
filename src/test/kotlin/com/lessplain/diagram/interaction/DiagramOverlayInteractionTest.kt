@@ -43,6 +43,28 @@ class DiagramOverlayInteractionTest {
         MouseEvent(diagram, type, 0, 0, point.x, point.y, clicks, false,
             if (type == MouseEvent.MOUSE_MOVED) MouseEvent.NOBUTTON else MouseEvent.BUTTON1)
 
+    @Test fun `fold arrow belongs to its cluster and reopens it at the same position`() = withDiagram { diagram ->
+        val group = diagram.clusters.first()
+        val icon = DiagramClusterText.foldBounds(group)
+        val input = diagram.mouseListeners.filterIsInstance<DiagramMouseInteraction>().single()
+        diagram.centerX = group.bounds.centerX
+        diagram.centerY = icon.centerY
+        for (scale in listOf(0.65, 1.0, 1.7)) {
+            diagram.zoom = scale
+            val at = screen(diagram, icon.centerX, icon.centerY)
+            assertEquals("first", diagram.clusterFoldAt(at))
+            assertEquals("收起分组", diagram.getToolTipText(event(diagram, at, MouseEvent.MOUSE_MOVED)))
+            input.mousePressed(event(diagram, at, MouseEvent.MOUSE_PRESSED))
+            input.mouseReleased(event(diagram, at, MouseEvent.MOUSE_RELEASED))
+            assertEquals(setOf("first"), diagram.layers.folded.toSet())
+            assertTrue(diagram.layers.contains(at.x, at.y))
+            diagram.layers.dispatchEvent(MouseEvent(diagram.layers, MouseEvent.MOUSE_CLICKED, 0, 0,
+                at.x, at.y, 1, false, MouseEvent.BUTTON1))
+            assertTrue(diagram.layers.folded.isEmpty())
+            assertEquals(scale, diagram.zoom)
+        }
+    }
+
     @Test fun `note icon is hit without node hover and empty node adds a note`() = withDiagram { diagram ->
         val input = diagram.mouseListeners.filterIsInstance<DiagramMouseInteraction>().single()
         diagram.setPendingNoteCounts(mapOf("a" to 2))

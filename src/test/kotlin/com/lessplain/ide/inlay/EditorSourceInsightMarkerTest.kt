@@ -195,6 +195,22 @@ class EditorSourceInsightMarkerTest {
     }
 
     @Test
+    fun `middle branch opens detail without stepping the graph`() {
+        SwingUtilities.invokeAndWait {
+            val fixture = SourceMarkerTestEditor()
+            val actions = mutableListOf<String>()
+            val marker = EditorSourceInsightMarker(fixture.editor, 0, fixture.text.length, "找到窗口",
+                SourceInlayNavigation(true, true, { actions.add("previous") }, { actions.add("next") },
+                    enterDetail = { actions.add("detail") }))
+            try {
+                val hint = fixture.renderer.hintBounds(fixture.inlay)
+                for (offset in listOf(56, 33, 10)) click(fixture, Point(hint.maxX.toInt() - offset, hint.y + 10))
+                assertEquals(listOf("previous", "detail", "next"), actions)
+            } finally { marker.dispose() }
+        }
+    }
+
+    @Test
     fun `block hit area uses content coordinates independently of the visible viewport`() {
         SwingUtilities.invokeAndWait {
             val fixture = SourceMarkerTestEditor()

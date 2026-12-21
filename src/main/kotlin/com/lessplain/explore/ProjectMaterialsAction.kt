@@ -1,5 +1,6 @@
 package com.lessplain.explore
 
+import com.lessplain.model.withMappedEvidence
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -98,7 +99,7 @@ internal fun composeRecords(records: List<UnderstandingRecord>): Composition {
             val id = key(node.id)
             targets[id] = GraphReferenceTarget(record.id, node.id)
             labels[GraphCitation(record.id, record.revision, node.id)] = id
-            nodes += node.copy(id = id, evidenceIds = node.evidenceIds.map(::key))
+            nodes += node.withMappedEvidence(id, ::key)
         }
         edges += graph.edges.map { it.copy(id = key(it.id), from = key(it.from), to = key(it.to),
             evidenceIds = it.evidenceIds.map(::key)) }

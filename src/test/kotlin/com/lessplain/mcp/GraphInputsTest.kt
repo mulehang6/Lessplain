@@ -30,13 +30,21 @@ class GraphInputsTest {
                 put("contextId", id)
                 put("title", "执行顺序")
                 put("graph", Json.parseToJsonElement("""
-                    {"nodes":[{"id":"run","label":"依次调用","sourceId":"$first","evidenceIds":["end","start"]}],
+                    {"nodes":[{"id":"run","label":"依次调用","sourceId":"$first","evidenceIds":["end","start"],
+                     "detailFiles":[{"id":"flow","title":"执行顺序","steps":[
+                        {"id":"a","title":"结束","body":"调用 after 完成清理","evidenceId":"end"},
+                        {"id":"b","title":"准备","body":"初始化","evidenceId":"start"}]},
+                        {"id":"options","title":"异常处理","steps":[{"id":"a","title":"失败时","body":"判断是否需要清理"}]}]}],
                      "edges":[],"evidence":[{"id":"start","sourceId":"$first","note":"准备"},
                      {"id":"end","sourceId":"$second","note":"结束"}]}
                 """))
             })
             val record = fixture.graphs.repository.getRecord(graph.getValue("id").jsonPrimitive.content)
-            val details = record.graph.nodeDetails().getValue("run")
+            val pages = record.graph.nodeDetails().getValue("run")
+            assertEquals(2, pages.size)
+            val details = pages.first().steps
+            val reread = fixture.call("lessplain_graph_read", buildJsonObject { put("id", record.id) })
+            assertEquals(graph["graph"], reread["graph"])
             assertEquals(listOf("结束", "准备"), details.map { it.title })
             assertEquals("Flow.txt:3", details.first().location)
             fixture.onEdt { uiRead {
@@ -46,11 +54,27 @@ class GraphInputsTest {
             val frozen = fixture.graphs.captureCurrentContext()
             assertEquals("run", frozen.nodeId)
             assertEquals("after()", frozen.anchor?.focusedText)
+            assertEquals(details.first().context, frozen.detail)
+            val binding = com.lessplain.ide.source.SourceNodeBinding(record.id, record.revision, "run", "依次调用",
+                emptyList(), details.first().context)
+            val question = com.lessplain.ide.source.captureSourceQuestion(
+                fixture.graphs.repository, fixture.graphs.core, binding, details.first().anchor,
+            )
+            question.submit(fixture.graphs.repository, fixture.graphs.core, "为什么这样清理？")
+            val pending = fixture.call("lessplain_graph_read", buildJsonObject {
+                put("id", record.id)
+                put("view", "questions")
+            })["items"]!!.jsonArray.single().jsonObject
+            assertEquals("为什么这样清理？", pending["text"]!!.jsonPrimitive.content)
+            val detail = pending["context"]!!.jsonObject["detail"]!!.jsonObject
+            assertEquals("调用 after 完成清理", detail["body"]!!.jsonPrimitive.content)
             val node = record.graph.nodes.single()
             assertEquals("before()", node.anchor?.focusedText)
             assertEquals("after()", fixture.graphs.selectedAnchor(record, node)?.focusedText)
             assertEquals(node.anchor, fixture.graphs.selectedAnchor(record.copy(revision = 2), node))
             assertEquals(node.anchor, fixture.graphs.selectedAnchor(record.copy(id = "other"), node))
+            fixture.onEdt { uiRead { fixture.graphs.dismissDetail(details.first()) } }
+            assertEquals(node.anchor, fixture.graphs.selectedAnchor(record, node))
         }
     }
 }

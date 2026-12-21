@@ -8,16 +8,31 @@ import java.awt.geom.CubicCurve2D
 import java.awt.geom.Path2D
 import kotlin.math.roundToInt
 
-/** 仅绘制当前窗口和两条渐隐的轮廓，避免展开时整张图重排。 */
+/** 展开区域使用原节点的世界坐标和画布变换，鼠标与绘制共享同一帧几何。 */
+internal data class FanContent(
+    val node: String, val layout: FanLayout, val heading: String, val steps: List<NodeDetail>,
+    val index: Int, val hover: FanHit?, val progress: Float, val shift: Int, val reveal: Double = 1.0,
+) {
+    fun paint(g: Graphics2D) {
+        if (reveal <= 0.0) return
+        val copy = g.create() as Graphics2D
+        try {
+            // 从原节点左侧端口展开，跟随分组让出空间的进度。
+            copy.translate(layout.area.x + layout.root.x * (1 - reveal),
+                layout.area.y + layout.root.centerY * (1 - reveal))
+            copy.scale(reveal, reveal)
+            paintFan(copy, layout, heading, steps, index, hover, progress, shift)
+        } finally { copy.dispose() }
+    }
+}
+
+/** 仅绘制当前窗口和两条渐隐的轮廓。 */
 internal fun paintFan(
-    g: Graphics2D, frame: FanLayout, label: String, details: List<NodeDetail>,
+    g: Graphics2D, frame: FanLayout, heading: String, details: List<NodeDetail>,
     index: Int, hover: FanHit?, progress: Float, shift: Int,
 ) {
     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
     g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-    g.color = Style.canvas
-    g.fillRect(0, 0, frame.width, frame.height)
-    if (frame.width < 40 || frame.height < 40) return
     fun px(n: Int) = (n * frame.scale).roundToInt()
     val base = DiagramTextMetrics.font()
     val font = base.deriveFont(minOf(base.size2D, frame.pitch / 3.8f).coerceAtLeast(1f))
@@ -44,6 +59,11 @@ internal fun paintFan(
         val metrics = g.fontMetrics
         val value = javax.swing.plaf.basic.BasicGraphicsUtils.getClippedString(null, metrics, text, width)
         g.drawString(value, x, y + (metrics.ascent - metrics.descent) / 2)
+    }
+    frame.heading?.let { header ->
+        val headerFont = font.deriveFont(Font.BOLD)
+        val titleWidth = minOf(header.width, g.getFontMetrics(headerFont).stringWidth(heading))
+        line(heading, header.x + (header.width - titleWidth) / 2, header.centerY.toInt(), titleWidth, headerFont, Style.foreground)
     }
     val first = rows.keys.first()
     val last = rows.keys.last()
@@ -75,18 +95,10 @@ internal fun paintFan(
         val center = y.toInt()
         line(item.title, r.x + inset, center - px(9), r.width - inset * 2,
             if (selected) font.deriveFont(Font.BOLD) else font, Style.foreground)
-        line(item.location, r.x + inset, center + px(10), r.width - inset * 2, small, if (selected) accent else Style.muted)
+        val source = if (details.size == 1) item.location else "${i + 1}   ·   ${item.location}"
+        line(source, r.x + inset, center + px(10), r.width - inset * 2, small, if (selected) accent else Style.muted)
     }
     g.composite = AlphaComposite.SrcOver
-    card(root, true, hover == FanHit.Control("ESCAPE"))
-    val inset = px(10)
-    val w = (root.width - 2 * inset).coerceAtLeast(1)
-    val bold = font.deriveFont(Font.BOLD)
-    val lines = DiagramTextMetrics.lines(label, w, bold)
-    val center = root.centerY.toInt()
-    line(lines.firstOrNull().orEmpty(), root.x + inset, center - px(if (lines.size > 1) 18 else 10), w, bold, Style.foreground)
-    if (lines.size > 1) line(lines[1] + if (lines.size > 2) "…" else "", root.x + inset, center, w, bold, Style.foreground)
-    line("${index + 1} / ${details.size}   ·   收起", root.x + inset, center + px(19), w, small, accent)
     for ((key, r) in frame.controls) {
         if (key == "ESCAPE") continue
         val hot = hover == FanHit.Control(key)

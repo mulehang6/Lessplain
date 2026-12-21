@@ -59,13 +59,13 @@ internal fun bindDiagramSourceNavigation(
         saveViewport()
         if (saveRepository && key.questionNodeId == null && !service.readOnly) {
             val previous = service.storage.browse(record.id) ?: BrowseState(record.id)
-            val center = diagram.center
+            val center = diagram.details.originalCenter ?: diagram.center
             service.storage.saveBrowse(
                 previous.copy(
                     nodeId = explorer.currentNodeId,
                     staticPath = explorer.path,
                     navigationState = explorer.navigationState,
-                    zoom = diagram.zoom,
+                    zoom = diagram.details.originalZoom ?: diagram.zoom,
                     panX = center.x,
                     panY = center.y,
                     hasPan = true,
@@ -140,6 +140,10 @@ internal fun UnderstandingDiagram.bindSourceNavigation(
         next = ::nextStep,
         sourceStep = navigation::stepFromSource,
         cancel = navigation::cancel,
+        detail = {
+            val localId = navigation.explorer.currentNodeId
+            details.openFromSource(localId)
+        },
     )
     val visibility = HierarchyListener { event ->
         if (event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && isShowing) {

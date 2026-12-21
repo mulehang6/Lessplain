@@ -17,13 +17,14 @@ internal fun paintClusterTitle(graphics: Graphics2D, cluster: PlacedCluster, sta
         graphics.fillRoundRect((bounds.x - 5).toInt(), (bounds.y - 5).toInt(),
             (bounds.width + 10).toInt(), (bounds.height + 10).toInt(), 8, 8)
     }
+    paintFoldArrow(graphics, cluster, collapsed = false)
     val text = cluster.textLayout
     var baseline = bounds.y
     graphics.font = DiagramClusterText.titleFont
     graphics.color = UnderstandingUiStyle.foreground
     val titleAscent = graphics.fontMetrics.ascent
     text.titleLines.forEach { line ->
-        val x = cluster.bounds.centerX - 28 - graphics.fontMetrics.stringWidth(line) / 2.0
+        val x = cluster.bounds.centerX - 14 - graphics.fontMetrics.stringWidth(line) / 2.0
         graphics.drawString(line, x.toFloat(), (baseline + titleAscent).toFloat())
         baseline += text.titleLineHeight
     }
@@ -42,4 +43,17 @@ internal fun paintClusterTitle(graphics: Graphics2D, cluster: PlacedCluster, sta
         graphics.drawLine(x, y + 11, x, y + 14)
         graphics.drawLine(x, y + 14, x + 3, y + 13)
     }
+}
+
+/** 收起后遮罩仍在同一位置画展开箭头。 */
+internal fun paintFoldArrow(graphics: Graphics2D, cluster: PlacedCluster, collapsed: Boolean) {
+    val bounds = DiagramClusterText.foldBounds(cluster)
+    val g = graphics.create() as Graphics2D
+    try {
+        g.translate(bounds.centerX, bounds.centerY)
+        if (collapsed) g.rotate(-Math.PI / 2)
+        g.color = UnderstandingUiStyle.foreground
+        g.stroke = java.awt.BasicStroke(1.7f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
+        g.drawPolyline(intArrayOf(-5, 0, 5), intArrayOf(-2, 3, -2), 3)
+    } finally { g.dispose() }
 }

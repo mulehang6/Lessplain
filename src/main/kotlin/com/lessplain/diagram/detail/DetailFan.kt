@@ -4,129 +4,149 @@ import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.util.ui.JBUI
 import com.lessplain.core.graph.SourceNode
 import com.lessplain.diagram.UnderstandingDiagram
+import com.lessplain.diagram.interaction.moveCameraTo
+import com.lessplain.diagram.interaction.screenToWorld
 import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.model.NodeDetail
 import com.lessplain.model.nodeDetails
-import com.lessplain.ui.components.NativeMenuItem
-import com.lessplain.ui.components.showNativeMenu
-import java.awt.Cursor
-import java.awt.Graphics
-import java.awt.Graphics2D
 import java.awt.Point
 import java.awt.event.ActionEvent
-import java.awt.event.MouseAdapter
-import java.awt.event.MouseEvent
-import java.awt.event.MouseWheelEvent
+import java.awt.geom.Point2D
 import javax.swing.AbstractAction
-import javax.swing.JPanel
 import javax.swing.KeyStroke
 import javax.swing.Timer
-import javax.swing.ToolTipManager
 
-/** 画布上的临时聚焦层。保留原图的缩放、分组和节点尺寸，关闭时只撤掉这一层。 */
-internal class DetailFan(private val diagram: UnderstandingDiagram) : JPanel(), AutoCloseable {
-    private val graph = diagram.record.graph
-    private val labels = graph.nodes.associate { it.id to it.label }
-    private val rows by lazy { graph.nodeDetails() }
+/** 细讲只是原节点的一种展开状态。数据、焦点和坐标系都由原画布持有。 */
+internal class DetailFan(private val diagram: UnderstandingDiagram) : AutoCloseable {
+    private val labels = diagram.record.graph.nodes.associate { it.id to it.label }
+    private val rows by lazy { diagram.record.graph.nodeDetails() }
     private var activate: ((String, NodeDetail) -> Unit)? = null
     var nodes = emptySet<String>()
         private set
-    var node: String? = null
+    @Volatile var size: DetailSize? = null
         private set
+    val node get() = size?.node
+    var originalCenter: Point2D.Double? = null
+        private set
+    var originalZoom: Double? = null
+        private set
+    private var owner: String? = null
+    private val savedKeys = mutableMapOf<KeyStroke, Any?>()
+    private var originalName: String? = null
     var index = 0
         private set
+    private var positioned = false
     private var hover: FanHit? = null
     private var progress = 1f
     private var started = 0L
     private var shift = 0
     private val animation = Timer(16) { tick() }
-    private var incoming = emptyList<String>()
-    private var outgoing = emptyList<String>()
+    private var release: ((NodeDetail, Boolean) -> Unit)? = null
+    private var current: NodeDetail? = null
+    private var positions = IntArray(0)
+    var fileIndex = 0
+        private set
+    private val page get() = rows.getValue(requireNotNull(node))[fileIndex]
 
-    init {
-        isVisible = false
-        isOpaque = false
-        isFocusable = true
-        val pointer = object : MouseAdapter() {
-            override fun mousePressed(e: MouseEvent) {
-                if (e.button != MouseEvent.BUTTON1) return
-                requestFocusInWindow()
-                val hit = layoutForFan()?.hit(e.point)
-                when (hit) {
-                    is FanHit.Row -> choose(hit.index)
-                    is FanHit.Control -> perform(hit.name)
-                    else -> dismiss()
-                }
-                e.consume()
-            }
-
-            override fun mouseMoved(e: MouseEvent) {
-                val hit = layoutForFan()?.hit(e.point)
-                if (hover != hit) {
-                    hover = hit
-                    cursor = Cursor.getPredefinedCursor(if (hit != null) Cursor.HAND_CURSOR else Cursor.DEFAULT_CURSOR)
-                    repaint()
-                }
-            }
-
-            override fun mouseExited(e: MouseEvent) { hover = null; repaint() }
-            override fun mouseWheelMoved(e: MouseWheelEvent) {
-                val direction = e.preciseWheelRotation.compareTo(0.0)
-                if (direction != 0) choose(index + direction)
-                e.consume()
-            }
-        }
-        addMouseListener(pointer)
-        addMouseMotionListener(pointer)
-        addMouseWheelListener(pointer)
+    private fun installKeys() {
+        val inputs = diagram.inputMap
         for (key in listOf("UP", "DOWN", "LEFT", "RIGHT", "ESCAPE", "ENTER", "HOME", "END")) {
-            getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(key), key)
-            actionMap.put(key, object : AbstractAction() {
+            val stroke = KeyStroke.getKeyStroke(key)
+            savedKeys[stroke] = inputs.get(stroke)
+            inputs.put(stroke, "detail-$key")
+            diagram.actionMap.put("detail-$key", object : AbstractAction() {
                 override fun actionPerformed(e: ActionEvent) = perform(key)
             })
         }
+        originalName = diagram.accessibleContext.accessibleName
     }
 
-    fun bind(source: (String) -> SourceNode?, select: (SourceNode, NodeDetail) -> Unit): AutoCloseable {
+    fun bind(
+        source: (String) -> SourceNode?,
+        onDismiss: (NodeDetail, Boolean) -> Unit = { _, _ -> },
+        select: (SourceNode, NodeDetail) -> Unit,
+    ): AutoCloseable {
+        release = onDismiss
         nodes = rows.keys.filterTo(linkedSetOf()) { source(it) != null }
         activate = { id, detail -> source(id)?.let { select(it, detail) } }
         return AutoCloseable { close() }
     }
 
-    fun open(id: String) {
+    private var waitingForNode: String? = null
+
+    /** 源码入口始终进入阅读，保持编辑器焦点，也不把再次进入解释为收起。 */
+    fun openFromSource(id: String): Boolean {
+        if (id !in nodes) return false
+        val target = diagram.layout.nodes[id] ?: return false
+        diagram.layers.reveal(id)
+        if (target.bounds.isEmpty) {
+            waitingForNode = id
+            return true
+        }
+        if (node == id) choose(index) else open(id, focus = false)
+        return true
+    }
+
+    fun open(id: String, focus: Boolean = true) {
+        waitingForNode = null
         if (id !in nodes) return
-        incoming = neighbours(id, false)
-        outgoing = neighbours(id, true)
-        node = id
+        if (node == id) return dismiss()
+        val root = diagram.layout.nodes[id]?.bounds ?: return
+        if (root.isEmpty) return
+        if (node != null) dismiss()
+        if (originalCenter == null) {
+            originalCenter = diagram.center
+            originalZoom = diagram.zoom
+        }
+        owner = id
+        val pages = rows.getValue(id)
+        positions = IntArray(pages.size)
+        size = DetailSize(
+            id, pages.maxOf { it.steps.size }.coerceAtMost(4), JBUI.scale(100) / 100f,
+            root.width, root.height, pages.size > 1 || pages.single().title.trim() != labels.getValue(id).trim(),
+        )
+        fileIndex = 0
         index = 0
         hover = null
         diagram.selectUnderstandingNode(id)
-        isVisible = true
-        ToolTipManager.sharedInstance().registerComponent(this)
-        requestFocusInWindow()
+        installKeys()
+        if (focus) diagram.requestFocusInWindow()
         choose(0)
+        diagram.reframe()
     }
 
-    private fun neighbours(id: String, forward: Boolean) = graph.edges.mapNotNull {
-        if (forward && it.from == id) it.to else if (!forward && it.to == id) it.from else null
-    }.filter { it != id && it in nodes }.distinct()
+    private fun changeFile(next: Int) {
+        if (next !in positions.indices) return
+        fileIndex = next
+        index = positions[next]
+        hover = null
+        choose(index)
+    }
 
-    private fun move(ids: List<String>, key: String) {
-        if (ids.isEmpty()) return
-        if (ids.size == 1) return open(ids.first())
-        val button = layoutForFan()?.controls?.get(key) ?: return
-        showNativeMenu(this, ids.map { id -> NativeMenuItem(labels.getValue(id), true) { open(id) } },
-            Point(button.x, button.y + button.height))
+    /** 编辑器里旧气泡的延迟事件不能推进新的阅读位置。 */
+    fun moveStep(origin: NodeDetail, delta: Int) {
+        if (current === origin) choose(index + delta)
+    }
+
+    val topicCount get() = positions.size
+
+    fun moveTopic(origin: NodeDetail, delta: Int) {
+        if (current === origin) changeFile(fileIndex + delta)
+    }
+
+    fun closeReading(origin: NodeDetail) {
+        if (current === origin) dismiss(returnToNode = true)
     }
 
     private fun perform(key: String) {
+        if (node == null) return
         when (key) {
             "UP" -> choose(index - 1)
             "DOWN" -> choose(index + 1)
-            "LEFT" -> move(incoming, key)
-            "RIGHT" -> move(outgoing, key)
+            "LEFT" -> changeFile(fileIndex - 1)
+            "RIGHT" -> changeFile(fileIndex + 1)
             "HOME" -> choose(0)
-            "END" -> choose(rows[node].orEmpty().lastIndex)
+            "END" -> choose(page.steps.lastIndex)
             "ENTER" -> choose(index)
             "ESCAPE" -> dismiss()
         }
@@ -134,67 +154,147 @@ internal class DetailFan(private val diagram: UnderstandingDiagram) : JPanel(), 
 
     private fun choose(next: Int) {
         val id = node ?: return
-        val detail = rows.getValue(id).getOrNull(next) ?: return
+        val detail = page.steps.getOrNull(next)?.copy() ?: return
+        current = detail
+        positions[fileIndex] = next
         shift = (next - index).coerceIn(-1, 1)
         index = next
-        getAccessibleContext().accessibleName = "${labels[id]} · ${index + 1} / ${rows.getValue(id).size} · ${detail.description}"
+        diagram.accessibleContext.accessibleName = "${labels.getValue(id)} · ${page.title} · ${index + 1} / ${detail.count} · ${detail.title}"
         activate?.invoke(id, detail)
         started = System.nanoTime()
         animation.stop()
-        if (isShowing && !java.lang.Boolean.getBoolean("lessplain.reduceMotion")) {
+        if (diagram.isShowing && !java.lang.Boolean.getBoolean("lessplain.reduceMotion")) {
             progress = 0f
             animation.start()
         } else progress = 1f
-        repaint()
+        diagram.repaint()
     }
 
     private fun tick() {
         val remaining = (1f - (System.nanoTime() - started) / 180_000_000f).coerceIn(0f, 1f)
         progress = 1f - remaining * remaining * remaining
         if (remaining == 0f) animation.stop()
-        repaint()
+        diagram.repaint()
     }
 
-    internal fun layoutForFan(): FanLayout? = node?.let {
-        fanLayout(width, height, rows.getValue(it).size, index, JBUI.scale(100) / 100f, incoming.isNotEmpty(), outgoing.isNotEmpty())
+    /** 重排完成后给标题、相邻节点和工具条留出空间，收起时恢复打开前的视口。 */
+    fun place(): Boolean {
+        waitingForNode?.let { id ->
+            waitingForNode = null
+            if (id == diagram.currentNodeId && diagram.layout.nodes[id]?.bounds?.isEmpty == false) {
+                open(id, focus = false)
+                return true
+            }
+        }
+        val id = owner ?: return false
+        if (size == null) {
+            diagram.zoom = requireNotNull(originalZoom)
+            val previous = requireNotNull(originalCenter)
+            originalCenter = null
+            originalZoom = null
+            owner = null
+            if (diagram.currentNodeId != id) return false
+            diagram.moveCameraTo(previous.x, previous.y)
+            return true
+        }
+        val root = diagram.layout.nodes[id]?.bounds ?: return false
+        positioned = true
+        val b = requireNotNull(size).area(root)
+        val top = maxOf(diagram.controls.height, diagram.header.height)
+        val fit = minOf((diagram.width - 48.0) / (b.width + 68), (diagram.height - top - 36.0) / (b.height + 104))
+        diagram.zoom = fit.coerceIn(0.35, 1.15)
+        diagram.moveCameraTo(b.centerX, b.centerY - (top + 12) / (2 * diagram.zoom))
+        return true
     }
 
-    override fun getToolTipText(event: MouseEvent): String? {
-        val text = when (val hit = layoutForFan()?.hit(event.point)) {
-            is FanHit.Row -> rows[node]?.get(hit.index)?.let { it.description + "\n" + it.anchor.path }
+    fun content(): FanContent? {
+        if (!positioned) return null
+        val expanded = size ?: return null
+        val b = (diagram.transition.frame ?: diagram.layout).nodes[expanded.node]?.bounds ?: return null
+        val frame = expanded.layout(b, page.steps.size, index, fileIndex > 0, fileIndex < positions.lastIndex)
+        val heading = if (positions.size > 1) "${fileIndex + 1} / ${positions.size}    ${page.title}" else page.title
+        return FanContent(expanded.node, frame, heading, page.steps, index, hover, progress, shift, diagram.transition.layoutProgress)
+    }
+
+    private fun local(point: Point): Point? {
+        val expanded = size ?: return null
+        val root = (diagram.transition.frame ?: diagram.layout).nodes[expanded.node]?.bounds ?: return null
+        if (!positioned) return null
+        val b = expanded.area(root)
+        val world = diagram.screenToWorld(point)
+        val reveal = diagram.transition.layoutProgress
+        if (world.x < root.x && reveal < 1.0) {
+            if (reveal <= 0.0) return null
+            world.x = root.x + (world.x - root.x) / reveal
+            world.y = root.centerY + (world.y - root.centerY) / reveal
+        }
+        return if (b.contains(world)) Point((world.x - b.x).toInt(), (world.y - b.y).toInt()) else null
+    }
+
+    private fun hit(point: Point): FanHit? = local(point)?.let { content()?.layout?.hit(it) }
+
+    fun hover(point: Point?): Boolean {
+        val next = point?.let(::hit)
+        if (hover != next) {
+            hover = next
+            diagram.repaint()
+        }
+        return next != null
+    }
+
+    fun click(point: Point): Boolean {
+        when (val target = hit(point)) {
+            is FanHit.Row -> choose(target.index)
+            is FanHit.Control -> perform(target.name)
+            null -> return false
+        }
+        return true
+    }
+
+    fun scroll(point: Point, direction: Int): Boolean {
+        if (local(point) == null) return false
+        choose(index + direction)
+        return true
+    }
+
+    fun tooltip(point: Point): String? {
+        val text = when (val hit = hit(point)) {
+            is FanHit.Row -> page.steps[hit.index].let { it.title + "\n" + it.anchor.path }
             is FanHit.Control -> when (hit.name) {
-                "UP" -> "上一条细节 ↑"
-                "DOWN" -> "下一条细节 ↓"
-                "LEFT" -> "上游节点 ←"
-                "RIGHT" -> "下游节点 →"
-                else -> "返回原图 Esc"
+                "UP" -> "上一条讲解 ↑"
+                "DOWN" -> "下一条讲解 ↓"
+                "LEFT" -> "上一篇讲解 ←"
+                "RIGHT" -> "下一篇讲解 →"
+                else -> "收起细讲 Esc"
             }
             else -> null
         } ?: return null
         return "<html>" + text.lines().joinToString("<br>") { HtmlChunk.text(it).toString() } + "</html>"
     }
 
-    override fun paintComponent(g: Graphics) {
-        val id = node ?: return
-        val layout = layoutForFan() ?: return
-        val copy = g.create() as Graphics2D
-        try {
-            paintFan(copy, layout, labels.getValue(id), rows.getValue(id), index, hover, progress, shift)
-        } finally { copy.dispose() }
-    }
-
-    fun dismiss() {
+    fun dismiss(returnToNode: Boolean = false) {
         if (node == null) return
         animation.stop()
-        node = null
-        isVisible = false
-        ToolTipManager.sharedInstance().unregisterComponent(this)
-        if (!diagram.disposed) diagram.requestFocusInWindow()
+        size = null
+        positioned = false
+        hover = null
+        for ((stroke, binding) in savedKeys) {
+            diagram.actionMap.remove(diagram.inputMap.get(stroke))
+            diagram.inputMap.put(stroke, binding)
+        }
+        savedKeys.clear()
+        diagram.accessibleContext.accessibleName = originalName
+        val previous = current
+        current = null
+        if (previous != null) release?.invoke(previous, returnToNode && !diagram.navigationPinned)
+        if (!diagram.disposed) diagram.reframe()
     }
 
     override fun close() {
+        waitingForNode = null
         dismiss()
         nodes = emptySet()
         activate = null
+        release = null
     }
 }

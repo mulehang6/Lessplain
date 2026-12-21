@@ -54,10 +54,10 @@ internal fun saveGraphViewState(
     nodeId: String?,
     navigationState: RouteNavigationState? = null,
 ) {
-    if (diagram.layers.perspective != null) return
-    val center = diagram.center
+    if (diagram.layers.perspective != null || diagram.layers.compactIds.isNotEmpty()) return
+    val center = diagram.details.originalCenter ?: diagram.center
     store.update(key) { previous ->
-        val browse = BrowseState(key.canvasId, nodeId, path, diagram.zoom, center.x, center.y, true, navigationState)
+        val browse = BrowseState(key.canvasId, nodeId, path, diagram.details.originalZoom ?: diagram.zoom, center.x, center.y, true, navigationState)
         previous.withPositions(diagram.activeDirection, diagram.nodePositions)
             .withViewport(diagram.activeDirection, browse).copy(browse = browse)
     }

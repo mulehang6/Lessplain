@@ -28,6 +28,7 @@ internal class SourceInsightMarker(private val project: Project, parent: Disposa
         val label: String,
         val navigation: SourceInlayNavigation,
         val binding: SourceNodeBinding?,
+        val reading: DetailReading?,
     )
 
     private val factory = EditorFactory.getInstance()
@@ -54,7 +55,8 @@ internal class SourceInsightMarker(private val project: Project, parent: Disposa
     /** 不打开源码编辑器即可定位证据。 */
     fun show(
         anchor: SourceAnchor?, resolution: SourceResolution, label: String, navigation: SourceInlayNavigation,
-        binding: SourceNodeBinding? = null
+        binding: SourceNodeBinding? = null,
+        reading: DetailReading? = null,
     ): LocatedSource? {
         check(SwingUtilities.isEventDispatchThread())
         clear()
@@ -70,7 +72,7 @@ internal class SourceInsightMarker(private val project: Project, parent: Disposa
         val end = start + anchor.focusedText.length
         if (start < 0 || end > document.textLength || end <= start) return located
         if (sourceExcerptChanged(document.charsSequence, start, end, anchor.focusedText)) return located
-        target = Target(document, document.createRangeMarker(start, end), anchor.focusedText, label.replace('\n', ' '), navigation, binding)
+        target = Target(document, document.createRangeMarker(start, end), anchor.focusedText, label.replace('\n', ' '), navigation, binding, reading)
         refreshOpenEditors()
         return located
     }
@@ -105,6 +107,7 @@ internal class SourceInsightMarker(private val project: Project, parent: Disposa
             value.label,
             value.navigation,
             value.binding,
+            value.reading,
         ).takeIf { it.isInstalled }?.let {
             markers[editor] = it
         }
@@ -124,4 +127,5 @@ internal data class SourceInlayNavigation(
     val next: () -> Unit,
     val cancelChoices: () -> Unit = {},
     val evidenceChanged: () -> Unit = {},
+    val enterDetail: (() -> Unit)? = null,
 )

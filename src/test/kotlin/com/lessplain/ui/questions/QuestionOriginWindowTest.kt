@@ -14,7 +14,8 @@ import kotlin.test.*
 import org.junit.jupiter.api.Test
 
 class QuestionOriginWindowTest {
-    @Test fun `exact targets reuse one window and reject late results after switching deleting and closing`() = fixture { project, service ->
+    @Test fun `exact targets reuse one window and reject late results after switching deleting and closing`() = fixture { project ->
+        val service = project.getService(UnderstandingService::class.java)
         val owner = object : JPanel() { override fun isShowing() = true }
         val callbacks = mutableListOf<(Result<QuestionOrigin>) -> Unit>()
         val shown = mutableListOf<JBPopup>()
@@ -49,7 +50,7 @@ class QuestionOriginWindowTest {
         } finally { window.close() }
     }
 
-    @Test fun `single question shows only its full text and frozen readonly code`() = fixture { project, _ ->
+    @Test fun `single question shows only its full text and frozen readonly code`() = fixture { project ->
         val panel = QuestionOriginPanel(project)
         try {
             val anchor = SourceAnchor("Original.kt", null, "冻结中文代码😀\n".repeat(40), "snapshot", 1)
@@ -64,10 +65,10 @@ class QuestionOriginWindowTest {
         } finally { panel.close() }
     }
 
-    private fun fixture(test: (Project, UnderstandingService) -> Unit) {
+    private fun fixture(test: (Project) -> Unit) {
         val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("LessplainQuestionOrigin", true).fixture
         fixture.setUp()
-        try { ApplicationManager.getApplication().invokeAndWait { uiRead { test(fixture.project, fixture.project.getService(UnderstandingService::class.java)) } } }
+        try { ApplicationManager.getApplication().invokeAndWait { uiRead { test(fixture.project) } } }
         finally { ApplicationManager.getApplication().invokeAndWait { fixture.tearDown() } }
     }
 }

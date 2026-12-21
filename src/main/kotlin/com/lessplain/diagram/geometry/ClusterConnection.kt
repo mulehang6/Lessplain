@@ -4,7 +4,7 @@ import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D
 import kotlin.math.abs
 
-/** 来去方向取自实际折线，缩放与折叠都不改写原端点或布线。 */
+/** 来去方向取自当前布局中的实际折线，收起后沿用真实边的身份。 */
 internal data class FramePort(val point: Point2D.Double, val dx: Double, val dy: Double)
 
 internal data class ClusterConnection(val line: PlacedEdge, val from: PlacedCluster, val to: PlacedCluster) {

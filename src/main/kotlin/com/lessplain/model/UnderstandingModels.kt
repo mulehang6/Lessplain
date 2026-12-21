@@ -26,6 +26,7 @@ data class GraphNode(
     /** 当前解释范围的 success 或 failure；null 表示结果未归类。 */
     val endOutcome: String? = null,
     val citation: com.lessplain.model.GraphCitation? = null,
+    val detailFiles: List<DetailFile>? = null,
 )
 
 data class GraphEdge(
@@ -66,6 +67,7 @@ data class UnderstandingContext(
     val anchor: SourceAnchor?,
     val staticPath: List<String>,
     val createdAt: Long,
+    val detail: DetailContext? = null,
 )
 
 data class UnderstandingQuestion(

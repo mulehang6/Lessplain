@@ -31,15 +31,21 @@ internal class EditorSourceInsightMarker(
     label: String,
     private val navigation: SourceInlayNavigation,
     private val binding: SourceNodeBinding? = null,
+    reading: DetailReading? = null,
 ) : Disposable {
     private var highlighter: RangeHighlighter? = null
     private val renderer = InsightInlayRenderer(label, {
         highlighter?.takeIf { it.isValid }?.let { it.startOffset until it.endOffset }
-    }, navigation.canPrevious, navigation.canNext)
+    }, navigation.canPrevious, navigation.canNext, navigation.enterDetail != null)
     private val originalText = editor.document.charsSequence.subSequence(start, end).toString()
     private val lineStart = editor.document.getLineStartOffset(editor.document.getLineNumber(start))
-    private val inlay = editor.inlayModel.addBlockElement(lineStart, false, true, SOURCE_INLAY_PRIORITY, renderer)
-    val isInstalled: Boolean get() = inlay != null
+    private val bubble = if (reading != null && editor is com.intellij.openapi.editor.ex.EditorEx) {
+        DetailBubble(editor, start until end, reading)
+    } else null
+    private val inlay = if (reading == null) {
+        editor.inlayModel.addBlockElement(lineStart, false, true, SOURCE_INLAY_PRIORITY, renderer)
+    } else null
+    val isInstalled: Boolean get() = inlay != null || bubble?.installed == true
     internal val animation = SourceSweepAnimation { editor.contentComponent.repaint() }
     private var hovered = false
     private val hoverState = SourceHighlightHoverState()
@@ -66,7 +72,7 @@ internal class EditorSourceInsightMarker(
                 start, end, HighlighterLayer.ADDITIONAL_SYNTAX,
                 TextAttributes(), HighlighterTargetArea.EXACT_RANGE,
             ).apply {
-                customRenderer = SourceSweepRenderer { animation.progress }
+                customRenderer = SourceSweepRenderer { if (bubble != null) 1f else animation.progress }
             }
         } else null
         inlay?.update()
@@ -112,6 +118,11 @@ internal class EditorSourceInsightMarker(
                 SourceInlayButton.NEXT -> if (navigation.canNext) {
                     event.consume()
                     navigation.next()
+                }
+
+                SourceInlayButton.DETAIL -> {
+                    event.consume()
+                    navigation.enterDetail?.invoke()
                 }
 
                 SourceInlayButton.EXPAND -> {
@@ -176,6 +187,7 @@ internal class EditorSourceInsightMarker(
         editor.contentComponent.removeMouseMotionListener(mouse)
         editor.contentComponent.removeMouseListener(mouse)
         editor.contentComponent.removeComponentListener(resize)
+        bubble?.close()
         inlay?.dispose()
         highlighter?.dispose()
         editor.contentComponent.repaint()

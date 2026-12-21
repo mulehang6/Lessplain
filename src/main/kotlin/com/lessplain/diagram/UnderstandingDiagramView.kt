@@ -54,7 +54,13 @@ internal class UnderstandingDiagram(
     internal val minimap by lazy { DiagramMinimap(this) }
     private val layoutCoordinator = DiagramLayoutCoordinator({ direction ->
         val groups = layers.perspective
-        if (groups == null) layoutComputer(direction) else layoutUnderstandingClusters(record.graph, groups, direction)
+        val expansion = details.size
+        val folded = layers.compactIds
+        when {
+            expansion == null && groups == null && folded.isEmpty() -> layoutComputer(direction)
+            groups == null && clusterSpecs.isEmpty() -> layoutUnderstandingGraph(record.graph, direction, expansion)
+            else -> layoutUnderstandingClusters(record.graph, groups ?: clusterSpecs, direction, expansion, folded)
+        }
     }, ::onLayoutResult)
     private var reframing = false
     internal fun reframe() {
@@ -140,6 +146,7 @@ internal class UnderstandingDiagram(
         set(value) {
             if (!value.isFinite()) return
             internalZoom = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
+            if (layoutReady && layers.semanticZoom) layers.updateLayout()
             if (layoutReady) minimap.arrange()
             repaint()
             queueViewportSave()
@@ -205,7 +212,7 @@ internal class UnderstandingDiagram(
 
     fun setNodePositions(positions: Map<String, GraphNodePosition>) {
         if (layers.perspective != null) return
-        if (!layoutReady) {
+        if (!layoutReady || details.node != null || layers.compactIds.isNotEmpty() || automaticLayout.clusters.any { it.compact }) {
             directionPositions[activeDirection] = positions
             nodePositions = positions
             return
@@ -258,7 +265,7 @@ internal class UnderstandingDiagram(
         directionPositions[direction] = positions
         if (layers.perspective == null && layoutReady && activeDirection == direction) {
             setNodePositions(positions)
-            if (viewportChanged && initializedViewport &&
+            if (details.originalCenter == null && viewportChanged && initializedViewport &&
                 (zoom != viewport.zoom || centerX != viewport.panX || centerY != viewport.panY)) {
                 restoreViewport(viewport, persist = false)
             }
@@ -281,32 +288,38 @@ internal class UnderstandingDiagram(
         result.onSuccess { computed ->
             val before = transition.frame ?: layout
             val animate = reframing && layoutReady
+            val previousZoom = zoom * transition.zoomFactor
             automaticLayout = computed
             activeDirection = direction
             layoutReady = true
             layout = automaticLayout
             nodePositions = emptyMap()
             if (layers.perspective == null) setNodePositions(directionPositions[activeDirection].orEmpty())
-            if (reframing) {
+            if (details.place()) {
+                reframing = layoutBusy
+                initializedViewport = true
+            } else if (reframing) {
                 reframing = false
-                currentNodeId?.let(::centerOnNode)
+                if (!layers.restoreHeader(before)) currentNodeId?.let(::centerOnNode)
             } else if (!initializedViewport) {
                 if (width > 0 && height > 0) initializeViewport()
             } else {
                 directionViewports[activeDirection]?.let { restoreViewport(it, persist = false) }
                     ?: currentNodeId?.let(::centerOnNode)
             }
-            if (animate) transition.start(before, layout) else {
+            if (animate) transition.start(before, layout, previousZoom) else {
                 transition.stop()
                 transition.arrive()
             }
             layers.layoutChanged?.invoke()
+            if (layers.semanticZoom) layers.updateLayout()
             controls.refreshClusters()
             minimap.arrange()
             if (choiceTargets.isNotEmpty()) setChoiceTargets(choiceTargets)
             applyPendingClusterFocus()
             repaint()
         }.onFailure { failure ->
+            if (details.node != null) details.dismiss()
             layoutFailure = failure.message ?: failure.javaClass.simpleName
             repaint()
         }
@@ -369,7 +382,6 @@ internal class UnderstandingDiagram(
         add(controls.routeButton)
         add(minimap)
         add(layers)
-        add(details, 0)
         isOpaque = true
         isFocusable = true
         ToolTipManager.sharedInstance().registerComponent(this)
@@ -397,7 +409,6 @@ internal class UnderstandingDiagram(
         header.arrange(width, controls.bounds, controls.components.first().height)
         controls.arrangeSide(width, height)
         controls.arrangeSteps(width, height)
-        details.setBounds(0, 0, width, height)
         layers.setBounds(0, 0, width, height)
         minimap.arrange()
         super.doLayout()
@@ -440,7 +451,6 @@ internal class UnderstandingDiagram(
     override fun dispose() {
         disposed = true
         transition.stop()
-        layers.motion.stop()
         details.close()
         layers.closeDock?.invoke()
         ToolTipManager.sharedInstance().unregisterComponent(this)

@@ -1,5 +1,6 @@
 package com.lessplain.core.graph
 
+import com.lessplain.model.withMappedEvidence
 import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
@@ -46,7 +47,7 @@ internal fun buildQuestionCanvas(
         run {
             child.graph.nodes.forEach { node ->
                 val id = prefix + node.id
-                nodes += node.copy(id = id, evidenceIds = node.evidenceIds.map { prefix + it })
+                nodes += node.withMappedEvidence(id) { prefix + it }
                 sources[id] = SourceNode(child, node.id)
             }
             child.graph.edges.forEach { edge ->

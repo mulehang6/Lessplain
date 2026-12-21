@@ -15,6 +15,7 @@ internal data class SourceNodeBinding(
     val nodeId: String,
     val label: String,
     val staticPath: List<String>,
+    val detail: com.lessplain.model.DetailContext? = null,
 )
 
 internal val SOURCE_NODE_BINDING = Key.create<SourceNodeBinding>("lessplain.source.node")
@@ -53,7 +54,7 @@ internal fun captureSourceQuestion(
 ): SourceSelectionQuestion {
     validateSourceSelection(repository, binding)
     return SourceSelectionQuestion(binding, anchor,
-        core.captureContext(binding.recordId, binding.nodeId, anchor, binding.staticPath))
+        core.captureContext(binding.recordId, binding.nodeId, anchor, binding.staticPath, binding.detail))
 }
 
 /** 以来源和选区身份恢复草稿，不能用新的选区替换旧快照。 */

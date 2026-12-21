@@ -19,6 +19,13 @@ class SourceSelectionQuestionTest {
     private val anchor = SourceAnchor("src/A.kt", "run", "    unsaved(中文)", sha256("edited document"), 3,
         sha256("    unsaved(中文)"))
 
+    @Test fun `bubble popup has a short title without changing the source selection title`() {
+        val binding = SourceNodeBinding("r", 1, "b", "点击比较", emptyList())
+        val detail = DetailContext("file", "点击比较", "step", "两次提交如何传入", "完整说明")
+        assertEquals("提问", binding.copy(detail = detail).popupTitle())
+        assertEquals("提问 · 点击比较", binding.popupTitle())
+    }
+
     @Test fun `frozen selection question enters pending batch with its own node anchor and path`() {
         UnderstandingRepository(root).use { repository ->
             val core = UnderstandingCore(repository)

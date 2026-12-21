@@ -30,9 +30,17 @@ internal class CanvasNavigationSessions {
         previous: () -> Unit, next: () -> Unit,
         sourceStep: ((Boolean) -> Unit)? = null,
         cancel: () -> Unit = {},
-    ): Registration = Registration(matches, busy, previous, next, sourceStep, cancel).also {
+        detail: (() -> Boolean)? = null,
+    ): Registration = Registration(matches, busy, previous, next, sourceStep, cancel, detail).also {
         registrations += it
         notifyAvailable()
+    }
+
+    /** 同一图在多个宿主可见时，只展开最后操作的画布。 */
+    fun enterDetail(recordId: String, nodeId: String): Boolean {
+        val owner = active?.takeIf { it.matches(recordId, nodeId) && it.detail != null }
+            ?: registrations.lastOrNull { it.matches(recordId, nodeId) && it.detail != null }
+        return owner?.detail?.invoke() == true
     }
 
     fun step(
@@ -63,6 +71,7 @@ internal class CanvasNavigationSessions {
         internal val next: () -> Unit,
         internal val sourceStep: ((Boolean) -> Unit)?,
         internal val cancel: () -> Unit,
+        internal val detail: (() -> Boolean)?,
     ) : AutoCloseable {
         fun activate() {
             if (this in registrations) {

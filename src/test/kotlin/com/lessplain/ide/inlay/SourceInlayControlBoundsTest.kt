@@ -6,6 +6,16 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class SourceInlayControlBoundsTest {
+    @Test fun `detail button inserts one independent target without moving previous`() {
+        val plain = sourceInlayControlBounds(8, 60, 26, 220)
+        val expanded = sourceInlayControlBounds(8, 60, 26, 220, hasDetail = true)
+        assertEquals(null, plain.detail)
+        assertEquals(plain.previous, expanded.previous)
+        assertEquals(plain.next, expanded.detail)
+        assertTrue(expanded.hint.contains(expanded.next))
+        assertFalse(expanded.next.intersects(requireNotNull(expanded.detail)))
+    }
+
     @Test
     fun `long source captions wrap without losing characters`() {
         val caption = "写入 app、module、signature、apiPrefix 后继续处理"

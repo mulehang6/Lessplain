@@ -16,7 +16,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     suspend fun graphCreate(
         @McpDescription("冻结上下文的 contextId。") contextId: String,
         @McpDescription("显示在图和历史记录中的标题。") title: String,
-        @McpDescription("完整的节点、关系及可选证据和分组。节点的 evidenceIds 按细节阅读顺序排列，每条证据的 note 首行是短标题，后续为说明。") graph: GraphInput,
+        @McpDescription("完整的节点、关系及可选证据和分组。节点的 detailFiles 是有序讲解文件，steps 为文件内的分支，body 在源码气泡显示。可用 evidenceId 指向本节点的证据。") graph: GraphInput,
         @McpDescription("父理解图 ID，省略时创建根图。") parentId: String? = null,
     ): McpToolCallResult = result {
         val inputs = inputs(); val graphs = graph()

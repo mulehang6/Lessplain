@@ -26,6 +26,7 @@ class UnderstandingCore(
         nodeId: String? = null,
         anchor: SourceAnchor? = null,
         staticPath: List<String> = emptyList(),
+        detail: com.lessplain.model.DetailContext? = null,
     ): UnderstandingContext {
         anchor?.validate()
         val record = recordId?.let(repository::getRecord)
@@ -49,6 +50,7 @@ class UnderstandingCore(
             anchor = anchor,
             staticPath = normalizedPath,
             createdAt = System.currentTimeMillis(),
+            detail = detail,
         )
         repository.putContext(context)
         return context

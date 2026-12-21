@@ -5,6 +5,8 @@ import com.intellij.openapi.editor.Inlay
 import com.intellij.openapi.editor.colors.EditorFontType
 import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.ui.JBColor
+import com.lessplain.diagram.render.GraphControlIcon
+import com.lessplain.diagram.render.GraphControlIconKind
 import com.lessplain.ui.components.UnderstandingControlPainter
 import java.awt.Color
 import java.awt.Graphics2D
@@ -12,22 +14,28 @@ import java.awt.Point
 import java.awt.Rectangle
 import java.awt.geom.Rectangle2D
 
-internal enum class SourceInlayButton { PREVIOUS, NEXT, EXPAND }
+internal enum class SourceInlayButton { PREVIOUS, DETAIL, NEXT, EXPAND }
 
 internal data class SourceInlayControlBounds(
     val hint: Rectangle,
     val previous: Rectangle,
     val next: Rectangle,
+    val detail: Rectangle?,
 )
 
-internal fun sourceInlayControlBounds(left: Int, top: Int, height: Int, textWidth: Int): SourceInlayControlBounds {
+internal fun sourceInlayControlBounds(
+    left: Int, top: Int, height: Int, textWidth: Int, hasDetail: Boolean = false,
+): SourceInlayControlBounds {
     val buttonWidth = 20
     val gap = 3
     val firstX = left + textWidth + 20
+    fun button(index: Int) = Rectangle(firstX + index * (buttonWidth + gap), top + 2, buttonWidth, (height - 4).coerceIn(1, 20))
+    val next = button(if (hasDetail) 2 else 1)
     return SourceInlayControlBounds(
-        hint = Rectangle(left, top, textWidth + 20 + buttonWidth * 2 + gap, height),
-        previous = Rectangle(firstX, top + 2, buttonWidth, (height - 4).coerceIn(1, 20)),
-        next = Rectangle(firstX + buttonWidth + gap, top + 2, buttonWidth, (height - 4).coerceIn(1, 20)),
+        hint = Rectangle(left, top, next.x + next.width - left, height),
+        previous = button(0),
+        next = next,
+        detail = if (hasDetail) button(1) else null,
     )
 }
 
@@ -37,7 +45,9 @@ internal class InsightInlayRenderer(
     private val range: () -> IntRange?,
     private val canPrevious: Boolean,
     private val canNext: Boolean,
+    private val hasDetail: Boolean = false,
 ) : EditorCustomElementRenderer {
+    private val detailIcon = GraphControlIcon(GraphControlIconKind.DETAILS)
     var hovered = false
     var hoveredButton: SourceInlayButton? = null
     var expanded = false
@@ -68,11 +78,8 @@ internal class InsightInlayRenderer(
     private fun controls(inlay: Inlay<*>): SourceInlayControlBounds {
         val bounds = inlay.bounds
         return sourceInlayControlBounds(left(inlay), bounds?.y ?: 0,
-            bounds?.height ?: calcHeightInPixels(inlay), textWidth(inlay))
+            bounds?.height ?: calcHeightInPixels(inlay), textWidth(inlay), hasDetail)
     }
-
-    private fun buttonBounds(inlay: Inlay<*>, button: SourceInlayButton): Rectangle =
-        controls(inlay).let { if (button == SourceInlayButton.PREVIOUS) it.previous else it.next }
 
     private fun expandBounds(inlay: Inlay<*>): Rectangle? {
         val layout = labelLayout(inlay)
@@ -87,11 +94,15 @@ internal class InsightInlayRenderer(
             layout.lineHeight)
     }
 
-    fun buttonAt(inlay: Inlay<*>, point: Point): SourceInlayButton? = when {
-        expandBounds(inlay)?.contains(point) == true -> SourceInlayButton.EXPAND
-        buttonBounds(inlay, SourceInlayButton.PREVIOUS).contains(point) -> SourceInlayButton.PREVIOUS
-        buttonBounds(inlay, SourceInlayButton.NEXT).contains(point) -> SourceInlayButton.NEXT
-        else -> null
+    fun buttonAt(inlay: Inlay<*>, point: Point): SourceInlayButton? {
+        val buttons = controls(inlay)
+        return when {
+            expandBounds(inlay)?.contains(point) == true -> SourceInlayButton.EXPAND
+            buttons.previous.contains(point) -> SourceInlayButton.PREVIOUS
+            buttons.detail?.contains(point) == true -> SourceInlayButton.DETAIL
+            buttons.next.contains(point) -> SourceInlayButton.NEXT
+            else -> null
+        }
     }
 
     fun hintBounds(inlay: Inlay<*>): Rectangle {
@@ -99,7 +110,7 @@ internal class InsightInlayRenderer(
     }
 
     override fun calcWidthInPixels(inlay: Inlay<*>): Int {
-        return sourceInlayControlBounds(left(inlay), 0, calcHeightInPixels(inlay), textWidth(inlay)).hint.maxX.toInt()
+        return sourceInlayControlBounds(left(inlay), 0, calcHeightInPixels(inlay), textWidth(inlay), hasDetail).hint.maxX.toInt()
     }
 
     override fun calcHeightInPixels(inlay: Inlay<*>): Int {
@@ -110,7 +121,7 @@ internal class InsightInlayRenderer(
     override fun paint(inlay: Inlay<*>, g: Graphics2D, targetRegion: Rectangle2D, textAttributes: TextAttributes) {
         val layout = labelLayout(inlay)
         val controls = sourceInlayControlBounds(left(inlay), targetRegion.y.toInt(),
-            targetRegion.height.toInt(), layout.textWidth)
+            targetRegion.height.toInt(), layout.textWidth, hasDetail)
         val bounds = controls.hint
         if (hovered) {
             g.color = Color(130, 95, 200, 30)
@@ -129,6 +140,12 @@ internal class InsightInlayRenderer(
         }
         UnderstandingControlPainter.paintNavigation(g, controls.previous, next = false,
             enabled = canPrevious, hovered = hoveredButton == SourceInlayButton.PREVIOUS)
+        controls.detail?.let { button ->
+            UnderstandingControlPainter.paintBackground(g, button, enabled = true,
+                hovered = hoveredButton == SourceInlayButton.DETAIL, quiet = true)
+            detailIcon.paintIcon(null, g, button.x + (button.width - detailIcon.iconWidth) / 2,
+                button.y + (button.height - detailIcon.iconHeight) / 2)
+        }
         UnderstandingControlPainter.paintNavigation(g, controls.next, next = true,
             enabled = canNext, hovered = hoveredButton == SourceInlayButton.NEXT)
     }

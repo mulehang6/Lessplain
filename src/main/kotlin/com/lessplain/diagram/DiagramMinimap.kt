@@ -107,6 +107,7 @@ internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPane
             val m = snapshot.projection
             for (group in snapshot.groups) g.draw(group)
             for ((id, node) in snapshot.nodes) {
+                if (snapshot.layout.nodes.getValue(id).bounds.isEmpty) continue
                 g.color = if (id == diagram.currentNodeId) Theme.graphSelection else Theme.muted
                 g.fill(node)
             }

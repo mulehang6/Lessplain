@@ -9,13 +9,14 @@ internal fun routeMovedEdges(
     base: UnderstandingGraphLayout,
     nodes: Map<String, PlacedNode>,
     mainlineIds: Set<String>,
+    extraObstacles: List<java.awt.geom.Rectangle2D> = emptyList(),
 ): List<PlacedEdge> {
     val movedIds = base.edges.filter { edge ->
         nodes.getValue(edge.edge.from).bounds != base.nodes.getValue(edge.edge.from).bounds ||
             nodes.getValue(edge.edge.to).bounds != base.nodes.getValue(edge.edge.to).bounds
     }.mapTo(hashSetOf()) { it.edge.id }
     val frames = base.clusters
-    val headers = clusterRoutingObstacles(frames)
+    val headers = clusterRoutingObstacles(frames) + extraObstacles
     if (frames.size < 2) return repairEdgeRoutes(nodes, base.edges, mainlineIds, movedIds, headers)
     return repairEdgeRoutes(
         nodes, base.edges, mainlineIds, movedIds, headers,

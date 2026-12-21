@@ -26,12 +26,12 @@ import java.awt.geom.Point2D
 internal object ReadingClusterLayout {
     fun layout(
         graph: UnderstandingGraph,
-        specs: List<DiagramCluster>,
+        groups: List<DiagramCluster>,
         direction: LayoutDirection,
+        phases: Map<String, Int>,
+        detail: com.lessplain.diagram.detail.DetailSize? = null,
+        summaries: Map<String, Int> = emptyMap(),
     ): UnderstandingGraphLayout {
-        val covered = specs.flatMapTo(hashSetOf()) { it.nodeIds }
-        val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
-        val groups = if (ungrouped.isEmpty()) specs else specs + DiagramCluster("@ungrouped", "其他步骤", ungrouped)
         val labels = structuralEdgeLabels(graph)
         val owner = groups.flatMap { group -> group.nodeIds.map { it to group.id } }.toMap()
         val nodesByGroup = graph.nodes.groupBy { owner[it.id] }
@@ -40,9 +40,10 @@ internal object ReadingClusterLayout {
         val capacities = portCapacity(graph)
         val contents = groups.associate { group ->
             val local = UnderstandingGraph(nodesByGroup[group.id].orEmpty(), edgesByGroup[group.id].orEmpty())
-            group.id to layoutClusterContent(local, group, direction, labels, capacities)
+            val count = summaries[group.id]
+            group.id to if (count == null) layoutClusterContent(local, group, direction, labels, capacities, detail)
+                else foldedContent(group, local.nodes.single(), count, capacities, direction)
         }
-        val phases = readingClusterPhases(graph, groups)
         val externalIds = external.mapTo(hashSetOf()) { it.id }
         val mainline = mainlineEdgeIds(graph)
         var best: UnderstandingGraphLayout? = null

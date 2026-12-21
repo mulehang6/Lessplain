@@ -24,7 +24,8 @@ internal class GraphControlIcon(private val kind: GraphControlIconKind) : Icon {
             g.translate(x, y)
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g.color = if (component?.isEnabled == false) UnderstandingUiStyle.disabledForeground
-                else UnderstandingUiStyle.controlForeground
+                else if (kind == GraphControlIconKind.DETAILS) UnderstandingUiStyle.graphSelection
+            else UnderstandingUiStyle.controlForeground
             g.stroke = BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
             when (kind) {
                 GraphControlIconKind.ZOOM_IN, GraphControlIconKind.ZOOM_OUT -> {

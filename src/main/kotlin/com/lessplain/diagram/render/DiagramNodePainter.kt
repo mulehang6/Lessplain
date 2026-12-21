@@ -51,9 +51,12 @@ internal object DiagramNodePainter {
         hoveredAction: DiagramNodeAction? = null,
         actions: DiagramActionAvailability = DiagramActionAvailability(),
         detailNodes: Set<String> = emptySet(),
+        expanded: com.lessplain.diagram.detail.FanContent? = null,
     ) {
+        expanded?.paint(g)
         g.font = DiagramTextMetrics.font()
         layout.nodes.values.forEach { placed ->
+            if (placed.bounds.isEmpty) return@forEach
             g.font = placed.font ?: DiagramTextMetrics.font()
             val bounds = placed.bounds
             val id = placed.node.id
@@ -94,6 +97,17 @@ internal object DiagramNodePainter {
             g.drawRoundRect(bounds.x.toInt(), bounds.y.toInt(), bounds.width.toInt(), bounds.height.toInt(),
                 UnderstandingUiStyle.NODE_ARC, UnderstandingUiStyle.NODE_ARC)
             g.color = textColor
+            // 展开时按最终宽度断行，再随节点缩放，避免文字在窄过渡帧中挤成一列。
+            if (placed.reveal < 1.0) {
+                val frame = g.create() as Graphics2D
+                try {
+                    frame.translate(bounds.x, bounds.y)
+                    frame.scale(placed.reveal, placed.reveal)
+                    val full = Rectangle2D.Double(0.0, 0.0, bounds.width / placed.reveal, bounds.height / placed.reveal)
+                    paintLabel(frame, placed.copy(bounds = full), id in branchIds)
+                } finally { frame.dispose() }
+                return@forEach
+            }
             paintLabel(g, placed, id in branchIds)
             if (id in detailNodes && (current || id == hovered)) {
                 paintAction(g, detailBounds(bounds), GraphControlIconKind.DETAILS, hoveredAction == DiagramNodeAction.DETAILS)

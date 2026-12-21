@@ -267,10 +267,18 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         selection.select(record, nodeId, navigateSource, staticPath, navigationState, activateSource)
     }
 
-    internal fun selectDetail(source: com.lessplain.core.graph.SourceNode, detail: com.lessplain.model.NodeDetail, navigate: Boolean) {
+    internal fun selectDetail(
+        source: com.lessplain.core.graph.SourceNode,
+        detail: com.lessplain.model.NodeDetail,
+        navigate: Boolean,
+        controls: com.lessplain.ide.inlay.DetailControls? = null,
+    ) {
         panelSession.beginNavigation()
-        selection.select(source.record, source.nodeId, navigateSource = navigate, activateSource = true, detail = detail)
+        selection.select(source.record, source.nodeId, navigateSource = navigate, activateSource = true, detail = detail, controls = controls)
     }
+
+    internal fun dismissDetail(detail: com.lessplain.model.NodeDetail, navigate: Boolean = false) =
+        selection.dismissDetail(detail, navigate)
 
     internal fun selectionChanged(recordId: String, nodeId: String?) {
         selectionListeners.forEach { listener ->
@@ -306,7 +314,8 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
             StaticExplorer(it.graph, browse?.staticPath.orEmpty(), browse?.nodeId, browse?.navigationState)
                 .apply { node?.id?.let(::synchronizeNode) }.path
         }.orEmpty()
-        return core.captureContext(record?.id, node?.id, source, staticPath)
+        val detail = target?.takeIf { it.revision == record?.revision && it.nodeId == node?.id }?.detail
+        return core.captureContext(record?.id, node?.id, source, staticPath, detail?.context)
     }
 
     internal fun refreshOpenDiagrams(recordId: String) = uiRead {

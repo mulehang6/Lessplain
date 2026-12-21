@@ -76,11 +76,20 @@ class LayersTest {
                     toggle.doClick(0)
                     assertTrue(tabs.isVisible)
                     val actions = tabs.components.filterIsInstance<javax.swing.JButton>()
-                    assertEquals(listOf("查找", "视角", "变更"), actions.map { it.text })
-                    actions[1].doClick(0)
+                    assertEquals(listOf("视角", "变更"), actions.map { it.text })
+                    actions[0].doClick(0)
                     val body = dock.components.last() as javax.swing.JPanel
                     assertTrue(body.isVisible)
                     val groupRow = body.components.first() as javax.swing.JPanel
+                    assertNull(diagram.inputMap.get(javax.swing.KeyStroke.getKeyStroke("ctrl F")))
+                    assertNotNull(diagram.layers.openEvidence)
+                    val all = (groupRow.components.last() as javax.swing.JPanel).components
+                        .filterIsInstance<javax.swing.JButton>().associateBy { it.text }
+                    assertFalse("折叠" in all || "展开" in all)
+                    all.getValue("全部收起").doClick(0)
+                    assertEquals(setOf("g", "h"), diagram.layers.folded.toSet())
+                    all.getValue("全部展开").doClick(0)
+                    assertTrue(diagram.layers.folded.isEmpty())
                     val selector = groupRow.components.first() as javax.swing.JComboBox<*>
                     diagram.layers.fold("h")
                     selector.selectedIndex = 1
@@ -92,7 +101,7 @@ class LayersTest {
                     assertEquals("目录", diagram.layers.mode)
                     diagram.layers.layoutChanged?.invoke()
                     assertTrue(body.isVisible)
-                    assertTrue(actions[1].isSelected)
+                    assertTrue(actions[0].isSelected)
                     toggle.doClick(0)
                     assertFalse(tabs.isVisible)
                     assertFalse(dock.components.last().isVisible)

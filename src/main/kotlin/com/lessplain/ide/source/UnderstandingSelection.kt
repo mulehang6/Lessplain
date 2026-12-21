@@ -8,6 +8,8 @@ import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.canvas.UnderstandingStorage
 import com.lessplain.ide.inlay.SourceInlayNavigation
+import com.lessplain.ide.inlay.DetailControls
+import com.lessplain.model.nodeDetails
 import com.lessplain.ide.inlay.SourceInsightMarker
 import com.lessplain.model.BrowseState
 import com.lessplain.model.UnderstandingRecord
@@ -68,6 +70,13 @@ internal class UnderstandingSelection(
     var sourceLocationMessage: String? = null
         private set
 
+    /** 只撤销发起这次阅读的画布，避免旧窗口关闭时清掉别处新打开的讲解。 */
+    fun dismissDetail(origin: com.lessplain.model.NodeDetail, navigate: Boolean) {
+        val target = captureTarget?.takeIf { it.detail === origin } ?: return
+        val record = storage.record(target.recordId) ?: return
+        select(record, target.nodeId, navigateSource = navigate)
+    }
+
     fun select(
         record: UnderstandingRecord,
         nodeId: String? = null,
@@ -76,6 +85,7 @@ internal class UnderstandingSelection(
         navigationState: com.lessplain.model.RouteNavigationState? = null,
         activateSource: Boolean = false,
         detail: com.lessplain.model.NodeDetail? = null,
+        controls: DetailControls? = null,
     ) {
         if (disposed || project.isDisposed) return
         val request = ++selectionGeneration
@@ -87,6 +97,8 @@ internal class UnderstandingSelection(
             select(current, nodeId, navigateSource, staticPath, navigationState, activateSource)
             return
         }
+        val readingChanged = detail != null || captureTarget?.detail != null
+        if (readingChanged) clear()
         captureTarget = CaptureTarget(record.id, nodeId, record.revision, detail)
         if (storage.browse(record.id) == null) {
             sourceSelection.cancel()
@@ -95,13 +107,13 @@ internal class UnderstandingSelection(
             selectionRead = service.readBackground({ storage.loadBrowse(record.id) }) { result ->
                 if (request == selectionGeneration) result.onSuccess { browse ->
                     storage.rememberBrowse(record.id, browse)
-                    applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource, detail)
+                    applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource, detail, controls, readingChanged)
                 }.onFailure {
                     captureTarget = activeRecordId?.let { id -> CaptureTarget(id, activeNodeId, activeRecordRevision ?: 0) }
                     service.storageFailed(it)
                 }
             }
-        } else applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource, detail)
+        } else applySelection(record, nodeId, navigateSource, staticPath, navigationState, activateSource, detail, controls, readingChanged)
     }
 
     private fun applySelection(
@@ -112,6 +124,8 @@ internal class UnderstandingSelection(
         navigationState: com.lessplain.model.RouteNavigationState?,
         activateSource: Boolean,
         detail: com.lessplain.model.NodeDetail?,
+        controls: DetailControls?,
+        readingChanged: Boolean,
     ) {
         val recordChanged = activeRecordId != record.id
         val previousNodeId = activeNodeId
@@ -157,7 +171,8 @@ internal class UnderstandingSelection(
                 )
             }
         }
-        if (!service.readOnly && (nodeId != null || repositoryBrowse?.nodeId != validNode ||
+        // 同一节点内翻步、换主题只影响本次阅读，路线不变时无需重复落盘。
+        if (!service.readOnly && (repositoryBrowse?.nodeId != validNode ||
                     repositoryBrowse?.staticPath.orEmpty() != selectedPath || repositoryBrowse?.navigationState != selectedNavigation)
         ) {
             storage.saveBrowse(
@@ -175,8 +190,9 @@ internal class UnderstandingSelection(
         captureTarget = CaptureTarget(record.id, validNode, record.revision, detail)
         activeRecordRevision = record.revision
         activeStaticPath = selectedPath
-        if (!selectionUnchanged) sourceLocationMessage = null
-        if (recordChanged || previousStaticPath != selectedPath) service.notifyChanged()
+        val clearMessage = sourceLocationMessage != null && (selectionChanged || readingChanged)
+        if (clearMessage) sourceLocationMessage = null
+        if (recordChanged || previousStaticPath != selectedPath || clearMessage) service.notifyChanged()
         if (selectionChanged) {
             sourceSelection.cancel()
             sourceScrollAnimation.cancel()
@@ -184,7 +200,7 @@ internal class UnderstandingSelection(
             sourceNavigation.cancelChoices()
             service.selectionChanged(record.id, validNode)
         }
-        if (detail == null && selectionUnchanged && sourceLocationMessage == null && !(activateSource && navigateSource)) return
+        if (!readingChanged && selectionUnchanged && sourceLocationMessage == null && !(activateSource && navigateSource)) return
         if (validNode != null) {
             val node = record.graph.nodes.first { it.id == validNode }
             val anchor = detail?.anchor ?: record.graph.sourceAnchor(node)
@@ -204,7 +220,16 @@ internal class UnderstandingSelection(
                 }) { result ->
                     val applied = result.fold(onSuccess = { resolution -> cancellationAwareResult {
                         val explorer = sourceNavigation.explorer(record, validNode)
+                        val pages = if (detail == null) record.graph.nodeDetails(validNode)[validNode] else null
                         val navigation = SourceInlayNavigation(
+                            enterDetail = pages?.let { topics -> {
+                                if (!disposed && service.isCurrent(record) && activeRecordId == record.id && activeNodeId == validNode) {
+                                    sourceNavigation.cancelChoices(record.id, validNode)
+                                    if (!graphStates.navigationSessions.enterDetail(record.id, validNode)) {
+                                        readInEditor(record, validNode, topics)
+                                    }
+                                }
+                            } },
                             canPrevious = explorer.canPrevious,
                             canNext = explorer.canNext,
                             previous = { sourceNavigation.previous(record.id, validNode) },
@@ -218,9 +243,17 @@ internal class UnderstandingSelection(
                                 }
                             },
                         )
+                        val binding = SourceNodeBinding(record.id, record.revision, validNode, node.label, selectedPath.toList())
+                        val reading = detail?.let { step ->
+                            com.lessplain.ide.inlay.DetailReading(step, controls, if (service.readOnly) null else { editor, button ->
+                                service.contentActions.sourceQuestions.show(
+                                    editor, binding.copy(detail = step.context), step.anchor, button,
+                                )
+                            })
+                        }
                         val located = sourceHints.show(
-                            anchor, resolution, detail?.description ?: node.label, navigation,
-                            SourceNodeBinding(record.id, record.revision, validNode, node.label, selectedPath.toList())
+                            anchor, resolution, detail?.title ?: node.label, navigation,
+                            binding, reading,
                         )
                         if (navigateSource && nodeId != null && located?.offset != null) {
                             navigateToSource(project, anchor, sourceScrollAnimation, located, resolution.file, requestFocus = detail == null)
@@ -228,12 +261,13 @@ internal class UnderstandingSelection(
                         }
                         sourceEvidenceMessage(located)
                     } }, onFailure = { Result.failure(it) })
+                    val previousMessage = sourceLocationMessage
                     applied.onSuccess { sourceLocationMessage = it }
                         .onFailure { failure ->
                             service.logSourceFailure(record.id, validNode, failure)
                             sourceLocationMessage = "源码定位失败：${failure.message ?: "未知错误"}"
                         }
-                    if (sourceLocationMessage != null) service.notifyChanged()
+                    if (sourceLocationMessage != previousMessage) service.notifyChanged()
                 }
             }
         } else {
@@ -244,6 +278,26 @@ internal class UnderstandingSelection(
                 }
             }
         }
+    }
+
+    /** 图窗口隐藏时也可以阅读，按主题记住步骤，不强制打开窗口或改变图历史。 */
+    private fun readInEditor(record: UnderstandingRecord, nodeId: String, pages: List<com.lessplain.model.DetailPage>) {
+        val positions = IntArray(pages.size)
+        fun read(topic: Int, index: Int) {
+            val step = pages.getOrNull(topic)?.steps?.getOrNull(index)?.copy() ?: return
+            positions[topic] = index
+            fun current() = captureTarget?.detail === step && service.isCurrent(record)
+            select(record, nodeId, detail = step, controls = DetailControls(
+                topic, pages.size,
+                move = { if (current()) read(topic, index + it) },
+                switch = { delta ->
+                    val next = topic + delta
+                    if (current() && next in positions.indices) read(next, positions[next])
+                },
+                exit = { if (current()) select(record, nodeId) },
+            ))
+        }
+        read(0, 0)
     }
 
     fun refreshSourceMarkers() = sourceHints.refreshOpenEditors()

@@ -39,7 +39,8 @@ internal class DiagramMouseInteraction(
         diagram.overlays.pressed(event.point)
         if (diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
             diagram.noteActionAt(event.point) == null && diagram.detailActionAt(event.point) == null) {
-            if (diagram.layers.perspective == null) draggedNodeId = diagram.draggableNodeAt(event.point)
+            if (diagram.layers.perspective == null && diagram.details.node == null && diagram.layers.compactIds.isEmpty())
+                draggedNodeId = diagram.draggableNodeAt(event.point)
         }
         dragged = false
     }
@@ -78,9 +79,11 @@ internal class DiagramMouseInteraction(
             val questionNode = diagram.questionActionAt(event.point)
             val noteNode = diagram.noteActionAt(event.point)
             val detailNode = diagram.detailActionAt(event.point)
+            val fold = diagram.clusterFoldAt(event.point)
             val origin = diagram.clusterQuestionAt(event.point)
             val titleEdit = diagram.clusterEditAt(event.point)
-            if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
+            if (fold != null) diagram.layers.fold(fold)
+            else if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
             else if (titleEdit != null) diagram.titleCallbacks.toList().forEach { it(titleEdit) }
             else if (noteNode != null) {
                 if (diagram.hasNodeNote(noteNode)) {
@@ -88,10 +91,12 @@ internal class DiagramMouseInteraction(
                 } else diagram.addNoteCallbacks.toList().forEach { it(noteNode) }
             }
             else if (detailNode != null) diagram.details.open(detailNode)
+            else if (diagram.details.click(event.point)) event.consume()
             else if (copyNode != null) diagram.copyCallbacks.toList().forEach { it(copyNode) }
             else if (questionNode != null) diagram.questionCallbacks.toList().forEach { it(questionNode) }
             else {
                 val node = diagram.nodeAt(event.point)
+                if (diagram.details.node != null) diagram.details.dismiss()
                 val edge = diagram.candidateEdgeAt(event.point)
                 if (edge != null) diagram.routeNavigation?.selectCandidateEdge(edge)
                 else if (node != null) diagram.selectUnderstandingNode(node, notify = true)
@@ -111,7 +116,8 @@ internal class DiagramMouseInteraction(
 
     override fun mouseClicked(event: MouseEvent) {
         if (event.button == MouseEvent.BUTTON1 && event.clickCount == 2) {
-            if (diagram.clusterQuestionAt(event.point) != null || diagram.clusterEditAt(event.point) != null) return
+            if (diagram.clusterFoldAt(event.point) != null || diagram.clusterQuestionAt(event.point) != null ||
+                diagram.clusterEditAt(event.point) != null) return
             val edge = diagram.edgeAt(event.point)
             if (edge != null && diagram.edgeLabelCallbacks.isNotEmpty()) {
                 diagram.edgeLabelCallbacks.toList().forEach { it(edge.id) }; event.consume(); return
@@ -124,6 +130,7 @@ internal class DiagramMouseInteraction(
     }
 
     override fun mouseMoved(event: MouseEvent) {
+        val detail = diagram.details.hover(event.point)
         val hover = diagram.hoverNodeAt(event.point)
         val oldHover = diagram.hoveredNodeId
         val oldAction = diagram.hoveredAction
@@ -143,12 +150,13 @@ internal class DiagramMouseInteraction(
         }
         diagram.overlays.moved(event.point)
         if (oldHover != hover || oldAction != diagram.hoveredAction) diagram.repaint()
-        diagram.cursor = if (edge != null || hover != null || diagram.hoveredAction != null ||
-            diagram.clusterTitleAt(event.point) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+        diagram.cursor = if (detail || edge != null || hover != null || diagram.hoveredAction != null ||
+            diagram.clusterFoldAt(event.point) != null || diagram.clusterTitleAt(event.point) != null) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         else Cursor.getDefaultCursor()
     }
 
     override fun mouseExited(event: MouseEvent) {
+        diagram.details.hover(null)
         diagram.layers.hoveredLink = null
         diagram.hoveredNodeId = null
         diagram.hoveredAction = null
@@ -160,6 +168,11 @@ internal class DiagramMouseInteraction(
         if (event.isConsumed || event.preciseWheelRotation == 0.0) return
         diagram.cameraTimer.stop()
         diagram.layers.hoveredLink = null
+        if (!event.isControlDown && !event.isShiftDown &&
+            diagram.details.scroll(event.point, event.preciseWheelRotation.compareTo(0.0))) {
+            event.consume()
+            return
+        }
         if (event.isControlDown) {
             val before = diagram.screenToWorld(event.point)
             diagram.zoom *= 1.12.pow(-event.preciseWheelRotation)

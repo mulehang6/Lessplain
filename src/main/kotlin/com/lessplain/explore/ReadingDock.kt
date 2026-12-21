@@ -6,8 +6,8 @@ import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.interaction.focusCluster
+import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.model.sourceAnchor
 import java.awt.*
 import java.awt.datatransfer.StringSelection
 import java.awt.event.*
@@ -51,14 +51,12 @@ internal class ReadingDock(
                 refresh()
             }
             b.toolTipText = when (label) {
-                "查找" -> "在当前图查节点、分组和路径 · Ctrl+F"
                 "视角" -> "切换分组方式、折叠和小地图"
                 else -> "比较两个 Git 版本，追到调用方与测试"
             }
             actions[b] = label
             tabs.add(b)
         }
-        tab("查找", AllIcons.Actions.Find, ::find)
         tab("视角", AllIcons.Actions.GroupBy, ::views)
         if (!combined) {
             tab("变更", AllIcons.Actions.Diff) { revisions() }
@@ -69,15 +67,6 @@ internal class ReadingDock(
             add(tabs, BorderLayout.CENTER)
         }, BorderLayout.NORTH)
         add(body, BorderLayout.CENTER)
-        diagram.getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ctrl F"), "lessplain-search")
-        diagram.actionMap.put("lessplain-search", object : AbstractAction() {
-            override fun actionPerformed(e: ActionEvent) {
-                clear()
-                tabs.isVisible = true
-                page = "查找"
-                find()
-            }
-        })
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "close")
         actionMap.put("close", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) {
@@ -86,10 +75,18 @@ internal class ReadingDock(
                 diagram.requestFocusInWindow()
             }
         })
+        if (!combined) layers.openEvidence = { id ->
+            clear()
+            diagram.selectUnderstandingNode(id)
+            tabs.isVisible = true
+            page = "查证据"
+            materials(false)
+        }
         val evidence = diagram.onNodeSelected { if (page == "查证据") materials(false) }
         layers.layoutChanged = { if (page == "视角") views() }
         layers.closeDock = {
             layers.layoutChanged = null
+            layers.openEvidence = null
             evidence.close()
             job?.close()
             generation++
@@ -97,7 +94,7 @@ internal class ReadingDock(
     }
 
     override fun doLayout() {
-        val compact = width < JBUI.scale(if (actions.size == 3) 350 else 265)
+        val compact = width < JBUI.scale(if (actions.size == 2) 265 else 180)
         actions.forEach { (b, text) ->
             val name = if (compact) "" else text
             if (b.text != name) b.text = name
@@ -166,48 +163,6 @@ internal class ReadingDock(
         }
     }
 
-    private fun find() {
-        val field = JTextField()
-        val graph = record.graph
-        val items = graph.nodes.map { node ->
-            val cluster = diagram.clusters.firstOrNull { node.id in it.nodeIds }
-            node.id to listOfNotNull(node.label, cluster?.title, graph.sourceAnchor(node)?.path).joinToString("   ·   ")
-        }
-        val model = DefaultListModel<String>()
-        val list = rows(model)
-        var matches = items
-        fun search() {
-            matches = items.filter { it.second.contains(field.text.trim(), true) }
-            model.clear()
-            model.addAll(matches.map { it.second })
-            list.selectedIndex = 0
-        }
-        fun open() {
-            val id = matches.getOrNull(list.selectedIndex)?.first ?: return
-            clear()
-            layers.jump(id)
-        }
-        list.open(::open)
-        field.onText(::search)
-        field.addActionListener { open() }
-        field.addKeyListener(object : KeyAdapter() {
-            override fun keyPressed(e: KeyEvent) {
-                if (e.keyCode in setOf(KeyEvent.VK_UP, KeyEvent.VK_DOWN) && matches.isNotEmpty()) {
-                    list.selectedIndex = (list.selectedIndex + if (e.keyCode == KeyEvent.VK_DOWN) 1 else -1)
-                        .coerceIn(matches.indices)
-                    list.ensureIndexIsVisible(list.selectedIndex)
-                }
-            }
-        })
-        search()
-        val locate = button("定位") { open() }
-        val searchRow = if (!combined)
-            row(field, locate, button("查证据") { page = "查证据"; materials(false) })
-        else row(field, locate)
-        showContent(scroller(list), top = searchRow)
-        SwingUtilities.invokeLater { field.requestFocusInWindow() }
-    }
-
     private fun views() {
         val groups = diagram.clusters
         val choices = groupChoices(groups, if (layers.perspective == null) record.graph.clusters else emptyList())
@@ -234,19 +189,19 @@ internal class ReadingDock(
         val modes = buttons(*listOf("原图", "目录", "文件", "流程角色").map { name ->
             button(name) { layers.regroup(name) }.apply { isSelected = name == layers.mode }
         }.toTypedArray())
-        val fold = button("折叠") { choices.getOrNull(selector.selectedIndex)?.ids?.forEach(layers::fold) }
-        val expand = button("展开") { choices.getOrNull(selector.selectedIndex)?.ids?.forEach(layers::unfold) }
-        expand.isEnabled = groups.isNotEmpty()
-        fold.isEnabled = groups.isNotEmpty()
+        val foldAll = button("全部收起") { layers.foldAll() }
+        val expandAll = button("全部展开") {
+            automatic.isSelected = false
+            layers.expandAll()
+        }
+        foldAll.isEnabled = groups.isNotEmpty()
+        expandAll.isEnabled = groups.isNotEmpty()
         val links = button("跨组连线") {
             connections(choices.getOrNull(selector.selectedIndex)?.ids.orEmpty(), ::views)
         }.apply {
             isEnabled = diagram.layout.connections.isNotEmpty()
-            toolTipText = "选择一条连线，查看两端的分组与源码节点"
+            toolTipText = "列出进出所选分组的连线，可查看全线或跳到起点、终点"
         }
-        showContent(row(selector, fold, expand, button("全部展开") {
-            automatic.isSelected = false
-            layers.expandAll()
-        }), buttons(links, map, automatic), modes)
+        showContent(row(selector, foldAll, expandAll), buttons(links, map, automatic), modes)
     }
 }

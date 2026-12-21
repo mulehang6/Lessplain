@@ -9,6 +9,7 @@ import com.lessplain.diagram.interaction.setDraftNoteNodes
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.canvas.CanvasDraftHost
 import com.lessplain.ide.canvas.GraphLayerKey
+import com.lessplain.ide.inlay.DetailControls
 import com.lessplain.model.UnderstandingRecord
 
 internal fun UnderstandingDiagram.bindContentActions(
@@ -23,7 +24,15 @@ internal fun UnderstandingDiagram.bindContentActions(
     val actions = service.contentActions
     actions.attachCanvas(this, draftHost)
     val subscriptions = listOf(
-        details.bind(source) { origin, row -> service.selectDetail(origin, row, !navigationPinned) },
+        details.bind(source, service::dismissDetail) { origin, row ->
+            service.selectDetail(origin, row, !navigationPinned, DetailControls(
+                topic = details.fileIndex,
+                topics = details.topicCount,
+                move = { details.moveStep(row, it) },
+                switch = { details.moveTopic(row, it) },
+                exit = { details.closeReading(row) },
+            ))
+        },
         bindQuestionOrigins(service, titleRecord, clusterSource, draftHost.editor),
         bindPendingQuestionHandoff(service),
         bindNodeQuestionCounts(service, source, onStaleSource),

@@ -20,6 +20,7 @@ internal data class DiagramLayoutInput(
     companion object {
         fun prepare(graph: UnderstandingGraph, direction: LayoutDirection,
             labels: Map<String, String> = structuralEdgeLabels(graph),
+            detail: com.lessplain.diagram.detail.DetailSize? = null,
         ): DiagramLayoutInput {
             val questionIndex = graph.edges.isEmpty() && graph.nodes.all { it.kind == "question" }
             val branches = graph.branchNodeIds()
@@ -27,7 +28,7 @@ internal data class DiagramLayoutInput(
             return DiagramLayoutInput(graph, direction,
                 graph.nodes.associate {
                     val size = DiagramTextMetrics.nodeSize(it.label, questionIndex, it.id in branches, font)
-                    it.id to size
+                    it.id to if (detail?.node == it.id) detail.reserve(size) else size
                 },
                 labels,
                 nodeFont = font,

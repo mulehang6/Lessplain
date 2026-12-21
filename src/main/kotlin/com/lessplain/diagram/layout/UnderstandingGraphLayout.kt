@@ -1,5 +1,6 @@
 package com.lessplain.diagram.layout
 
+import com.lessplain.diagram.detail.DetailSize
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
 import com.lessplain.diagram.routing.routeMovedEdges
@@ -13,15 +14,60 @@ internal fun layoutUnderstandingClusters(
     graph: UnderstandingGraph,
     clusters: List<DiagramCluster>,
     direction: LayoutDirection = LayoutDirection.VERTICAL,
-): UnderstandingGraphLayout = ReadingClusterLayout.layout(graph, clusters, direction)
+    detail: DetailSize? = null,
+    folded: Set<String> = emptySet(),
+): UnderstandingGraphLayout {
+    val covered = clusters.flatMapTo(hashSetOf()) { it.nodeIds }
+    val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
+    val groups = if (ungrouped.isEmpty()) clusters else clusters + DiagramCluster("@ungrouped", "其他步骤", ungrouped)
+    val phases = readingClusterPhases(graph, groups)
+    if (folded.isEmpty()) return ReadingClusterLayout.layout(graph, groups, direction, phases, detail).attachBranches(graph, detail)
+    return layoutFoldedGroups(graph, groups, folded) { visible, frames, summaries ->
+        ReadingClusterLayout.layout(visible, frames, direction, phases, detail, summaries).attachBranches(visible, detail)
+    }
+}
 
 /** 独立图的布局入口。 */
 internal fun layoutUnderstandingGraph(
     graph: UnderstandingGraph,
     direction: LayoutDirection = LayoutDirection.VERTICAL,
+    detail: DetailSize? = null,
 ): UnderstandingGraphLayout {
-    val input = DiagramLayoutInput.prepare(graph, direction)
-    return directClusterLayout(reserveDiagramPorts(input, portCapacity(graph))) ?: ElkGraphLayoutAdapter.layout(input)
+    val input = DiagramLayoutInput.prepare(graph, direction, detail = detail)
+    val layout = directClusterLayout(reserveDiagramPorts(input, portCapacity(graph))) ?: ElkGraphLayoutAdapter.layout(input)
+    return layout.attachBranches(graph, detail)
+}
+
+/** 临时占位只参与分组排版。恢复原节点后重新布线，避开分支列并连接真实端口。 */
+private fun UnderstandingGraphLayout.attachBranches(graph: UnderstandingGraph, detail: DetailSize?): UnderstandingGraphLayout {
+    if (detail == null) return this
+    val placed = nodes[detail.node] ?: return this
+    val reserved = placed.bounds
+    val root = Rectangle2D.Double(reserved.maxX - detail.rootWidth, reserved.centerY - detail.rootHeight / 2,
+        detail.rootWidth, detail.rootHeight)
+    // 单列流程以真实节点为中轴。若仍按占位框居中，出线会折回左侧并压住细讲。
+    val group = clusters.firstOrNull { detail.node in it.nodeIds }?.nodeIds ?: nodes.keys
+    val aligned = group.all { id ->
+        val box = nodes.getValue(id).bounds
+        box.width <= reserved.width && kotlin.math.abs(box.centerX - reserved.centerX) < 0.5
+    }
+    val actual = nodes.mapValues { (id, item) ->
+        val box = item.bounds
+        when {
+            id == detail.node -> placed.copy(bounds = root)
+            aligned && id in group -> {
+                val x = minOf(root.centerX - box.width / 2, reserved.maxX - box.width)
+                item.copy(bounds = Rectangle2D.Double(x, box.y, box.width, box.height))
+            }
+            else -> item
+        }
+    }
+    // 连线也占空间，主图不得从原节点左侧穿过扇形分支。
+    val branches = detail.area(root).apply { width = detail.extension - 1.0 }
+    val routed = routeMovedEdges(this, actual, mainlineEdgeIds(graph), listOf(branches))
+    val outer = Rectangle2D.Double().also { it.setRect(bounds) }
+    routed.forEach { outer.add(it.paintBounds) }
+    return copy(nodes = actual, edges = routed, bounds = outer)
 }
 
 /** 节点拖动后重新布线，保留自动布局作为整理时的恢复依据。 */

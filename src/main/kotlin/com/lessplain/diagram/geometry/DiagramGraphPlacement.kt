@@ -8,7 +8,12 @@ import java.awt.geom.Rectangle2D
 internal enum class LayoutDirection { VERTICAL, HORIZONTAL }
 
 /** 节点携带布局时的字体快照，测量和绘制必须使用同一字体。 */
-internal data class PlacedNode(val node: GraphNode, val bounds: Rectangle2D.Double, val font: java.awt.Font? = null)
+internal data class PlacedNode(
+    val node: GraphNode,
+    val bounds: Rectangle2D.Double,
+    val font: java.awt.Font? = null,
+    val reveal: Double = 1.0,
+)
 
 internal data class PlacedEdge(
     val edge: GraphEdge,
@@ -46,4 +51,5 @@ internal data class PlacedCluster(
     val bounds: Rectangle2D.Double,
     val nodeIds: Set<String> = emptySet(),
     val textLayout: ClusterTextLayout = DiagramClusterText.measure(title, bounds.width),
+    val compact: Boolean = false,
 )

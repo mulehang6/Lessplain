@@ -49,7 +49,7 @@ abstract class LessplainToolsSupport : McpToolset {
 
     protected fun importContext(service: GraphInputs, context: UnderstandingContext, question: String = ""): FrozenContext {
         val sources = context.anchor?.let { listOf(service.registerFrozen(it).id) }.orEmpty()
-        return service.saveContext(FrozenContext(context.token, question, sources, context.token, createdAt = context.createdAt))
+        return service.saveContext(FrozenContext(context.token, question, sources, context.token, createdAt = context.createdAt, detail = context.detail))
     }
 
     protected fun graphResult(service: GraphInputs, record: UnderstandingRecord, checkSources: Boolean = false): Map<String, Any?> {
@@ -63,7 +63,7 @@ abstract class LessplainToolsSupport : McpToolset {
         val anchors = snapshots.keys.associateBy { snapshots.getValue(it).id }
         fun register(anchor: SourceAnchor): String = snapshots.getValue(anchor).id
         val graph = GraphInput(
-            record.graph.nodes.map { NodeInput(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.citation) },
+            record.graph.nodes.map { NodeInput(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.citation, it.detailFiles) },
             record.graph.edges.map { EdgeInput(it.id, it.from, it.to, it.summary.orEmpty(), it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred) },
             record.graph.evidence.map { EvidenceInput(it.id, register(it.anchor), it.note, it.dependencies.map(::register)) },
             record.graph.clusters.map { ClusterInput(it.id, it.title, it.nodeIds, it.parents) },
