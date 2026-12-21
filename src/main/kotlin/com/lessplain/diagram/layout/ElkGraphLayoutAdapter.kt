@@ -126,6 +126,8 @@ internal object ElkGraphLayoutAdapter {
     }
 }
 
+internal const val GRAPH_MARGIN = 95.0
+
 internal fun graphBounds(nodes: Collection<PlacedNode>, edges: List<PlacedEdge>): Rectangle2D.Double {
     val bounds = Rectangle2D.Double()
     nodes.firstOrNull()?.bounds?.let(bounds::setRect)
@@ -134,5 +136,6 @@ internal fun graphBounds(nodes: Collection<PlacedNode>, edges: List<PlacedEdge>)
         bounds.add(edge.paintBounds)
     }
     if (nodes.isEmpty()) bounds.setRect(0.0, 0.0, 220.0, 72.0)
-    return Rectangle2D.Double(bounds.x - 95, bounds.y - 95, bounds.width + 190, bounds.height + 190)
+    return Rectangle2D.Double(bounds.x - GRAPH_MARGIN, bounds.y - GRAPH_MARGIN,
+        bounds.width + 2 * GRAPH_MARGIN, bounds.height + 2 * GRAPH_MARGIN)
 }

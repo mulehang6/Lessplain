@@ -34,7 +34,8 @@ internal fun layoutUnderstandingGraph(
     detail: DetailSize? = null,
 ): UnderstandingGraphLayout {
     val input = DiagramLayoutInput.prepare(graph, direction, detail = detail)
-    val layout = directClusterLayout(reserveDiagramPorts(input, portCapacity(graph))) ?: ElkGraphLayoutAdapter.layout(input)
+    val reserved = reserveDiagramPorts(input, portCapacity(graph))
+    val layout = directClusterLayout(reserved) ?: bypassLayout(reserved) ?: ElkGraphLayoutAdapter.layout(input)
     return layout.attachBranches(graph, detail)
 }
 
@@ -108,9 +109,7 @@ internal fun positionUnderstandingNodes(
     nodes.values.forEach { bounds.add(it.bounds) }
     edges.forEach { bounds.add(it.paintBounds) }
     clusters.forEach { bounds.add(it.bounds) }
-    bounds.setRect(bounds.x - MARGIN, bounds.y - MARGIN,
-        bounds.width + MARGIN * 2, bounds.height + MARGIN * 2)
+    bounds.setRect(bounds.x - GRAPH_MARGIN, bounds.y - GRAPH_MARGIN,
+        bounds.width + GRAPH_MARGIN * 2, bounds.height + GRAPH_MARGIN * 2)
     return UnderstandingGraphLayout(nodes, edges, bounds, clusters)
 }
-
-private const val MARGIN = 95.0

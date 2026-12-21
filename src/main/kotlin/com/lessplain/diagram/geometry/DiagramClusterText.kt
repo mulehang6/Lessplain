@@ -50,6 +50,10 @@ internal object DiagramClusterText {
     private fun wrap(value: String, width: Int, measure: (String) -> Int): List<String> {
         val lines = mutableListOf<String>()
         value.split('\n').forEach { paragraph ->
+            if (measure(paragraph) <= width) {
+                lines += paragraph
+                return@forEach
+            }
             val current = StringBuilder()
             paragraph.codePoints().forEach { point ->
                 val char = String(Character.toChars(point))

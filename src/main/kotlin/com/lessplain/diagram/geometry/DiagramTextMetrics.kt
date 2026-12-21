@@ -39,6 +39,11 @@ internal object DiagramTextMetrics {
             val metrics = metrics(font)
             buildList {
                 text.split('\n').forEach { paragraph ->
+                    // 完整一行能放下时无需创建分词器或逐词重新测量前缀。
+                    if (metrics.stringWidth(paragraph) <= width) {
+                        add(paragraph.trim())
+                        return@forEach
+                    }
                     val breaks = BreakIterator.getLineInstance(Locale.ROOT).apply { setText(paragraph) }
                     var start = breaks.first()
                     var end = breaks.next()
