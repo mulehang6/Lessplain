@@ -115,7 +115,7 @@ private fun splitJoinLayout(input: DiagramLayoutInput): UnderstandingGraphLayout
 }
 
 /** 沿阅读方向计算间距，绘制前换回画布坐标，文字始终保持正向。 */
-private class BranchAxes(private val input: DiagramLayoutInput) {
+internal class BranchAxes(private val input: DiagramLayoutInput) {
     val vertical = input.direction == LayoutDirection.VERTICAL
     private val labels = input.graph.edges.mapNotNull { edge ->
         input.edgeLabels[edge.id]?.let { edge.id to DiagramTextMetrics.edgeLabelSize(it) }

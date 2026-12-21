@@ -25,10 +25,10 @@ internal fun repairEdgeRoutes(
         .thenBy { it.edge.id !in mainlineIds }.thenBy { it.edge.id })
     val rank = ordered.mapIndexed { index, edge -> edge.edge.id to index }.toMap()
     val scene = EdgeRoutingObstacles(nodes.values, obstacles, edgeObstacles, laneGap, minimumSharedRun, clusterBorders)
-    edges.forEach(scene::add)
     val affected = movedEdgeIds.toMutableSet()
     // 所有边已分为固定与待重排两组时，扫描旧的临时路线没有意义。
     val classified = ordered.all { it.edge.id in stableEdgeIds || it.edge.id in movedEdgeIds }
+    for (edge in edges) if (!classified || edge.edge.id !in affected) scene.add(edge)
     if (!classified) ordered.forEach { edge ->
         if (edge.edge.id in stableEdgeIds) return@forEach
         if (scene.crossesNode(edge) || scene.labelCrossesNode(edge) ||
@@ -38,7 +38,7 @@ internal fun repairEdgeRoutes(
         }
     }
     if (affected.isEmpty()) return edges
-    affected.forEach(scene::remove)
+    if (!classified) affected.forEach(scene::remove)
     val router = LocalEdgeRouter(nodes, ordered, obstacles, edgeObstacles, fixedPorts)
     val repaired = hashMapOf<String, PlacedEdge>()
     val byId = ordered.associateBy { it.edge.id }
@@ -48,7 +48,7 @@ internal fun repairEdgeRoutes(
         val edge = byId.getValue(id)
         val result = router.route(edge, scene, edge.edge.id in movedEdgeIds)
         // 强制路线可能要求邻近连线让出通道，仅扩大对应的局部集合。
-        scene.conflicts(result).filter { it !in affected && it !in stableEdgeIds }.forEach { other ->
+        if (!classified) scene.conflicts(result).filter { it !in affected && it !in stableEdgeIds }.forEach { other ->
             affected.add(other)
             scene.remove(other)
             pending.add(other)

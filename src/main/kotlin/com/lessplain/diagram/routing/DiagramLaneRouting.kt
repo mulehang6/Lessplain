@@ -34,14 +34,18 @@ internal fun refineClusterLanes(
         clusterBorderBounds(clusters, edges))
     val current = edges.associateByTo(linkedMapOf()) { it.edge.id }
     edges.forEach(scene::add)
-    val router = LocalEdgeRouter(nodes, edges.sortedBy { it.edge.id }, extras, forbidden, ports)
+    val router by lazy(LazyThreadSafetyMode.NONE) {
+        LocalEdgeRouter(nodes, edges.sortedBy { it.edge.id }, extras, forbidden, ports)
+    }
     val order = ports.keys.sorted()
-    repeat(3) { pass ->
+    for (pass in 0..2) {
         var changed = false
+        var conflict = false
         for (id in if (pass % 2 == 0) order else order.reversed()) {
             val original = current.getValue(id)
             val before = scene.collisionCost(original)
             if (before == 0.0) continue
+            conflict = true
             scene.remove(id)
             val replacement = router.route(original, scene, moved = true)
             if (scene.collisionCost(replacement) < before) {
@@ -50,21 +54,22 @@ internal fun refineClusterLanes(
             }
             scene.add(current.getValue(id))
         }
-        if (!changed) return edges.map { current.getValue(it.edge.id) }
+        if (!conflict) return if (pass == 0) edges else current.values.toList()
+        if (!changed) break
     }
-    return edges.map { current.getValue(it.edge.id) }
+    return rerouteClusterConflicts(nodes, current.values.toList(), clusters, ports, scene)
 }
 
 /** 同时释放冲突边再交换布线顺序，避免两条线互相占住唯一的局部通道。 */
-internal fun rerouteClusterConflicts(
+private fun rerouteClusterConflicts(
     nodes: Map<String, PlacedNode>,
     edges: List<PlacedEdge>,
     clusters: List<PlacedCluster>,
     ports: Map<String, DiagramEdgePorts>,
+    originalScene: EdgeRoutingObstacles,
 ): List<PlacedEdge> {
     fun scene() = EdgeRoutingObstacles(nodes.values, clusterRoutingObstacles(clusters),
         unrelatedClusterObstacles(clusters, edges), DIAGRAM_LANE_GAP, 0.01, clusterBorderBounds(clusters, edges))
-    val originalScene = scene().apply { edges.forEach(::add) }
     val affected = edges.filter { it.edge.id in ports && originalScene.collisionCost(it) > 0 }.map { it.edge.id }.sorted()
     if (affected.isEmpty()) return edges
     var best = edges

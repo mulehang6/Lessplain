@@ -30,7 +30,7 @@ internal fun layoutClusterContent(
     detail: com.lessplain.diagram.detail.DetailSize? = null,
 ): DiagramClusterContent {
     val input = reserveDiagramPorts(DiagramLayoutInput.prepare(graph, direction, labels = labels, detail = detail), capacities)
-    val layout = directClusterLayout(input) ?: ElkGraphLayoutAdapter.layout(input, separateLanes = true)
+    val layout = ClusterLayoutCache.layout(input)
     val content = Rectangle2D.Double().apply {
         layout.nodes.values.firstOrNull()?.bounds?.let(::setRect)
         layout.nodes.values.drop(1).forEach { add(it.bounds) }

@@ -100,6 +100,10 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     init {
         storage.initialize()
+        // 与材料加载并行解析中英文字体，避免首次直接打开画布才开始查找后备字体。
+        readBackground({ DiagramTextMetrics.prepare() }) { result ->
+            result.onFailure { log.debug("图表字体准备失败", it) }
+        }
         val restoreGeneration = panelSession.navigationGeneration
         SwingUtilities.invokeLater {
             if (!disposed && !project.isDisposed) {
@@ -180,18 +184,12 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     }
 
     internal val preparedLayout = PreparedClusterLayout()
-    private val fontsRequested = java.util.concurrent.atomic.AtomicBoolean()
 
-    /** 仅预排首页第一张图或刚收到的分组图，普通图只初始化字体。 */
+    /** 只预排首页首张分组图或刚收到的分组图。 */
     internal fun prepareLayout(record: UnderstandingRecord?, width: Int = 0) {
-        if (disposed || project.isDisposed) return
-        val prepare = if (record != null && record.parentId == null && record.graph.clusters.isNotEmpty()) {
-            val preference = graphStates.get(GraphLayerKey(record.id)).layoutPreference
-            preparedLayout.offer(record, preference.directionFor(width)) ?: return
-        } else {
-            if (!fontsRequested.compareAndSet(false, true)) return
-            DiagramTextMetrics::prepare
-        }
+        if (disposed || project.isDisposed || record == null || record.parentId != null || record.graph.clusters.isEmpty()) return
+        val preference = graphStates.get(GraphLayerKey(record.id)).layoutPreference
+        val prepare = preparedLayout.offer(record, preference.directionFor(width)) ?: return
         readBackground(prepare) { result -> result.onFailure { log.debug("图布局初始化失败", it) } }
     }
 

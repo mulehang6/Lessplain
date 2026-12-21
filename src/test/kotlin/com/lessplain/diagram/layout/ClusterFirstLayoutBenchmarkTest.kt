@@ -31,12 +31,14 @@ class ClusterFirstLayoutBenchmarkTest {
         val opened = record.copy(graph = reloaded.copy(clusters = grouped.clusters))
         val setup = measureNanoTime { requireNotNull(prepared.offer(record, direction)).invoke() }
         val start = System.nanoTime()
-        val layout = requireNotNull(prepared.take(opened, direction))
+        val layout = requireNotNull(prepared.lookup(opened, direction))
         val crossings = layout.crossings.size
         val elapsed = System.nanoTime() - start
         assertEquals(graph.edges.size, layout.edges.size)
         assertTrue(crossings <= 18)
-        val report = "mode=history prepareMs=${setup / 1e6} handoffMs=${elapsed / 1e6} crossings=$crossings"
+        val reopen = measureNanoTime { check(layout === prepared.lookup(opened, direction)) }
+        val report = "mode=history prepareMs=${setup / 1e6} handoffMs=${elapsed / 1e6} " +
+            "reopenMs=${reopen / 1e6} crossings=$crossings"
         val output = Path.of("build", "reports", "cluster-first-history.txt")
         Files.createDirectories(output.parent)
         Files.writeString(output, report + "\n")

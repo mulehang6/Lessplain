@@ -16,6 +16,6 @@ internal fun createUnderstandingDiagram(
     val groups = record.rootClusters()
     if (prepared == null || groups.isEmpty()) return UnderstandingDiagram(record, initialState, groups)
     return UnderstandingDiagram(record, initialState, groups) { direction ->
-        prepared.take(record, direction) ?: layoutUnderstandingClusters(record.graph, groups, direction)
+        prepared.lookup(record, direction) ?: layoutUnderstandingClusters(record.graph, groups, direction)
     }
 }

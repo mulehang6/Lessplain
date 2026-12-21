@@ -14,7 +14,6 @@ import com.lessplain.diagram.routing.clusterRoutingObstacles
 import com.lessplain.diagram.routing.refineClusterLanes
 import com.lessplain.diagram.routing.improveClusterRoutes
 import com.lessplain.diagram.routing.repairEdgeRoutes
-import com.lessplain.diagram.routing.rerouteClusterConflicts
 import com.lessplain.diagram.routing.unrelatedClusterObstacles
 import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
@@ -69,7 +68,7 @@ internal object ReadingClusterLayout {
                 edgeObstacles = unrelatedClusterObstacles(clusters, edges),
                 stableEdgeIds = internal.keys, laneGap = DIAGRAM_LANE_GAP, minimumSharedRun = 0.01,
                 fixedPorts = ports, clusterBorders = clusterBorderBounds(clusters, edges))
-            val refined = rerouteClusterConflicts(nodes, refineClusterLanes(nodes, routed, clusters, ports), clusters, ports)
+            val refined = refineClusterLanes(nodes, routed, clusters, ports)
             val bounds = graphBounds(nodes.values, refined)
             clusters.forEach { bounds.add(it.bounds) }
             val result = UnderstandingGraphLayout(nodes, refined, bounds, clusters)
@@ -154,7 +153,7 @@ private fun clusterStagePositions(
     }
 }
 
-private fun initialClusterEdge(edge: GraphEdge, ports: DiagramEdgePorts): PlacedEdge {
+internal fun initialClusterEdge(edge: GraphEdge, ports: DiagramEdgePorts): PlacedEdge {
     val start = ports.source.point
     val end = ports.target.point
     val middle = Point2D.Double(start.x, end.y)

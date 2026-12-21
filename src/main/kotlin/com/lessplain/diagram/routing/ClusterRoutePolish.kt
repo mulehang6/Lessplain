@@ -56,16 +56,15 @@ internal fun improveClusterRoutes(
                         labelBounds = null)
                     val distance = candidate.segments.sumOf { it.length }
                     val bends = candidate.turns()
-                    if (distance > length + 32 || !scene.clearPath(candidate)) continue
+                    if (distance > length + 32) continue
+                    // 无交叉时只有更短或少转弯才可能改善，先淘汰无效候选再查空间索引。
+                    if (crossings == 0 && distance + bends * 18 >= length + turns * 18 - 0.1) continue
+                    if (!scene.clearPath(candidate)) continue
                     val count = scene.crossingCount(candidate)
                     if (count > crossings || count == crossings && distance + bends * 18 >= length + turns * 18 - 0.1) continue
                     val placed = router.placeLabel(candidate, scene, false)
                     if (placed.layoutLabel != null && scene.collisionCost(placed) > 0) continue
-                    // 未常显的摘要在高亮时才绘制，也需要跟着新路径走。
-                    val segment = placed.segments.maxByOrNull { it.length }
-                    best = if (placed.layoutLabel == null && segment != null && !placed.edge.summary.isNullOrBlank())
-                        placed.copy(labelX = (segment.x1 + segment.x2) / 2, labelY = (segment.y1 + segment.y2) / 2)
-                    else placed
+                    best = placed
                     length = distance
                     crossings = count
                     turns = bends

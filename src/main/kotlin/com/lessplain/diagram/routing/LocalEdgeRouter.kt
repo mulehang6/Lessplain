@@ -119,17 +119,18 @@ internal class LocalEdgeRouter(
             if (b == null) listOf(first, start, a, end, last) else listOf(first, start, a, b, end, last)
         yield(path(Point2D.Double(start.x, end.y)))
         yield(path(Point2D.Double(end.x, start.y)))
-        fun channels(horizontal: Boolean): List<Double> {
+        for (pass in 0..1) {
+            val horizontal = (vertical && !self) == (pass == 0)
             val a = if (horizontal) start.y else start.x
             val b = if (horizontal) end.y else end.x
-            return lanes.nearest(horizontal, a, b, variant)
-        }
-        if (vertical && !self) {
-            channels(true).forEach { y -> yield(path(Point2D.Double(start.x, y), Point2D.Double(end.x, y))) }
-            channels(false).forEach { x -> yield(path(Point2D.Double(x, start.y), Point2D.Double(x, end.y))) }
-        } else {
-            channels(false).forEach { x -> yield(path(Point2D.Double(x, start.y), Point2D.Double(x, end.y))) }
-            channels(true).forEach { y -> yield(path(Point2D.Double(start.x, y), Point2D.Double(end.x, y))) }
+            fun via(v: Double) = if (horizontal) path(Point2D.Double(start.x, v), Point2D.Double(end.x, v))
+                else path(Point2D.Double(v, start.y), Point2D.Double(v, end.y))
+            // 零偏移时中点总在首位。直达时无需收集并排序整张图的障碍边界。
+            val mid = (a + b) / 2
+            if (variant == 0.0) yield(via(mid))
+            for (v in lanes.nearest(horizontal, a, b, variant)) {
+                if (variant != 0.0 || v != mid) yield(via(v))
+            }
         }
     }
 

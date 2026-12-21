@@ -24,8 +24,8 @@ internal fun UnderstandingRecord.rootClusters(): List<DiagramCluster> =
     }
 
 /**
- * 每个项目只为最近一张分组图保留一次计算。后台准备和画布线程可竞争启动同一任务，
- * 先打开时不用等预排任务出队。几何交给画布后不再共享，拖动和折叠各自独立。
+ * 每个项目只保留最近一张分组图的初始布局。后台、工具窗口和编辑器共用一个只读结果，
+ * 先打开时不用等预排任务出队。折叠、细讲和拖动都生成画布私有的新布局。
  */
 internal class PreparedClusterLayout(
     private val font: () -> Font = DiagramTextMetrics::font,
@@ -55,21 +55,23 @@ internal class PreparedClusterLayout(
     }
 
     /** 仅在画布布局线程调用。未命中、字体变化或准备失败时由画布走常规排版。 */
-    fun take(record: UnderstandingRecord, direction: LayoutDirection): UnderstandingGraphLayout? {
+    fun lookup(record: UnderstandingRecord, direction: LayoutDirection): UnderstandingGraphLayout? {
         val ticket = next.get() ?: return null
         if (ticket.direction != direction || ticket.record.id != record.id ||
-            ticket.record.revision != record.revision || ticket.record.graph != record.graph ||
-            !next.compareAndSet(ticket, null)) return null
+            ticket.record.revision != record.revision || ticket.record.graph != record.graph) return null
         ticket.task.run()
         val (measured, layout) = try {
             ticket.task.get()
         } catch (failure: ExecutionException) {
+            next.compareAndSet(ticket, null)
             val cause = failure.cause
             if (cause is Error) throw cause
             if (cause is java.util.concurrent.CancellationException) throw cause
             return null
         }
-        return layout.takeIf { measured == font() }
+        if (measured == font()) return layout
+        next.compareAndSet(ticket, null)
+        return null
     }
 
     fun clear(deleted: Set<String>? = null) {

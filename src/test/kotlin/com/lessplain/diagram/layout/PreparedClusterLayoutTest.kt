@@ -35,22 +35,24 @@ class PreparedClusterLayoutTest {
         assertNull(pending.offer(record.copy(graph = graph.copy(clusters = emptyList())), VERTICAL))
     }
 
-    @Test fun backgroundHandsOffOnceAndOnlyToMatchingContent() {
+    @Test fun backgroundSharesReadOnlyLayoutOnlyWithMatchingCanvases() {
         val prepare = assertNotNull(pending.offer(record, HORIZONTAL))
         assertNull(pending.offer(record.copy(), HORIZONTAL))
         prepare()
-        assertNull(pending.take(record.copy(id = "other"), HORIZONTAL))
-        assertNull(pending.take(record.copy(revision = 2), HORIZONTAL))
-        assertNull(pending.take(record.copy(graph = graph.copy(edges = emptyList(), nodes = emptyList())), HORIZONTAL))
-        assertNull(pending.take(record, VERTICAL))
-        assertSame(geometry, pending.take(record.copy(graph = graph.copy()), HORIZONTAL))
-        assertNull(pending.take(record, HORIZONTAL))
+        assertNull(pending.lookup(record.copy(id = "other"), HORIZONTAL))
+        assertNull(pending.lookup(record.copy(revision = 2), HORIZONTAL))
+        assertNull(pending.lookup(record.copy(graph = graph.copy(edges = emptyList(), nodes = emptyList())), HORIZONTAL))
+        assertNull(pending.lookup(record, VERTICAL))
+        assertSame(geometry, pending.lookup(record.copy(graph = graph.copy()), HORIZONTAL))
+        assertSame(geometry, pending.lookup(record, HORIZONTAL))
         assertEquals(1, calls)
+        pending.clear(setOf(record.id))
+        assertNull(pending.lookup(record, HORIZONTAL))
     }
 
     @Test fun openingBeforeTheBackgroundTaskStartsDoesNotComputeTwice() {
         val prepare = assertNotNull(pending.offer(record, VERTICAL))
-        assertSame(geometry, pending.take(record, VERTICAL))
+        assertSame(geometry, pending.lookup(record, VERTICAL))
         prepare()
         assertEquals(1, calls)
     }
@@ -68,7 +70,7 @@ class PreparedClusterLayoutTest {
         val worker = thread(block = task)
         try {
             assertTrue(started.await(10, TimeUnit.SECONDS))
-            val opener = java.util.concurrent.FutureTask { shared.take(record, VERTICAL) }
+            val opener = java.util.concurrent.FutureTask { shared.lookup(record, VERTICAL) }
             thread { opener.run() }
             resume.countDown()
             assertSame(geometry, opener.get(10, TimeUnit.SECONDS))
@@ -88,16 +90,16 @@ class PreparedClusterLayoutTest {
         val last = assertNotNull(pending.offer(record, HORIZONTAL))
         pending.clear()
         last()
-        assertNull(pending.take(record, HORIZONTAL))
+        assertNull(pending.lookup(record, HORIZONTAL))
         assertEquals(0, calls)
     }
 
     @Test fun fontChangesAndFailedPreparationFallBackToOrdinaryLayout() {
         assertNotNull(pending.offer(record, HORIZONTAL)).invoke()
         font = font.deriveFont(19f)
-        assertNull(pending.take(record, HORIZONTAL))
+        assertNull(pending.lookup(record, HORIZONTAL))
         val failed = PreparedClusterLayout({ font }) { _, _ -> error("failed") }
         assertNotNull(failed.offer(record, HORIZONTAL)).invoke()
-        assertNull(failed.take(record, HORIZONTAL))
+        assertNull(failed.lookup(record, HORIZONTAL))
     }
 }
