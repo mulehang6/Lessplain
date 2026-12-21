@@ -33,7 +33,7 @@
 
 | 工具 | 参数 |
 | --- | --- |
-| `lessplain_graph_create` | `contextId`、`title`、完整 `graph`。可加 `parentId` 创建子图 |
+| `lessplain_graph_create` | `contextId`、`title`、完整 `graph`。可加 `parentId` 指定记录归属，省略时为可独立打开的根图 |
 | `lessplain_graph_read` | 省略 `id` 搜索列表，可传 `query`。传图 `id` 读取当前版本、图和 `sources` |
 | `lessplain_graph_update` | `{id,expectedRevision,graph}`。保留节点与边 ID、顺序、端点和关系类型 |
 | `lessplain_graph_delete` | `{id,expectedRevision}`，ID 必须属于根图。删除根图及其专属子图和问答 |
@@ -42,14 +42,84 @@
 
 收到「复制单条路径」提供的材料时，先核对比较版本、变更位置和所选引用的路径与偏移。可选的 `related` 是按源码位置筛出的 `{recordId,revision,nodeId}` 候选，最多 4 条。按需使用上面的 evidence 视图核对。只分析用户选中的路径，分别写清改动、静态引用、影响推断和验证依据。缺少测试结果时写明尚未验证。
 
+图历史只列根记录。节点追问层级还要有问题 ID 和冻结的来源节点。创建工具的 `parentId` 不提供这两项。主动组织多张学习图时，按[分层阅读](project-reading.md)保存可独立检索的根图，在共用片段上用 `citation` 关联。已存在的待答问题可用 `answer.materialId` 引用相关图。
+
 叶分组可附加 `parents:["订单","计价"]` 表示从外到内的父路径，同名叶按完整路径展示。节点只放入叶分组。
 
-根图默认使用一个 cluster，包含所有节点。追问子图省略 clusters。节点细节按 `evidenceIds` 顺序展示。`note` 首行作为标题。证据通过 `evidence:[{id,sourceId,note?,dependencySourceIds:[]}]` 提供。
+根图默认使用一个 cluster，包含所有节点。追问子图省略 clusters。`node.detailFiles` 为按序切换的讲解文件，文件内的 `steps` 是按序显示的条目。文件 ID 在节点内唯一，条目 ID 在文件内唯一。条目 `evidenceId` 必须属于当前节点，省略时使用节点主定位。完整图更新时保留已有讲解，显式传 `[]` 关闭讲解。旧图未传该字段时，按 `evidenceIds` 顺序将非空 `note` 合成一篇。证据通过 `evidence:[{id,sourceId,note?,dependencySourceIds:[]}]` 提供。
 
 读取图详情时，`sources` 中失效的源码条目会附加 `sourceIssue` 字符串，说明片段变化或定位失败的原因。正常条目省略该字段。旧的 `path`、`context` 和 `focus` 保留，可用来核对并重新绑定。仅修改文件中无关的位置时，仍能定位的引用不受影响。
 
 ~~~json
-{"contextId":"ctx_run","title":"执行入口","graph":{"nodes":[{"id":"run","label":"准备并执行","sourceId":"src_run_signature","evidenceIds":["check","call"]}],"edges":[],"evidence":[{"id":"check","sourceId":"src_ready","note":"检查执行条件\n只有 ready 为真才继续。"},{"id":"call","sourceId":"src_execute","note":"执行任务"}],"clusters":[{"id":"main","label":"主流程","nodeIds":["run"]}]}}
+{
+  "contextId": "ctx_run",
+  "title": "执行入口",
+  "graph": {
+    "nodes": [
+      {
+        "id": "run",
+        "label": "准备并执行",
+        "sourceId": "src_run_signature",
+        "evidenceIds": [
+          "check",
+          "call"
+        ],
+        "detailFiles": [
+          {
+            "id": "entry",
+            "title": "进入条件",
+            "steps": [
+              {
+                "id": "ready",
+                "title": "检查状态",
+                "body": "只有 ready 为真才会调用 execute。",
+                "evidenceId": "check"
+              },
+              {
+                "id": "invoke",
+                "title": "执行任务",
+                "body": "检查通过后，调用 execute 执行任务。",
+                "evidenceId": "call"
+              }
+            ]
+          },
+          {
+            "id": "skip",
+            "title": "跳过执行",
+            "steps": [
+              {
+                "id": "guard",
+                "title": "条件不满足",
+                "body": "ready 为假时直接跳过调用。",
+                "evidenceId": "check"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "evidence": [
+      {
+        "id": "check",
+        "sourceId": "src_ready"
+      },
+      {
+        "id": "call",
+        "sourceId": "src_execute"
+      }
+    ],
+    "clusters": [
+      {
+        "id": "main",
+        "label": "主流程",
+        "nodeIds": [
+          "run"
+        ]
+      }
+    ]
+  }
+}
 ~~~
 
 ## 查阅和回答问题
