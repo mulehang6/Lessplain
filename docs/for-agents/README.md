@@ -1,8 +1,6 @@
 # Agent 参考文档
 
-本目录主要供维护 Lessplain 的 Agent 按任务查阅，包含设计、实现约束和维护记录。产品背景与用户偏好保留在 [context.md](../context.md)，使用说明位于项目 README。
-
-使用方法见[项目 README](../../README.md)，开发规则见 [AGENTS.md](../../AGENTS.md)，工具参数见 [MCP 协议](../../skills/lessplain/references/protocol.md)。
+维护插件前先读[产品背景与用户偏好](../context.md)和[开发规则](../../AGENTS.md)，再按任务查阅下表。安装与操作见[项目 README](../../README.md)，工具参数见 [MCP 协议](../../skills/lessplain/references/protocol.md)。
 
 ## 设计与实现
 
@@ -12,8 +10,8 @@
 | [产品路线图](../lessplain-product-roadmap.md) | 当前能力、验收证据与需要实测的场景 |
 | [主设计](code-understanding-design-v0.5.md) | 节点细节、视角、变更审查与实现边界 |
 | [源码锚点](anchor-validation.md) | 引用校验、旧位置回退、边依据与定位边界 |
-| [线程与生命周期](platform-integration-threading.md) | 后台读写、延迟回调、取消、界面加载和释放 |
-| [图布局基准](graph-layout-benchmark.md) | 复现命令、采样方法及有日期的历史测量 |
+| [线程与生命周期](platform-integration-threading.md) | 后台读写、画布缓存、拖动预览、过期结果和释放 |
+| [图布局基准](graph-layout-benchmark.md) | 冷开与预排、布局与绘制、拖动和源码定位的复现命令与数据 |
 | [待优化记录](optimization-backlog.md) | 功能稳定后再检查的组件、生命周期及测量事项 |
 
 ## 维护记录

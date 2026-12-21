@@ -2,7 +2,7 @@
 
 ## 项目结构与模块
 
-插件源码位于 `src/main/kotlin/com/lessplain/`，按 `core`、`diagram`、`ide`、`mcp`、`model`、`storage` 和 `ui` 分模块。平台描述、图标和消息资源在 `src/main/resources/`；测试位于 `src/test/kotlin/`，并按主代码包路径组织。`docs/` 保存设计文档，`skills/` 保存 Agent 工作流。`prototype/` 是独立的交互原型，不属于插件源码。
+插件源码位于 `src/main/kotlin/com/lessplain/`，按 `core`、`diagram`、`explore`、`ide`、`mcp`、`model`、`storage` 和 `ui` 分模块。平台描述、图标和消息资源在 `src/main/resources/`；测试位于 `src/test/kotlin/`，并按主代码包路径组织。`docs/` 保存设计文档，`skills/` 保存 Agent 工作流。`prototype/` 是独立的交互原型，不属于插件源码。
 
 ## 文档职责
 
@@ -33,6 +33,8 @@
 保留未来公开发布能力，优先使用 IntelliJ 公开 API。内部 API 使用不能通过反射或降低检查标准来隐藏。当前图表采用 ELK 布局与 Swing/Java2D 绘制；替换后端必须验证公开入口、兼容性和路径动画等现有能力。
 
 ## 提交与拉取请求
+
+在 Codex Cloud 环境为本仓库新建分支时，默认采用 `codex-cloud/<简短主题>`，例如 `codex-cloud/islands-performance`。用户明确指定名称时按用户要求。此约定只适用于云端新分支，保留本地和已有分支名称。
 
 提交记录采用带类型和可选范围的简短格式，例如 `feat(ide): ...`、`feat(plugin): ...`、`docs: ...`。提交说明应点明变更内容。拉取请求请描述用户可见的变化和原因，列出已运行的检查；界面改动附截图，并关联相关问题。
 

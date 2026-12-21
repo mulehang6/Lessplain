@@ -1,28 +1,74 @@
 # 图布局性能基准
 
+## 2026-12-21 · 0.0.7-islands
+
+在同一台 Linux 云端机器上使用两个逻辑处理器、JDK 21 构建和 IDEA 2026.1 JBR 25.0.2 测试。基线为 `d1757cb` 的一次测试进程。新版按下述命令分别启动三个独立进程，表中列出三个进程对应指标的中位数。单位均为毫秒。样本较少，进程间存在 JIT、字体加载和调度波动。
+
+### 独立图
+
+| 节点 / 连线 | 基线布局 | 新版布局 | 新版布局范围 | 基线绘制 P95 | 新版绘制 P95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 / 294 | 258.9 | 7.6 | 7.3–7.8 | 41.3 | 29.0 |
+| 500 / 1494 | 1157.1 | 23.5 | 13.4–31.6 | 42.1 | 15.8 |
+| 1000 / 2994 | 1803.9 | 48.8 | 42.3–51.2 | 39.3 | 10.0 |
+
+合成图有连续主链和无标签的向前跳线，命中 `BypassLayout`。它沿主链两侧分配可复用的线道，保留主链条件和原始边序。回边、带标签的跳线或端口不足时沿用通用布局。此处计时到 `layoutUnderstandingGraph` 返回，交点预计算和整张画布的首次绘制另计。千节点用例 GC 后堆差值从约 26.8 MB 降至 9.8 MB，不能据此估算整个 IDE 的内存占用。
+
+### 分组与首次打开
+
+| 分组样例 | 基线纵排 | 新版纵排 | 基线横排 | 新版横排 |
+| --- | ---: | ---: | ---: | ---: |
+| 23 节点、5 组 | 65.2 | 77.2 | 17.6 | 23.2 |
+| 41 节点、8 组 | 124.6 | 88.0 | 134.3 | 60.2 |
+
+23 节点样例两项均慢于基线。41 节点横排各进程结果为 60.2、43.5 和 145.0 ms。小图和复杂分组不能套用独立图的提速比例。
+
+41 节点横图另测从图就绪到交点计算完成。三个冷进程中位数为 1283 ms，范围 1122–1445 ms。每个进程随后重算五次，进程内中位数再取中位数为 109.6 ms。以下两种场景各启动一次独立进程。
+
+- 先准备 Swing 中英文字体，准备耗时 774 ms，随后首次排版 451 ms。
+- 从历史页预排，后台准备耗时 1216 ms。准备完成后核对图并接收布局耗时 0.14 ms。若提前打开，仍需等待未完成的计算。
+
+### 阅读与定位
+
+| 场景 | 中位数 | P95 | 计时边界 |
+| --- | ---: | ---: | --- |
+| 恢复 999 条已选边 | 0.79 | 1.04 | 已建好路线索引，含路径校验和访问计数 |
+| 千节点直链拖动一个节点 | 0.22 | 0.98 | 计算预览几何，松开后的避障另计 |
+| 一万行中定位 100 个片段 | 1.00 | 2.96 | 每轮新建文本快照，同版本、行号有效，无 PSI 符号查询 |
+
+这些基准不包括数据库读取、文件加载、EDT 排队与屏幕显示。冷开和历史预排未命中仍是需要在真实 IDE 里验证的场景。
+
 ## 运行与采样
 
-普通 test 默认排除性能基准。使用 JDK 21，在插件目录显式执行：
+普通 `test` 默认排除性能基准。使用 JDK 21 和已准备好依赖的仓库，在插件目录执行以下命令。保留 `--rerun --no-build-cache`，避免 Gradle 跳过测试或复用旧的结果文件。首次下载依赖时去掉 `--offline`。
 
 ```powershell
-.\gradlew.bat test -PgraphBenchmark --tests '*GraphPerformanceBenchmarkTest' --tests '*ClusterLayoutBenchmarkTest' --offline
+.\gradlew.bat test --rerun --no-build-cache -PgraphBenchmark --tests '*GraphPerformanceBenchmarkTest' --tests '*ClusterLayoutBenchmarkTest' --offline
 ```
 
 原始输出为 `build/reports/graph-benchmark.txt` 和 `build/reports/cluster-layout-benchmark.txt`。基准分别覆盖合成规模图与分组样例，不用于证明源码语义或实际界面体验。
 
-合成图中每个节点连接后续 1、2、3 个节点；先用 100 节点预热两次，每种规模测三次 ELK 纵向布局取中位数，在 1000×700 离屏视口绘制 30 次取 P95。内存为测量前后请求 GC 的已用堆差值。样例图每个方向预热一次、布局采样三次。
+合成图中每个节点连接后续 1、2、3 个节点；先用 100 节点预热两次，每种规模测三次独立图纵向布局取中位数，在 1000×700 离屏视口绘制 30 次取 P95。内存为测量前后请求 GC 的已用堆差值。样例图每个方向预热一次、布局采样三次。
+
+交互基准单独执行，以免和布局共享预热。各阶段先预热 5 次，计时 30 次，报告写入 `build/reports/interaction-benchmark.txt`。
+
+```powershell
+.\gradlew.bat test --rerun --no-build-cache -PgraphBenchmark --tests '*InteractionBenchmarkTest' --offline
+```
 
 ## 多分组图的首次计算
 
 分别启动测试进程，报告写入 `build/reports/cluster-first-*.txt`。前两项测完全冷开、仅字体就绪后的首次排版，均绕过几何缓存。第三项单列历史首页后台预排和打开时核验、接收结果的耗时。接收时间不代表完整计算或首帧绘制时间。
 
 ```powershell
-.\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.directOpen' --offline
-.\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.fontsReady' --offline
-.\gradlew.bat test -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.openFromHistory' --offline
+.\gradlew.bat test --rerun --no-build-cache -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.directOpen' --offline
+.\gradlew.bat test --rerun --no-build-cache -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.fontsReady' --offline
+.\gradlew.bat test --rerun --no-build-cache -PgraphBenchmark --tests '*ClusterFirstLayoutBenchmarkTest.openFromHistory' --offline
 ```
 
 普通测试 `ClusterRoutingComparisonTest` 在引擎初始化后生成 `build/reports/cluster-routing/metrics.json`。每组的 `firstLayoutMs` 记录该组第一次计算，`layoutMs` 为三次计算中位数。两者均不含 IDE 打开工程、数据库读取或屏幕绘制时间。
+
+## 历史结果
 
 ### 2026-12-14 · 0.0.6-islands
 
