@@ -21,6 +21,18 @@ class IncomingRouteTest {
     }
 
     @Test
+    fun `many upstream entries are all selectable before a single tail`() {
+        val branches = (1..500).map { "start$it" to "join" } + ("join" to "tail")
+        val explorer = StaticExplorer(graph(*branches.toTypedArray()))
+        assertTrue(explorer.jumpTo("tail"))
+        assertTrue(explorer.canComplete)
+        val choices = (explorer.completeRoute() as StepResult.Choose).edges
+        assertEquals(500, choices.size)
+        assertEquals(StepResult.Moved("tail"), explorer.chooseIncoming("e499"))
+        assertEquals(listOf("e499", "e500"), explorer.path)
+    }
+
+    @Test
     fun `explicit completion fills unique route while synchronization preserves latest visit`() {
         val explorer = StaticExplorer(graph("a" to "b", "b" to "c"))
         assertTrue(explorer.jumpTo("c"))

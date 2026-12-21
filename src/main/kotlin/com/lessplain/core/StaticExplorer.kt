@@ -36,7 +36,7 @@ class StaticExplorer(
     val canPrevious: Boolean get() = availableEdges(StepDirection.PREVIOUS).isNotEmpty()
     val canNext: Boolean get() = availableEdges().any(::canAppend)
     val isChoosingIncoming: Boolean get() = filling != null
-    val canComplete: Boolean get() = availableEdges(StepDirection.PREVIOUS).isNotEmpty()
+    val canComplete: Boolean get() = resolver.hasChoice(currentNodeId)
 
     init {
         restorePath(savedEdges, savedNodeId, savedNavigationState)

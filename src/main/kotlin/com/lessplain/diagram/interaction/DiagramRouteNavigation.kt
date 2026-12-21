@@ -206,7 +206,7 @@ internal class DiagramRouteNavigation(
             explorer.canNext || (hasChoice && pendingDirection == StepDirection.NEXT),
         )
         diagram.controls.updateRoute(
-            visible = explorer.canComplete || hasChoice, choosing = hasChoice,
+            visible = hasChoice || explorer.canComplete, choosing = hasChoice,
             notice = explorer.routeNotice,
         ) { if (hasChoice) cancelChoice() else complete() }
     }

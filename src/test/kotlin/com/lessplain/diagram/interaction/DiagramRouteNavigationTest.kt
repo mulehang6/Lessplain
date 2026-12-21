@@ -53,12 +53,31 @@ class DiagramRouteNavigationTest {
         }
     }
 
+    @Test fun `no completion for a unique path including a back edge or unreachable predecessor`() {
+        val nodes = listOf(GraphNode("a", "入口", flowRoles = listOf("start")), GraphNode("b", "步骤"),
+            GraphNode("c", "出口"), GraphNode("dead", "孤立入口"))
+        val chain = listOf(GraphEdge("ab", "a", "b", "call"), GraphEdge("bc", "b", "c", "call"))
+        val loop = GraphEdge("cb", "c", "b", "call")
+        val other = GraphEdge("db", "dead", "b", "call")
+        for (edges in listOf(chain, chain + loop + other)) {
+            withCanvas(UnderstandingGraph(nodes, edges)) { diagram, route, nav, _ ->
+                for (id in listOf("a", "b", "c")) {
+                    nav.select(id)
+                    assertFalse(route.canComplete)
+                    assertFalse(diagram.controls.routeButton.isVisible)
+                }
+                assertTrue(diagram.controls.previousButton.isEnabled)
+            }
+        }
+    }
+
     @Test
     fun `graph completion highlights only and candidate node confirms a precise route`() =
         withCanvas { diagram, route, nav, commits ->
             nav.select("save")
             assertEquals(setOf("email-merge", "wx-merge", "merge-save"), diagram.pathHighlights.upstreamEdgeIds)
             assertTrue(route.path.isEmpty())
+            assertTrue(diagram.controls.routeButton.isVisible)
             assertEquals("补全来路", diagram.controls.routeButton.accessibleContext.accessibleName)
             assertTrue(diagram.controls.routeButton.toolTipText.contains("补全来路"))
             assertTrue(diagram.controls.routeButton.text.isNullOrEmpty())

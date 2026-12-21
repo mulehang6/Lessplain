@@ -24,14 +24,25 @@ internal class IncomingRouteResolver(graph: RouteGraph) {
     fun outgoing(nodeId: String): List<GraphEdge> = outgoing[nodeId].orEmpty()
     fun incoming(nodeId: String): List<GraphEdge> = incoming[nodeId].orEmpty()
 
+    // 入口和可达边在构建后固定。重复刷新工具条时无需再次搜索上游。
+    private val alternatives = mutableMapOf<String, Boolean>()
+
+    /** 与显式重选共用判断。只在能到达同一个选择点的来路有多条时显示按钮。 */
+    fun hasChoice(target: String): Boolean = alternatives.getOrPut(target) {
+        if (target in entries || incoming(target).isEmpty()) return@getOrPut false
+        Fill(target, entries, emptyList(), emptyMap()).advance().choices.isNotEmpty()
+    }
+
     fun begin(
         target: String,
         remembered: Map<String, String>,
         fixedSuffix: List<String> = emptyList(),
         knownStart: String? = null,
     ): Fill {
-        val origins = entries.filterTo(mutableSetOf()) { target in reachable(setOf(it), emptySet()) }
-        val fallback = knownStart?.takeIf { target in reachable(setOf(it), emptySet()) }
+        // 一次逆向遍历同时检查所有入口，避免按入口数量重复搜索整张图。
+        val upstream = flood(setOf(target), emptySet()) { incoming(it).map(GraphEdge::from) }
+        val origins = entries.filterTo(mutableSetOf()) { it in upstream }
+        val fallback = knownStart?.takeIf { it in upstream }
         return Fill(target, origins.ifEmpty { fallback?.let(::setOf).orEmpty() }, fixedSuffix, remembered)
     }
 
@@ -55,6 +66,7 @@ internal class IncomingRouteResolver(graph: RouteGraph) {
         fixedSuffix: List<String>,
         private val remembered: Map<String, String>,
     ) {
+        private var needsReachabilityCheck = fixedSuffix.isNotEmpty()
         private val reversed = fixedSuffix.asReversed().toMutableList()
         private var cursor = fixedSuffix.firstOrNull()?.let { edges.getValue(it).from } ?: target
         private val visited = (listOf(target) + fixedSuffix.map { edges.getValue(it).from }).toMutableSet()
@@ -82,8 +94,14 @@ internal class IncomingRouteResolver(graph: RouteGraph) {
                     reason = "没有可识别的入口，当前从此节点局部探索"
                     return this
                 }
-                val reachable = reachable(origins, visited)
-                val viable = incoming(cursor).filter { it.from in reachable && it.from !in visited }
+                val candidates = incoming(cursor).filter { it.from !in visited }
+                // 唯一前驱无需对整张图做可达性搜索，沿链回溯直到入口或真正的分叉。
+                // 指定后缀可能挡住所有上游入口，第一次仍需验证。
+                val viable = if (candidates.size < 2 && !needsReachabilityCheck) candidates else {
+                    needsReachabilityCheck = false
+                    val reachable = reachable(origins, visited)
+                    candidates.filter { it.from in reachable }
+                }
                 if (viable.isEmpty()) {
                     reason = "无法连接入口，当前显示局部路径"
                     return this

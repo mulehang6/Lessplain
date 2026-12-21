@@ -107,7 +107,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         val label = if (choosing) "取消选路" else "补全来路"
         routeButton.icon = GraphControlIcon(if (choosing) GraphControlIconKind.CANCEL_ROUTE else GraphControlIconKind.COMPLETE_ROUTE)
         routeButton.accessibleContext.accessibleName = label
-        routeButton.toolTipText = HtmlChunk.text("$label：${notice ?: if (choosing) "点击候选节点选择路线，Esc 取消" else "当前为局部路径，选择来路可补全"}").toString()
+        routeButton.toolTipText = HtmlChunk.text("$label：${notice ?: if (choosing) "点击候选节点选择路线，Esc 取消" else "有多条可达路径，选择一条来路"}").toString()
         routeButton.isVisible = visible && action != null
         arrangeSteps(diagram.width, diagram.height)
         diagram.repaint()
