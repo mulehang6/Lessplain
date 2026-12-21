@@ -4,9 +4,31 @@ import com.lessplain.diagram.geometry.DiagramClusterText
 import com.lessplain.diagram.geometry.PlacedCluster
 import com.lessplain.ui.components.UnderstandingUiStyle
 import com.lessplain.ui.questions.QuestionBubbleIcon
+import java.awt.BasicStroke
 import java.awt.Graphics2D
+import java.awt.geom.RoundRectangle2D
 
 internal data class DiagramTitleState(var hovered: String? = null, var pressed: String? = null, var selected: String? = null, var focused: String? = null)
+
+/** 标题带与分组共用外轮廓，保持端口、折叠箭头和标题的原始坐标。 */
+internal fun paintClusterFrame(g: Graphics2D, cluster: PlacedCluster) {
+    val b = cluster.bounds
+    val arc = UnderstandingUiStyle.GROUP_ARC.toDouble()
+    val frame = RoundRectangle2D.Double(b.x, b.y, b.width, b.height, arc, arc)
+    g.color = UnderstandingUiStyle.group
+    g.fill(frame)
+    val header = g.create() as Graphics2D
+    try {
+        header.clip(java.awt.geom.Rectangle2D.Double(b.x, b.y, b.width, cluster.textLayout.height))
+        header.color = UnderstandingUiStyle.groupHeader
+        header.fill(frame)
+    } finally {
+        header.dispose()
+    }
+    g.color = UnderstandingUiStyle.groupBorder
+    g.stroke = BasicStroke(1f)
+    g.draw(frame)
+}
 
 /** 绘制已测量的分组标题及交互反馈。 */
 internal fun paintClusterTitle(graphics: Graphics2D, cluster: PlacedCluster, state: DiagramTitleState = DiagramTitleState(), hasQuestion: Boolean = false) {

@@ -28,10 +28,11 @@ internal object UnderstandingControlPainter {
         g.color = when {
             enabled && pressed -> UnderstandingUiStyle.controlPressed
             enabled && hovered -> UnderstandingUiStyle.controlHover
-            else -> UnderstandingUiStyle.surface
+            else -> UnderstandingUiStyle.toolbar
         }
         g.fill(shape)
-        g.color = if (focused && enabled) UnderstandingUiStyle.accent else UnderstandingUiStyle.border
+        if (quiet && !focused) return
+        g.color = if (focused && enabled) UnderstandingUiStyle.accent else UnderstandingUiStyle.toolbarBorder
         g.stroke = BasicStroke(if (focused && enabled) 1.5f else 1f)
         g.draw(shape)
     }

@@ -195,14 +195,15 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 if (!g.hitClip(r.x, r.y, r.width, r.height)) continue
                 val clip = g.clip
                 g.clip(r)
-                g.color = Theme.group
-                g.fill(r)
+                g.color = Theme.node
+                val arc = Theme.NODE_ARC
+                g.fillRoundRect(r.x, r.y, r.width - 1, r.height - 1, arc, arc)
                 g.color = when {
                     active?.from == c || active?.to == c -> Theme.accent
                     diagram.currentNodeId in c.nodeIds -> Theme.graphSelection
-                    else -> Theme.border
+                    else -> Theme.nodeBorder
                 }
-                g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 12, 12)
+                g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, arc, arc)
                 val arrow = g.create() as Graphics2D
                 try {
                     arrow.translate(width / 2.0 - diagram.centerX * z, height / 2.0 - diagram.centerY * z)

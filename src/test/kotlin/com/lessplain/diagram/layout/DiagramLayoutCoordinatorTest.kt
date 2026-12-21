@@ -35,11 +35,11 @@ class DiagramLayoutCoordinatorTest {
             },
         )
         try {
-            SwingUtilities.invokeAndWait { coordinator.request(LayoutDirection.VERTICAL) }
+            SwingUtilities.invokeAndWait { coordinator.request(LayoutView(LayoutDirection.VERTICAL)) }
             assertTrue(started.await(10, TimeUnit.SECONDS))
             SwingUtilities.invokeAndWait {
                 coordinator.invalidateMeasurements()
-                coordinator.request(LayoutDirection.VERTICAL)
+                coordinator.request(LayoutView(LayoutDirection.VERTICAL))
             }
             release.countDown()
             assertTrue(completed.await(10, TimeUnit.SECONDS))
@@ -47,6 +47,37 @@ class DiagramLayoutCoordinatorTest {
             assertEquals(2.0, observed.get().getOrThrow().bounds.width)
         } finally {
             release.countDown()
+            SwingUtilities.invokeAndWait { coordinator.close() }
+        }
+    }
+
+    @Test fun `returning to the original layout reuses geometry until measurements change`() {
+        val views = java.util.concurrent.LinkedBlockingQueue<UnderstandingGraphLayout>()
+        val calls = AtomicInteger()
+        val coordinator = DiagramLayoutCoordinator(
+            compute = {
+                check(!SwingUtilities.isEventDispatchThread())
+                calls.incrementAndGet()
+                UnderstandingGraphLayout(emptyMap(), emptyList(), Rectangle2D.Double())
+            },
+            onResult = { _, result -> views.offer(result.getOrThrow()) },
+        )
+        fun request(view: LayoutView): UnderstandingGraphLayout {
+            SwingUtilities.invokeAndWait { coordinator.request(view) }
+            return checkNotNull(views.poll(5, TimeUnit.SECONDS))
+        }
+        try {
+            val base = LayoutView(LayoutDirection.VERTICAL)
+            val original = request(base)
+            request(base.copy(folded = setOf("first")))
+            request(base.copy(expansion = com.lessplain.diagram.detail.DetailSize("a", 2, 1f, 220.0, 56.0, false)))
+            request(base.copy(groups = listOf(com.lessplain.model.DiagramCluster("first", "文件", setOf("a")))))
+            assertTrue(request(base) === original)
+            assertEquals(4, calls.get())
+            SwingUtilities.invokeAndWait { coordinator.invalidateMeasurements() }
+            assertTrue(request(base) !== original)
+            assertEquals(5, calls.get())
+        } finally {
             SwingUtilities.invokeAndWait { coordinator.close() }
         }
     }

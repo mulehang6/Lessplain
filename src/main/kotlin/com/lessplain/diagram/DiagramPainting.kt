@@ -15,7 +15,7 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
         startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
         routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, detailNodes = details.nodes,
-        expanded = details.content(), moving = transition.frame != null))
+        expanded = details.content(), moving = transition.frame != null || layout === manual.preview))
     if (!layoutReady || layoutFailure != null) {
         val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
         graphics.font = DiagramTextMetrics.font()
@@ -32,8 +32,7 @@ internal fun UnderstandingDiagram.diagramTooltip(event: java.awt.event.MouseEven
     clusterEditAt(event.point)?.let { return "编辑标题" }
     copyActionAt(event.point)?.let { return "复制" }
     questionActionAt(event.point)?.let { return "查看 ${questionCounts.getValue(it)} 个追问" }
-    nodeAt(event.point)?.let { id ->
-        return if (id == hoveredNodeId) layout.nodes[id]?.node?.label else null
-    }
-    return edgeTooltipAt(event.point)
+    val id = hoveredNodeId ?: return null
+    val placed = (transition.frame ?: layout).nodes[id] ?: return null
+    return placed.node.label.takeIf { placed.bounds.contains(screenToWorld(event.point)) }
 }

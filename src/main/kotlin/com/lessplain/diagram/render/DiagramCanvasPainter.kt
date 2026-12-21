@@ -49,9 +49,6 @@ internal data class DiagramPaintState(
 /** 按快照绘制画布，输入和导航仍由图视图处理。 */
 internal object DiagramCanvasPainter {
     private val background get() = UnderstandingUiStyle.canvas
-    private val clusterFill get() = UnderstandingUiStyle.group
-    private val clusterBorder get() = UnderstandingUiStyle.groupBorder
-
     fun paint(graphics: Graphics, state: DiagramPaintState) {
         val g = graphics.create() as Graphics2D
         try {
@@ -68,13 +65,7 @@ internal object DiagramCanvasPainter {
                 if (cluster.compact) return@forEach
                 val b = cluster.bounds
                 if (visible != null && !visible.intersects(b)) return@forEach
-                g.color = clusterFill
-                g.fillRoundRect(b.x.toInt(), b.y.toInt(), b.width.toInt(), b.height.toInt(),
-                    UnderstandingUiStyle.GROUP_ARC, UnderstandingUiStyle.GROUP_ARC)
-                g.color = clusterBorder
-                g.stroke = BasicStroke(1f)
-                g.drawRoundRect(b.x.toInt(), b.y.toInt(), b.width.toInt(), b.height.toInt(),
-                    UnderstandingUiStyle.GROUP_ARC, UnderstandingUiStyle.GROUP_ARC)
+                paintClusterFrame(g, cluster)
                 paintClusterTitle(g, cluster, state.titleState, cluster.id in state.questionClusterIds)
             }
             DiagramEdgePainter.paint(g, state.layout, state.routeEdgeIds, state.animateFlow,

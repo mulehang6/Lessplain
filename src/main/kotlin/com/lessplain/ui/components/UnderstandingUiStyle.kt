@@ -28,9 +28,17 @@ internal object UnderstandingUiStyle {
     val success: Color get() = color(0x278047, 0x5FAD65, "Lessplain.Graph.successForeground")
     val failure: Color get() = color(0xC02D3E, 0xDB5860, "Component.errorFocusColor")
 
-    val group: Color get() = blend(canvas, surface, 0.55)
-    val groupBorder: Color get() = blend(canvas, border, 0.8)
-    val edge: Color get() = blend(canvas, foreground, 0.6)
+    // Islands 中 Panel 和 EditorPane 有时同色。按当前明暗关系区分画布、分组和浮层。
+    private val darkCanvas: Boolean get() = canvas.green < foreground.green
+    val group: Color get() = blend(canvas, foreground, if (darkCanvas) 0.035 else 0.045)
+    val groupHeader: Color get() = blend(group, foreground, 0.035)
+    val groupBorder: Color get() = blend(group, foreground, 0.12)
+    val node: Color get() = if (darkCanvas) blend(canvas, foreground, 0.105) else blend(surface, Color.WHITE, 0.85)
+    val nodeBorder: Color get() = blend(node, foreground, 0.16)
+    val nodeShadow: Color get() = alpha(Color.BLACK, if (darkCanvas) 42 else 16)
+    val toolbar: Color get() = if (darkCanvas) blend(canvas, foreground, 0.12) else node
+    val toolbarBorder: Color get() = blend(toolbar, foreground, 0.14)
+    val edge: Color get() = blend(group, foreground, if (darkCanvas) 0.48 else 0.53)
     val focusSurface: Color get() = blend(surface, accent, 0.09)
     val graphSelectionHalo: Color get() = alpha(graphSelection, 36)
     val graphSelectionSurface: Color get() = blend(surface, graphSelection, 0.09)

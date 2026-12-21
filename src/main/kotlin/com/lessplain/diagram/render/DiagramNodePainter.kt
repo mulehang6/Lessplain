@@ -13,8 +13,6 @@ import kotlin.math.sin
 
 /** 根图与追问画布共用节点外观和悬停动作。 */
 internal object DiagramNodePainter {
-    private val nodeFill get() = UnderstandingUiStyle.surface
-    private val nodeBorder get() = UnderstandingUiStyle.border
     private val focusBorder get() = UnderstandingUiStyle.graphSelection
     private val focusHalo get() = UnderstandingUiStyle.graphSelectionHalo
     private val textColor get() = UnderstandingUiStyle.foreground
@@ -54,22 +52,28 @@ internal object DiagramNodePainter {
         expanded: com.lessplain.diagram.detail.FanContent? = null,
     ) {
         expanded?.paint(g)
-        g.font = DiagramTextMetrics.font()
+        val defaultFont = DiagramTextMetrics.font()
+        val nodeFill = UnderstandingUiStyle.node
+        val nodeBorder = UnderstandingUiStyle.nodeBorder
+        val shadow = UnderstandingUiStyle.nodeShadow
+        val arc = UnderstandingUiStyle.NODE_ARC
         layout.nodes.values.forEach { placed ->
             if (placed.bounds.isEmpty) return@forEach
-            g.font = placed.font ?: DiagramTextMetrics.font()
             val bounds = placed.bounds
             val id = placed.node.id
             if (visible != null && !visible.intersects(bounds.x - 24, bounds.y - 24,
                     bounds.width + 48, bounds.height + 68)) return@forEach
+            g.font = placed.font ?: defaultFont
             val current = id == focused
             val preview = id == focusedChoice && !current
+            g.color = shadow
+            g.fillRoundRect(bounds.x.toInt(), bounds.y.toInt() + 2, bounds.width.toInt(), bounds.height.toInt(), arc, arc)
             if (current || (id == hovered && !preview)) {
                 g.color = if (current) focusHalo else UnderstandingUiStyle.alpha(UnderstandingUiStyle.nodeHoverBorder, 36)
                 g.stroke = BasicStroke(if (current) 4f else 2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
                 g.drawRoundRect(bounds.x.toInt() - 2, bounds.y.toInt() - 2,
                     bounds.width.toInt() + 4, bounds.height.toInt() + 4,
-                    UnderstandingUiStyle.NODE_ARC, UnderstandingUiStyle.NODE_ARC)
+                    arc + 4, arc + 4)
             }
             if (id in choiceTargets) {
                 val alpha = (90 + 120 * ((sin(choicePhase.toDouble()) + 1) / 2)).toInt()
@@ -83,7 +87,7 @@ internal object DiagramNodePainter {
                 focused, focusedChoice -> UnderstandingUiStyle.graphSelectionSurface
                 else -> nodeFill }
             g.fillRoundRect(bounds.x.toInt(), bounds.y.toInt(), bounds.width.toInt(), bounds.height.toInt(),
-                UnderstandingUiStyle.NODE_ARC, UnderstandingUiStyle.NODE_ARC)
+                arc, arc)
             g.color = when {
                 current || preview -> focusBorder
                 id in endIds -> DiagramNodeSemantics.endBorder(placed.node.endOutcome)
@@ -95,7 +99,7 @@ internal object DiagramNodePainter {
                 10f, floatArrayOf(6f, 4f), 0f)
             else BasicStroke(if (current || id in startIds) 2f else 1f)
             g.drawRoundRect(bounds.x.toInt(), bounds.y.toInt(), bounds.width.toInt(), bounds.height.toInt(),
-                UnderstandingUiStyle.NODE_ARC, UnderstandingUiStyle.NODE_ARC)
+                arc, arc)
             g.color = textColor
             // 展开时按最终宽度断行，再随节点缩放，避免文字在窄过渡帧中挤成一列。
             if (placed.reveal < 1.0) {
@@ -143,11 +147,10 @@ internal object DiagramNodePainter {
         val maxWidth = placed.bounds.width.toInt() - 24 - inset
         val lines = DiagramTextMetrics.lines(placed.node.label, maxWidth, g.font)
         // 节点在布局时已为全文预留高度，不以固定行数截断内容。
-        val visible = lines
         val startY = placed.bounds.y + 14 + metrics.ascent
         if (branch) DiagramNodeSemantics.paintBranch(g,
             DiagramNodeGeometry.iconBounds(placed.bounds, g.font, metrics.ascent, metrics.descent))
-        visible.forEachIndexed { index, text ->
+        lines.forEachIndexed { index, text ->
             g.drawString(text, (placed.bounds.x + 12 + inset).toFloat(), (startY + index * metrics.height).toFloat())
         }
     }

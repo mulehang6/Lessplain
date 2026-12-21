@@ -43,6 +43,22 @@ class DiagramOverlayInteractionTest {
         MouseEvent(diagram, type, 0, 0, point.x, point.y, clicks, false,
             if (type == MouseEvent.MOUSE_MOVED) MouseEvent.NOBUTTON else MouseEvent.BUTTON1)
 
+    @Test fun `cluster menu marks current group and cross links highlight without a tooltip`() = withDiagram { diagram ->
+        diagram.currentNodeId = "c"
+        val items = diagram.controls.clusterItems()
+        assertEquals(listOf("读取与处理", "输出"), items.map { it.title })
+        assertEquals(1, items.single { it.current }.targetIndex)
+        val edge = diagram.layout.edgesById.getValue("bc")
+        val line = edge.segments.maxBy { it.length }
+        diagram.centerX = (line.x1 + line.x2) / 2
+        diagram.centerY = (line.y1 + line.y2) / 2
+        val move = event(diagram, Point(450, 325), MouseEvent.MOUSE_MOVED)
+        diagram.mouseMotionListeners.filterIsInstance<DiagramMouseInteraction>().single().mouseMoved(move)
+        assertEquals("bc", diagram.layers.activeLink)
+        assertNull(diagram.getToolTipText(move))
+        assertEquals("bc", diagram.edgeAt(move.point)?.id)
+    }
+
     @Test fun `fold arrow belongs to its cluster and reopens it at the same position`() = withDiagram { diagram ->
         val group = diagram.clusters.first()
         val icon = DiagramClusterText.foldBounds(group)

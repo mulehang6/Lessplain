@@ -42,12 +42,14 @@ internal fun paintFan(
     val accent = Style.graphSelection
     val arc = px(14)
     fun card(r: Rectangle, selected: Boolean, hot: Boolean) {
-        g.color = if (selected) Style.graphSelectionSurface else Style.surface
+        g.color = Style.nodeShadow
+        g.fillRoundRect(r.x, r.y + px(2), r.width, r.height, arc, arc)
+        g.color = if (selected) Style.graphSelectionSurface else Style.node
         g.fillRoundRect(r.x, r.y, r.width, r.height, arc, arc)
         g.color = when {
             selected -> accent
             hot -> Style.nodeHoverBorder
-            else -> Style.border
+            else -> Style.nodeBorder
         }
         g.stroke = BasicStroke(if (selected) 1.65f * frame.scale else frame.scale)
         g.drawRoundRect(r.x, r.y, r.width, r.height, arc, arc)
@@ -86,7 +88,7 @@ internal fun paintFan(
         val y = r.centerY
         val end = root.x.toDouble()
         g.color = if (selected) accent else Style.edge
-        g.stroke = BasicStroke((if (selected) 1.9f else 1f) * frame.scale)
+        g.stroke = BasicStroke((if (selected) 1.9f else 1.5f) * frame.scale, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
         g.draw(CubicCurve2D.Double(x, y, x + (end - x) * .52, y,
             end - (end - x) * .48, root.centerY, end, root.centerY))
         card(r, selected, hover == FanHit.Row(i))
@@ -96,7 +98,7 @@ internal fun paintFan(
         line(item.title, r.x + inset, center - px(9), r.width - inset * 2,
             if (selected) font.deriveFont(Font.BOLD) else font, Style.foreground)
         val source = if (details.size == 1) item.location else "${i + 1}   ·   ${item.location}"
-        line(source, r.x + inset, center + px(10), r.width - inset * 2, small, if (selected) accent else Style.muted)
+        line(source, r.x + inset, center + px(10), r.width - inset * 2, small, if (selected) accent else Style.edge)
     }
     g.composite = AlphaComposite.SrcOver
     for ((key, r) in frame.controls) {

@@ -84,6 +84,12 @@ internal fun UnderstandingDiagram.questionActionAt(point: Point): String? {
 }
 
 internal fun UnderstandingDiagram.noteActionAt(point: Point): String? {
+    if (noteCallbacks.isEmpty() || (pendingNoteCounts.isEmpty() && draftNoteNodes.isEmpty())) {
+        val id = hoveredNodeId ?: return null
+        if (addNoteCallbacks.isEmpty() || hasNodeNote(id)) return null
+        val box = (transition.frame ?: layout).nodes[id]?.bounds ?: return null
+        return id.takeIf { !box.isEmpty && DiagramNodePainter.noteBounds(box).contains(screenToWorld(point)) }
+    }
     val world = screenToWorld(point)
     return (transition.frame ?: layout).nodes.values.firstOrNull { placed ->
         (if (hasNodeNote(placed.node.id)) noteCallbacks.isNotEmpty() else placed.node.id == hoveredNodeId && addNoteCallbacks.isNotEmpty()) &&

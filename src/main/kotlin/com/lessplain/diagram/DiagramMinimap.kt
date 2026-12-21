@@ -35,6 +35,11 @@ internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPane
         val projection = MapProjection(layout.bounds, width, height)
         val nodes = layout.nodes.mapValues { projection.project(it.value.bounds) }
         val groups = layout.clusters.map { projection.project(it.bounds) }
+        val dots = java.awt.geom.Path2D.Double().apply {
+            for ((id, box) in nodes) {
+                if (!layout.nodes.getValue(id).bounds.isEmpty) append(box, false)
+            }
+        }
     }
 
     private var cached: Snapshot? = null
@@ -99,17 +104,19 @@ internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPane
         val g = graphics.create() as Graphics2D
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g.color = Theme.surface
+            g.color = Theme.toolbar
             g.fillRoundRect(0, 0, width, height, 16, 16)
-            g.color = Theme.border
+            g.color = Theme.toolbarBorder
             g.drawRoundRect(0, 0, width - 1, height - 1, 16, 16)
             val snapshot = snapshot()
             val m = snapshot.projection
             for (group in snapshot.groups) g.draw(group)
-            for ((id, node) in snapshot.nodes) {
-                if (snapshot.layout.nodes.getValue(id).bounds.isEmpty) continue
-                g.color = if (id == diagram.currentNodeId) Theme.graphSelection else Theme.muted
-                g.fill(node)
+            g.color = Theme.muted
+            g.fill(snapshot.dots)
+            val selected = diagram.currentNodeId
+            if (selected != null && snapshot.layout.nodes[selected]?.bounds?.isEmpty == false) {
+                g.color = Theme.graphSelection
+                g.fill(snapshot.nodes.getValue(selected))
             }
             diagram.layout.connections[diagram.layers.activeLink]?.let { link ->
                 g.stroke = BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)

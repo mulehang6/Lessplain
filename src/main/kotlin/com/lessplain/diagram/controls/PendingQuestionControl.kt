@@ -14,7 +14,7 @@ import javax.swing.UIManager
 
 /** 单个紧凑图标同时显示复制动作和数量，完整数量保留在悬浮提示与无障碍名称中。 */
 internal class PendingQuestionControl {
-    val button = DiagramIconButton(PendingQuestionCountIcon(0))
+    val button = DiagramIconButton(PendingQuestionCountIcon(0), quiet = true)
     private var action: (() -> Unit)? = null
 
     init {
@@ -40,7 +40,12 @@ private class PendingQuestionCountIcon(private val count: Int) : Icon {
         val g = graphics.create() as Graphics2D
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            GraphControlIcon(GraphControlIconKind.COPY).paintIcon(component, g, x, y)
+            val icon = GraphControlIcon(GraphControlIconKind.COPY)
+            if (count == 0) {
+                icon.paintIcon(component, g, x + 4, y + 4)
+                return
+            }
+            icon.paintIcon(component, g, x, y)
             g.color = UIManager.getColor(if (component?.isEnabled == false) "Label.disabledForeground" else "Label.foreground")
                 ?: Color.GRAY
             g.font = (UIManager.getFont("Label.font") ?: Font(Font.DIALOG, Font.PLAIN, 12)).deriveFont(9f)

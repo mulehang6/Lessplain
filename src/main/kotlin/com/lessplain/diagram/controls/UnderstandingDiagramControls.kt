@@ -11,9 +11,6 @@ import javax.swing.AbstractButton
 import javax.swing.Icon
 import javax.swing.JButton
 import javax.swing.JComponent
-import javax.swing.JMenuItem
-import javax.swing.JPanel
-import javax.swing.JPopupMenu
 
 /** 与图表在同一 Swing 图层绘制的紧凑控件。 */
 internal data class DiagramHierarchyItem(
@@ -23,7 +20,7 @@ internal data class DiagramHierarchyItem(
     val current: Boolean,
 )
 
-internal class UnderstandingDiagramControls(private val diagram: UnderstandingDiagram) : JPanel(null) {
+internal class UnderstandingDiagramControls(private val diagram: UnderstandingDiagram) : DiagramToolbar() {
     private val zoomIn = button(GraphControlIcon(GraphControlIconKind.ZOOM_IN), "放大") { diagram.zoom *= 1.2 }
     private val zoomOut = button(GraphControlIcon(GraphControlIconKind.ZOOM_OUT), "缩小") { diagram.zoom /= 1.2 }
     private val fit = button(GraphControlIcon(GraphControlIconKind.FIT), "显示全图") { diagram.fitContent() }
@@ -41,13 +38,19 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         arrangeSide(diagram.width, diagram.height)
         diagram.repaint()
     }
-    private val clusterNav = button(GraphControlIcon(GraphControlIconKind.CLUSTERS), "跳转到分组") { showClusterMenu() }
+    private val clusterNav: JButton = button(GraphControlIcon(GraphControlIconKind.CLUSTERS), "跳转到分组") { showClusterMenu() }
     private val hierarchy: JButton = button(GraphControlIcon(GraphControlIconKind.HIERARCHY), "查看层级") { hierarchyPopup.toggle() }
     private val behavior = button(GraphControlIcon(GraphControlIconKind.MORE), "画布行为") { showBehaviorMenu() }
     private val behaviorPopup = DiagramBehaviorPopup(diagram, behavior)
-    val sideControls = JPanel(null).apply { isOpaque = false }
+    val sideControls = DiagramToolbar()
+    val stepBackground = object : DiagramToolbar() {
+        override fun contains(x: Int, y: Int) = false
+    }
     private var hierarchyItems = emptyList<DiagramHierarchyItem>()
     private var onNavigateHierarchy: ((Int) -> Unit)? = null
+    private val clusterPopup = DiagramHierarchyPopup(clusterNav, ::clusterItems, NavigationMenu.CLUSTERS) { index ->
+        diagram.clusters.getOrNull(index)?.let { diagram.focusCluster(it.id) }
+    }
     private val hierarchyPopup = DiagramHierarchyPopup(hierarchy, { hierarchyItems }) { onNavigateHierarchy?.invoke(it) }
     val previousButton = button(GraphControlIcon(GraphControlIconKind.PREVIOUS), "上一步") { diagram.previousStep() }
     val nextButton = button(GraphControlIcon(GraphControlIconKind.NEXT), "下一步") { diagram.nextStep() }
@@ -89,6 +92,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
     }
 
     fun refreshClusters() {
+        clusterPopup.close()
         clusterNav.isVisible = diagram.clusters.size > 1
         arrangeSide(diagram.width, diagram.height)
     }
@@ -144,19 +148,14 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
     fun arrangeSteps(availableWidth: Int, availableHeight: Int) {
         val bottom = (availableHeight - INSET - BUTTON_SIZE).coerceAtLeast(0)
         val status = diagram.sourceStatus
-        val steps = buildList<JComponent> {
-            add(previousButton)
-            add(nextButton)
-            if (routeButton.isVisible) add(routeButton)
-            if (status.isVisible) {
-                val lastVisible = indexOfLast { it.isVisible }
-                if (lastVisible < 0) clear()
-                add(lastVisible + 1, status)
-                if (sourceRepair.isVisible) add(lastVisible + 2, sourceRepair)
-            }
-        }
+        val steps = listOf<JComponent>(previousButton, nextButton, routeButton, status, sourceRepair)
+            .filter { it.isVisible && (it !== sourceRepair || status.isVisible) }
+        stepBackground.isVisible = steps.isNotEmpty()
+        if (steps.isEmpty()) return
         val columns = ((availableWidth - INSET * 2 + GAP) / (BUTTON_SIZE + GAP)).coerceIn(1, steps.size)
         val rows = (steps.size + columns - 1) / columns
+        val top = (bottom - (rows - 1) * (BUTTON_SIZE + GAP)).coerceAtLeast(0)
+        stepBackground.setBounds(INSET, top, columns * (BUTTON_SIZE + GAP) - GAP, bottom + BUTTON_SIZE - top)
         steps.forEachIndexed { index, button ->
             button.setBounds(INSET + (index % columns) * (BUTTON_SIZE + GAP),
                 (bottom - (rows - 1 - index / columns) * (BUTTON_SIZE + GAP)).coerceAtLeast(0),
@@ -164,19 +163,11 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         }
     }
 
-    private fun showClusterMenu() {
-        JPopupMenu().apply {
-            diagram.clusters.forEachIndexed { index, cluster ->
-                val title = cluster.title.replace('\n', ' ')
-                val shortTitle = if (title.length > 36) title.take(36) + "…" else title
-                add(JMenuItem("${index + 1}. $shortTitle").apply {
-                    toolTipText = HtmlChunk.text(title).toString()
-                    addActionListener { diagram.focusCluster(cluster.id) }
-                })
-            }
-            show(clusterNav, 0, clusterNav.height)
-        }
+    internal fun clusterItems() = diagram.clusters.mapIndexed { index, cluster ->
+        DiagramHierarchyItem(cluster.title.replace('\n', ' '), 0, index, diagram.currentNodeId in cluster.nodeIds)
     }
+
+    private fun showClusterMenu() = clusterPopup.toggle()
 
     private fun showBehaviorMenu() {
         behaviorPopup.toggle()
@@ -184,9 +175,16 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
 
     fun refreshBehavior() = behaviorPopup.refresh()
 
-    fun dispose() { retryCounts = null; routeAction = null; pendingQuestions.update(0, null); hierarchyPopup.dispose(); behaviorPopup.dispose() }
+    fun dispose() {
+        retryCounts = null
+        routeAction = null
+        pendingQuestions.update(0, null)
+        clusterPopup.dispose()
+        hierarchyPopup.dispose()
+        behaviorPopup.dispose()
+    }
 
-    private fun button(icon: Icon, label: String, action: () -> Unit): JButton = DiagramIconButton(icon).apply {
+    private fun button(icon: Icon, label: String, action: () -> Unit): JButton = DiagramIconButton(icon, quiet = true).apply {
         toolTipText = HtmlChunk.text(label).toString()
         getAccessibleContext().accessibleName = label
         preferredSize = Dimension(BUTTON_SIZE, BUTTON_SIZE)
@@ -195,7 +193,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
 
     companion object {
         private const val BUTTON_SIZE = 32
-        private const val GAP = 4
+        private const val GAP = 1
         private const val INSET = 12
     }
 }

@@ -26,8 +26,9 @@ internal class DiagramIconButton(icon: Icon, private val quiet: Boolean = false)
     override fun paintComponent(graphics: Graphics) {
         val g = graphics.create() as Graphics2D
         try {
+            val inset = if (quiet) 2.0 else 0.0
             UnderstandingControlPainter.paintBackground(g,
-                Rectangle2D.Double(0.0, 0.0, width.toDouble(), height.toDouble()),
+                Rectangle2D.Double(inset, inset, width - 2 * inset, height - 2 * inset),
                 isEnabled, model.isRollover, model.isPressed && model.isArmed, hasFocus(), quiet)
             icon?.let { it.paintIcon(this, g, (width - it.iconWidth) / 2, (height - it.iconHeight) / 2) }
         } finally {

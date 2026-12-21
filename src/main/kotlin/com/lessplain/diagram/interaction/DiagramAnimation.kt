@@ -6,8 +6,9 @@ import java.awt.geom.Rectangle2D
 /** 仅重绘受图动画影响的可见图形。 */
 internal fun UnderstandingDiagram.advanceFlow() {
     flowPhase = (flowPhase - 1.5f + UnderstandingDiagram.DASH_CYCLE) % UnderstandingDiagram.DASH_CYCLE
-    val highlighted = highlightedEdgeIds
-    layout.edges.filter { it.edge.id in highlighted }.forEach { repaintGraphArea(it.paintBounds) }
+    for (id in highlightedEdgeIds) {
+        layout.edgesById[id]?.let { repaintGraphArea(it.paintBounds) }
+    }
 }
 
 internal fun UnderstandingDiagram.repaintGraphArea(bounds: Rectangle2D) {

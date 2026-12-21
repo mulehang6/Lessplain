@@ -17,6 +17,21 @@ internal class DiagramPathHighlights(
     private var upstream = UpstreamPathResolver(routeGraph)
     var upstreamEdgeIds = emptySet<String>()
         private set
+    var routeEdgeIds = emptySet<String>()
+        private set
+    var highlightedEdgeIds = emptySet<String>()
+        private set
+
+    /** 选择变化时生成一次不可变快照，流动动画与小地图共用。 */
+    private fun updateEdges(prefix: Set<String>, suffix: Set<String> = emptySet()) {
+        upstreamEdgeIds = prefix
+        routeEdgeIds = suffix
+        highlightedEdgeIds = when {
+            prefix.isEmpty() -> suffix
+            suffix.isEmpty() -> prefix
+            else -> suffix + prefix
+        }
+    }
 
     /** 与逐步阅读和源码导航使用相同的记录边界。 */
     fun configureScopes(scopes: Map<String, String>) {
@@ -28,14 +43,13 @@ internal class DiagramPathHighlights(
     /** 浏览状态分别保存点击前缀的上游并集和已选择的后缀。 */
     fun showNavigation(state: RouteNavigationState, nodeId: String, centerNode: Boolean) {
         if (nodeId !in diagram.nodeIds) return
-        upstreamEdgeIds = upstream.edgeIdsTo(state.prefixNodeId)
-        diagram.routeEdgeIds = state.selectedEdgeIds.toSet()
+        updateEdges(upstream.edgeIdsTo(state.prefixNodeId), state.selectedEdgeIds.toSet())
         select(nodeId, centerNode)
     }
 
     fun clearSelection() {
-        upstreamEdgeIds = emptySet()
-        diagram.routeEdgeIds = emptySet()
+        updateEdges(emptySet())
+        diagram.updateTimer()
         diagram.currentNodeId = null
         diagram.repaint()
     }
@@ -56,8 +70,7 @@ internal class DiagramPathHighlights(
         diagram.overlays.rememberTarget(nodeId)
         if (notify && diagram.routeNavigation != null) diagram.callbacks.toList().forEach { it(nodeId) }
         else {
-            diagram.routeEdgeIds = emptySet()
-            upstreamEdgeIds = routes.edgesTo(nodeId)
+            updateEdges(routes.edgesTo(nodeId))
             select(nodeId, centerNode = true)
             if (notify) diagram.callbacks.toList().forEach { it(nodeId) }
         }

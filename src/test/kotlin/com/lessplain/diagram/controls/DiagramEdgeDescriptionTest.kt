@@ -7,11 +7,8 @@ import com.lessplain.diagram.interaction.edgeAt
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.model.*
-import java.awt.Font
 import java.awt.Point
 import java.awt.event.MouseEvent
-import java.awt.image.BufferedImage
-import javax.swing.JToolTip
 import javax.swing.SwingUtilities
 import kotlin.test.*
 import org.junit.jupiter.api.Test
@@ -20,40 +17,13 @@ class DiagramEdgeDescriptionTest {
     private val graph = UnderstandingGraph(listOf(GraphNode("a", "入口"), GraphNode("b", "模型")),
         listOf(GraphEdge("ab", "a", "b", "call", coverage = "完整源码依据")))
 
-    @Test fun `bounded tooltip escapes special text and retains complete evidence separately`() {
-        val image = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB)
-        val graphics = image.createGraphics()
-        try {
-            for (size in listOf(12, 20, 32)) {
-                val font = Font(Font.DIALOG, Font.PLAIN, size)
-                val metrics = graphics.getFontMetrics(font)
-                for (text in listOf("中文说明".repeat(200), "A long explanation and identifier".repeat(200),
-                    "<tag>& \"quoted\" 😀".repeat(200))) {
-                    val lines = boundedTooltipLines(text, 340, metrics)
-                    assertEquals(3, lines.size)
-                    assertTrue(lines.last().endsWith("…"))
-                    assertTrue(lines.all { metrics.stringWidth(it) <= 340 })
-                    assertFalse(lines.joinToString("").contains("\uFFFD"))
-                    val edge = graph.edges.single().copy(summary = text, inferred = true,
-                        condition = "x < 3 && ready")
-                    val html = edgeTooltip(edge, graph, metrics)
-                    assertFalse(html.contains("完整源码依据"))
-                    assertTrue(html.contains("推断"))
-                    assertTrue(html.contains("条件："), "长短句也必须给条件留出空间")
-                    val tip = JToolTip().apply { this.font = font; tipText = html }
-                    assertTrue(tip.preferredSize.width <= 360, "实际 Swing 提示不能被长文字撑大")
-                    assertTrue(edgeEvidenceText(edge, graph).contains(text))
-                }
-            }
-            val edge = graph.edges.single().copy(summary = "<tag>& \"quoted\"", condition = "x < 3")
-            val html = edgeTooltip(edge, graph, graphics.getFontMetrics(Font(Font.DIALOG, 0, 12)))
-            assertTrue(html.contains("&lt;tag&gt;&amp;"))
-            assertTrue(html.contains("&quot;quoted&quot;"))
-            assertTrue(html.contains("条件：x &lt; 3"))
-            for (relation in listOf("call", "control_flow", "data_flow", "structure", "dependency")) {
-                assertFalse(edgeRelationship(edge.copy(relation = relation), graph).contains(relation))
-            }
-        } finally { graphics.dispose() }
+    @Test fun `manual evidence retains the whole summary and localized relationship`() {
+        val summary = "<tag>& 中文 😀".repeat(200)
+        for (relation in listOf("call", "control_flow", "data_flow", "structure", "dependency")) {
+            val edge = graph.edges.single().copy(relation = relation, summary = summary)
+            assertFalse(edgeRelationship(edge, graph).contains(relation))
+            assertTrue(edgeEvidenceText(edge, graph).contains(summary))
+        }
     }
 
     @Test fun `details include unabridged coverage conditions and all referenced evidence`() {

@@ -176,11 +176,15 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         val metrics = label.getFontMetrics(label.font)
         if (metrics.stringWidth(text) <= available) return text
         if (metrics.stringWidth("…") > available) return ""
-        var short = text
-        while (short.isNotEmpty() && metrics.stringWidth("$short…") > available) {
-            short = short.substring(0, short.offsetByCodePoints(short.length, -1))
+        // 只在码点边界查找能容纳的最长前缀，避免逐字符删减长问题标题。
+        var lower = 0
+        var upper = text.codePointCount(0, text.length)
+        while (lower < upper) {
+            val middle = (lower + upper + 1) / 2
+            val prefix = text.substring(0, text.offsetByCodePoints(0, middle))
+            if (metrics.stringWidth("$prefix…") <= available) lower = middle else upper = middle - 1
         }
-        return "$short…"
+        return text.substring(0, text.offsetByCodePoints(0, lower)) + "…"
     }
 
     private fun refreshEdit() {

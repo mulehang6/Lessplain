@@ -44,7 +44,7 @@ internal class PreparedClusterLayout(
     /** 只登记任务，调用方在项目后台执行返回的函数。新请求取代尚未启动的旧请求。 */
     fun offer(record: UnderstandingRecord, direction: LayoutDirection): (() -> Unit)? {
         if (record.parentId != null || record.graph.clusters.isEmpty()) return null
-        val ticket = Ticket(record, direction, FutureTask { font() to compute(record, direction).also { it.crossings; it.connections } })
+        val ticket = Ticket(record, direction, FutureTask { font() to compute(record, direction).prepareForDisplay() })
         while (true) {
             val old = next.get()
             if (old?.record?.id == record.id && old.record.revision == record.revision &&

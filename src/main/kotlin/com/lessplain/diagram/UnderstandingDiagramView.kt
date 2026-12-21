@@ -8,13 +8,14 @@ import com.lessplain.diagram.controls.DiagramSourceStatus
 import com.lessplain.diagram.controls.UnderstandingDiagramControls
 import com.lessplain.diagram.interaction.*
 import com.lessplain.diagram.layout.DiagramLayoutCoordinator
+import com.lessplain.diagram.layout.LayoutView
 import com.lessplain.diagram.layout.directionFor
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.PlacedCluster
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
-import com.lessplain.diagram.layout.positionUnderstandingNodes
+import com.lessplain.diagram.layout.ManualLayout
 import com.lessplain.diagram.render.DiagramNodeAction
 import com.lessplain.ide.canvas.GraphLayoutPreference
 import com.lessplain.ide.canvas.GraphNodePosition
@@ -45,17 +46,13 @@ internal class UnderstandingDiagram(
         else layoutUnderstandingClusters(record.graph, clusterSpecs, direction)
     },
 ) : JPanel(), Disposable {
-    private var automaticLayout = UnderstandingGraphLayout(emptyMap(), emptyList(),
+    internal var layout = UnderstandingGraphLayout(emptyMap(), emptyList(),
         Rectangle2D.Double(0.0, 0.0, 220.0, 72.0))
-    internal var layout = automaticLayout
     internal val layers = CanvasLayers(this)
     internal val transition = DiagramTransition(this)
     internal val details = com.lessplain.diagram.detail.DetailFan(this)
     internal val minimap by lazy { DiagramMinimap(this) }
-    private val layoutCoordinator = DiagramLayoutCoordinator({ direction ->
-        val groups = layers.perspective
-        val expansion = details.size
-        val folded = layers.compactIds
+    private val layoutCoordinator = DiagramLayoutCoordinator({ (direction, groups, expansion, folded) ->
         when {
             expansion == null && groups == null && folded.isEmpty() -> layoutComputer(direction)
             groups == null && clusterSpecs.isEmpty() -> layoutUnderstandingGraph(record.graph, direction, expansion)
@@ -65,7 +62,6 @@ internal class UnderstandingDiagram(
     private var reframing = false
     internal fun reframe() {
         reframing = true
-        layoutCoordinator.invalidateMeasurements()
         requestLayout()
     }
     internal var layoutReady = false
@@ -79,10 +75,10 @@ internal class UnderstandingDiagram(
         private set
     var layoutPreference = GraphLayoutPreference.AUTO
         private set
-    private val directionPositions = mutableMapOf<LayoutDirection, Map<String, GraphNodePosition>>()
+    internal val manual = ManualLayout(this, layoutCoordinator) { layoutFailure = it.message ?: it.javaClass.simpleName }
     internal val directionViewports = mutableMapOf<LayoutDirection, BrowseState>()
     private var preferenceChanged: ((GraphLayoutPreference) -> Unit)? = null
-    internal var nodePositions = emptyMap<String, GraphNodePosition>()
+    internal val nodePositions get() = manual.positions
     private var nodePositionsChanged: ((Map<String, GraphNodePosition>) -> Unit)? = null
     internal val callbacks = mutableSetOf<(String) -> Unit>()
     internal val questionCallbacks = mutableSetOf<(String) -> Unit>()
@@ -107,10 +103,10 @@ internal class UnderstandingDiagram(
     internal val overlays = DiagramOverlayInteraction(this)
     internal var selectedNodeId = initialState?.nodeId ?: record.graph.nodes.firstOrNull()?.id
     internal var currentNodeId = selectedNodeId
-    internal var routeEdgeIds = emptySet<String>()
+    internal val routeEdgeIds get() = pathHighlights.routeEdgeIds
     internal val pathHighlights = DiagramPathHighlights(this, record.graph)
     /** 所有高亮边使用相同的流动绘制方式和重绘规则。 */
-    internal val highlightedEdgeIds: Set<String> get() = routeEdgeIds + pathHighlights.upstreamEdgeIds
+    internal val highlightedEdgeIds: Set<String> get() = pathHighlights.highlightedEdgeIds
     internal var choiceTargets = emptySet<String>()
     internal val routeChoice = DiagramRouteChoiceState()
     private var choicePhase = 0f
@@ -210,28 +206,14 @@ internal class UnderstandingDiagram(
         repaint()
     }
 
-    fun setNodePositions(positions: Map<String, GraphNodePosition>) {
-        if (layers.perspective != null) return
-        if (!layoutReady || details.node != null || layers.compactIds.isNotEmpty() || automaticLayout.clusters.any { it.compact }) {
-            directionPositions[activeDirection] = positions
-            nodePositions = positions
-            return
-        }
-        val valid = positions.filter { (id, point) ->
-            id in automaticLayout.nodes && point.x.isFinite() && point.y.isFinite()
-        }
-        if (nodePositions == valid) return
-        nodePositions = valid
-        directionPositions[activeDirection] = valid
-        layout = positionUnderstandingNodes(record.graph, automaticLayout,
-            valid.mapValues { (_, p) -> Point2D.Double(p.x, p.y) })
-        repaint()
-    }
+    fun setNodePositions(positions: Map<String, GraphNodePosition>) = manual.update(positions)
+
     fun onNodePositionsChanged(callback: (Map<String, GraphNodePosition>) -> Unit) {
         nodePositionsChanged = callback
     }
 
     internal fun commitNodePositions() {
+        manual.finish()
         nodePositionsChanged?.invoke(nodePositions)
     }
 
@@ -242,7 +224,7 @@ internal class UnderstandingDiagram(
             nodePositionsChanged?.invoke(emptyMap())
         }
         layoutFailure = null
-        layoutCoordinator.request(activeDirection)
+        requestGeometry(activeDirection)
         repaint()
     }
 
@@ -262,7 +244,7 @@ internal class UnderstandingDiagram(
         positions: Map<String, GraphNodePosition>) {
         val viewportChanged = viewport != null && directionViewports[direction] != viewport
         if (viewport != null) directionViewports[direction] = viewport
-        directionPositions[direction] = positions
+        manual.remember(direction, positions)
         if (layers.perspective == null && layoutReady && activeDirection == direction) {
             setNodePositions(positions)
             if (details.originalCenter == null && viewportChanged && initializedViewport &&
@@ -280,8 +262,12 @@ internal class UnderstandingDiagram(
         if (width <= 0 || height <= 0) return
         layoutRequestPending = false
         layoutFailure = null
-        layoutCoordinator.request(layoutPreference.directionFor(width))
+        requestGeometry(layoutPreference.directionFor(width))
         repaint()
+    }
+
+    private fun requestGeometry(direction: LayoutDirection) {
+        layoutCoordinator.request(LayoutView(direction, layers.perspective, details.size, layers.compactIds))
     }
 
     private fun onLayoutResult(direction: LayoutDirection, result: Result<UnderstandingGraphLayout>) {
@@ -289,12 +275,9 @@ internal class UnderstandingDiagram(
             val before = transition.frame ?: layout
             val animate = reframing && layoutReady
             val previousZoom = zoom * transition.zoomFactor
-            automaticLayout = computed
             activeDirection = direction
             layoutReady = true
-            layout = automaticLayout
-            nodePositions = emptyMap()
-            if (layers.perspective == null) setNodePositions(directionPositions[activeDirection].orEmpty())
+            manual.install(computed)
             if (details.place()) {
                 reframing = layoutBusy
                 initializedViewport = true
@@ -380,6 +363,7 @@ internal class UnderstandingDiagram(
         add(controls.previousButton)
         add(controls.nextButton)
         add(controls.routeButton)
+        add(controls.stepBackground)
         add(minimap)
         add(layers)
         isOpaque = true
@@ -459,6 +443,7 @@ internal class UnderstandingDiagram(
         header.close()
         controls.dispose()
         uiFonts.close()
+        manual.close()
         layoutCoordinator.close()
         flowTimer.stop()
         choiceTimer.stop()

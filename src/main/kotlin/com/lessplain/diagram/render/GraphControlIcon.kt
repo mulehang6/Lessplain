@@ -35,15 +35,12 @@ internal class GraphControlIcon(private val kind: GraphControlIconKind) : Icon {
                     if (kind == GraphControlIconKind.ZOOM_IN) g.drawLine(6, 4, 6, 8)
                 }
                 GraphControlIconKind.FIT -> {
-                    g.stroke = BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-                    g.drawRoundRect(1, 1, 14, 14, 2, 2)
-                    g.drawRect(6, 4, 4, 2)
-                    g.drawLine(8, 6, 8, 8)
-                    g.drawLine(4, 8, 12, 8)
-                    g.drawLine(4, 8, 4, 10)
-                    g.drawLine(12, 8, 12, 10)
-                    g.drawRect(3, 10, 3, 2)
-                    g.drawRect(10, 10, 3, 2)
+                    // 用四个取景角与旁边的层级整理图标区分。
+                    repeat(4) {
+                        g.drawLine(2, 6, 2, 2)
+                        g.drawLine(2, 2, 6, 2)
+                        g.rotate(Math.PI / 2, 8.0, 8.0)
+                    }
                 }
                 GraphControlIconKind.CLUSTERS -> {
                     g.drawRoundRect(1, 2, 14, 4, 2, 2)
@@ -88,8 +85,8 @@ internal class GraphControlIcon(private val kind: GraphControlIconKind) : Icon {
                     val direction = if (kind == GraphControlIconKind.PREVIOUS) -1 else 1
                     val center = 8
                     g.drawLine(center - 5 * direction, 8, center + 5 * direction, 8)
-                    g.drawLine(center + 5 * direction, 8, center * 1 + direction, 4)
-                    g.drawLine(center + 5 * direction, 8, center * 1 + direction, 12)
+                    g.drawLine(center + 5 * direction, 8, center + direction, 4)
+                    g.drawLine(center + 5 * direction, 8, center + direction, 12)
                 }
                 GraphControlIconKind.COPY -> {
                     g.drawRoundRect(2, 1, 9, 10, 2, 2)

@@ -2,6 +2,7 @@ package com.lessplain.diagram.render
 
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
+import com.lessplain.ui.components.UnderstandingUiStyle
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
@@ -17,7 +18,7 @@ import org.junit.jupiter.api.Test
 
 class DiagramAppearanceTest {
     @Test fun `already loaded node painter follows live theme surface and text colors`() {
-        val keys = listOf("Panel.background", "Label.foreground", "Component.borderColor")
+        val keys = listOf("Panel.background", "EditorPane.background", "Label.foreground", "Component.borderColor")
         val originals = keys.associateWith { UIManager.get(it) }
         val graph = UnderstandingGraph(listOf(GraphNode("node", "节点")), emptyList())
         val layout = layoutUnderstandingGraph(graph)
@@ -26,6 +27,7 @@ class DiagramAppearanceTest {
             for ((surface, foreground) in listOf(Color(0xFFFFFF) to Color(0x1E1F22),
                 Color(0x2B2D30) to Color(0xDFE1E5))) {
                 UIManager.put("Panel.background", surface)
+                UIManager.put("EditorPane.background", surface)
                 UIManager.put("Label.foreground", foreground)
                 UIManager.put("Component.borderColor", Color(0x797F8B))
                 val image = BufferedImage(layout.bounds.maxX.toInt() + 30, layout.bounds.maxY.toInt() + 30,
@@ -34,7 +36,9 @@ class DiagramAppearanceTest {
                 try {
                     DiagramNodePainter.paint(g, layout, null, null, emptyMap(), emptyMap(), emptySet(), emptySet())
                 } finally { g.dispose() }
-                assertEquals(surface.rgb, image.getRGB(bounds.centerX.toInt(), bounds.maxY.toInt() - 8))
+                assertTrue(UnderstandingUiStyle.group.rgb != surface.rgb)
+                assertTrue(UnderstandingUiStyle.node.rgb != UnderstandingUiStyle.group.rgb)
+                assertEquals(UnderstandingUiStyle.node.rgb, image.getRGB(bounds.centerX.toInt(), bounds.maxY.toInt() - 8))
                 assertTrue((bounds.y.toInt() + 15 until bounds.maxY.toInt() - 10).any { y ->
                     (bounds.x.toInt() + 12 until bounds.maxX.toInt() - 12).any { x -> image.getRGB(x, y) == foreground.rgb }
                 }, "标签使用当前主题的前景色")

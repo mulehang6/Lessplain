@@ -58,7 +58,7 @@ internal class DiagramMouseInteraction(
             val b = diagram.layout.nodes[nodeId]?.bounds ?: return
             val position = GraphNodePosition(b.x + (event.x - previous.x) / diagram.zoom,
                 b.y + (event.y - previous.y) / diagram.zoom)
-            diagram.setNodePositions(diagram.nodePositions + (nodeId to position))
+            diagram.manual.update(diagram.nodePositions + (nodeId to position), dragging = true)
         } else {
             diagram.centerX -= (event.x - previous.x) / diagram.zoom
             diagram.centerY -= (event.y - previous.y) / diagram.zoom

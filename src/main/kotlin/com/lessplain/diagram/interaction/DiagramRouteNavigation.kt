@@ -113,8 +113,17 @@ internal class DiagramRouteNavigation(
     }
 
     /** 待选入边和当前节点的普通入边均可直接选择，焦点保持在目标节点。 */
-    val clickableEdgeIds: Set<String> get() = if (hasChoice) diagram.routeChoice.edgeIds
-        else explorer.availableEdges(StepDirection.PREVIOUS).mapTo(linkedSetOf()) { it.id }
+    private var incomingNode: String? = null
+    private var incomingIds = emptySet<String>()
+    val clickableEdgeIds: Set<String>
+        get() {
+            if (hasChoice) return diagram.routeChoice.edgeIds
+            if (incomingNode != explorer.currentNodeId) {
+                incomingNode = explorer.currentNodeId
+                incomingIds = explorer.availableEdges(StepDirection.PREVIOUS).mapTo(linkedSetOf()) { it.id }
+            }
+            return incomingIds
+        }
 
     fun selectCandidateEdge(edgeId: String): Boolean {
         if (edgeId !in clickableEdgeIds || !ready(explorer.currentNodeId)) return false
@@ -129,6 +138,7 @@ internal class DiagramRouteNavigation(
 
     fun previewEdge(edgeId: String?) {
         val edge = pendingEdges.firstOrNull { it.id == edgeId }
+        if (edge?.id == diagram.routeChoice.focusedEdgeId && edge?.let(::targetOf) == diagram.routeChoice.focusedNodeId) return
         if (edge != null) cursor = pendingEdges.indexOf(edge)
         diagram.routeChoice.focusedNodeId = edge?.let(::targetOf)
         diagram.routeChoice.focusedEdgeId = edge?.id?.takeIf { it in diagram.routeChoice.edgeIds }

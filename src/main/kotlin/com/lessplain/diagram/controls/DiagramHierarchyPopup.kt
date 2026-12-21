@@ -39,10 +39,15 @@ import javax.swing.ListSelectionModel
 import javax.swing.ScrollPaneConstants
 import javax.swing.SwingUtilities
 
-/** 层级入口使用原生弹层与共用主题，只有打开时才创建列表和字体监听器。 */
+internal enum class NavigationMenu(val title: String) {
+    HIERARCHY("理解层级"), CLUSTERS("跳转到分组"),
+}
+
+/** 层级与分组入口使用原生弹层与共用主题，只有打开时才创建列表和字体监听器。 */
 internal class DiagramHierarchyPopup(
     private val anchor: JComponent,
     private val items: () -> List<DiagramHierarchyItem>,
+    private val menu: NavigationMenu = NavigationMenu.HIERARCHY,
     private val navigate: (Int) -> Unit,
 ) : Disposable {
     private var popup: JBPopup? = null
@@ -60,14 +65,14 @@ internal class DiagramHierarchyPopup(
         if (popup?.isDisposed == false) { close(); return }
         val snapshot = items().toList()
         if (snapshot.isEmpty()) return
-        val content = DiagramHierarchyPanel(snapshot, ::resizeToContent) { index ->
+        val content = DiagramHierarchyPanel(snapshot, ::resizeToContent, menu) { index ->
             close()
             snapshot.getOrNull(index)?.let { navigate(it.targetIndex) }
         }
         panel = content
         try {
             val created = JBPopupFactory.getInstance().createComponentPopupBuilder(content, content.list)
-                .setTitle("理解层级")
+                .setTitle(menu.title)
                 .setFocusable(true)
                 .setRequestFocus(true)
                 .setCancelOnClickOutside(true)
@@ -130,6 +135,7 @@ internal class DiagramHierarchyPopup(
 internal class DiagramHierarchyPanel(
     private val entries: List<DiagramHierarchyItem>,
     private val onMetricsChanged: () -> Unit = {},
+    private val menu: NavigationMenu = NavigationMenu.HIERARCHY,
     private val choose: (Int) -> Unit,
 ) : JPanel(BorderLayout()), AutoCloseable {
     val list = object : JList<DiagramHierarchyItem>(entries.toTypedArray()) {
@@ -141,10 +147,10 @@ internal class DiagramHierarchyPanel(
     }.apply {
         isOpaque = false
         selectionMode = ListSelectionModel.SINGLE_SELECTION
-        cellRenderer = HierarchyRowRenderer()
+        cellRenderer = HierarchyRowRenderer(menu == NavigationMenu.CLUSTERS)
         selectedIndex = entries.indexOfFirst { it.current }.takeIf { it >= 0 } ?: entries.indices.firstOrNull() ?: -1
         toolTipText = ""
-        accessibleContext.accessibleName = "理解层级"
+        accessibleContext.accessibleName = menu.title
     }
     private val scroll = JScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
         ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
@@ -200,7 +206,7 @@ internal class DiagramHierarchyPanel(
 
 private fun indent(depth: Int): Int = depth.coerceIn(0, 8) * 16
 
-private class HierarchyRowRenderer : JPanel(BorderLayout(JBUI.scale(UnderstandingUiMetrics.GAP), 0)),
+private class HierarchyRowRenderer(private val groups: Boolean) : JPanel(BorderLayout(JBUI.scale(UnderstandingUiMetrics.GAP), 0)),
     ListCellRenderer<DiagramHierarchyItem> {
     private val title = JLabel().apply { putClientProperty("html.disable", true) }
     private val current = JLabel("当前")
@@ -221,12 +227,16 @@ private class HierarchyRowRenderer : JPanel(BorderLayout(JBUI.scale(Understandin
         title.font = list.font
         current.font = list.font
         title.text = value.title
-        title.icon = GraphControlIcon(if (value.depth == 0) GraphControlIconKind.HIERARCHY else GraphControlIconKind.QUESTIONS)
+        title.icon = GraphControlIcon(when {
+            groups -> GraphControlIconKind.CLUSTERS
+            value.depth == 0 -> GraphControlIconKind.HIERARCHY
+            else -> GraphControlIconKind.QUESTIONS
+        })
         title.iconTextGap = JBUI.scale(UnderstandingUiMetrics.GAP)
         title.foreground = if (selected) UnderstandingUiStyle.listSelectionForeground else UnderstandingUiStyle.foreground
         current.foreground = if (selected) UnderstandingUiStyle.listSelectionForeground else UnderstandingUiStyle.accent
         current.isVisible = value.current
-        getAccessibleContext().accessibleName = value.title + if (value.current) "，当前层级" else ""
+        getAccessibleContext().accessibleName = value.title + if (value.current) "，当前" else ""
         return this
     }
 

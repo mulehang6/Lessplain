@@ -4,6 +4,7 @@ import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.ide.canvas.GraphLayoutPreference
+import com.lessplain.ide.canvas.GraphNodePosition
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
@@ -179,16 +180,47 @@ class DiagramAsyncLayoutTest {
                 } catch (_: InterruptedException) {
                     interrupted.countDown()
                 }
-                layoutUnderstandingGraph(graph, it)
+                layoutUnderstandingGraph(graph, it.direction)
             },
             onResult = { _, _ -> delivered.incrementAndGet() },
         )
-        SwingUtilities.invokeAndWait { coordinator.request(LayoutDirection.VERTICAL) }
+        SwingUtilities.invokeAndWait { coordinator.request(LayoutView(LayoutDirection.VERTICAL)) }
         assertTrue(started.await(5, TimeUnit.SECONDS))
         SwingUtilities.invokeAndWait { coordinator.close() }
         assertTrue(interrupted.await(5, TimeUnit.SECONDS))
         SwingUtilities.invokeAndWait { }
         assertEquals(0, delivered.get())
+    }
+
+    @Test fun `drag previews follow the pointer and stale routing cannot overwrite newer positions`() {
+        SwingUtilities.invokeAndWait {
+            val diagram = createUnderstandingDiagram(record)
+            try {
+                resize(diagram, 700)
+                await { diagram.layoutReady }
+                val original = diagram.layout
+                val b = original.nodes.getValue("b").bounds
+                fun drag(dx: Double) {
+                    diagram.manual.update(mapOf("b" to GraphNodePosition(b.x + dx, b.y)), dragging = true)
+                    assertTrue(diagram.layout === diagram.manual.preview)
+                    assertEquals(b.x + dx, diagram.layout.nodes.getValue("b").bounds.x)
+                    assertEquals(original.edges.single().arrowX + dx, diagram.layout.edges.single().arrowX)
+                    diagram.commitNodePositions()
+                }
+                drag(40.0)
+                drag(80.0)
+                await { diagram.manual.preview == null }
+                assertEquals(null, diagram.layoutFailure)
+                assertEquals(b.x + 80, diagram.layout.nodes.getValue("b").bounds.x)
+                drag(120.0)
+                diagram.arrangeNodes()
+                await { !diagram.layoutBusy }
+                assertTrue(diagram.layout === original)
+                assertTrue(diagram.nodePositions.isEmpty())
+            } finally {
+                diagram.dispose()
+            }
+        }
     }
 
     private fun resize(diagram: UnderstandingDiagram, width: Int) {

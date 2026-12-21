@@ -2,7 +2,7 @@ package com.lessplain.diagram.controls
 
 import com.lessplain.diagram.edgeLayout
 import com.lessplain.diagram.interaction.candidateEdgeAt
-import com.lessplain.diagram.interaction.edgeTooltipAt
+import com.lessplain.diagram.interaction.edgeAt
 import com.lessplain.diagram.geometry.PlacedEdge
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test
 
 class DiagramEdgeEvidenceTest {
     @Test
-    fun `legacy edges show relationship at several zooms without exposing coverage or becoming route choices`() {
+    fun `hover stays quiet at every zoom and preserves explicit evidence hit testing`() {
         SwingUtilities.invokeAndWait {
             val graph = UnderstandingGraph(listOf(GraphNode("a", "入口"), GraphNode("b", "保存")),
                 listOf(GraphEdge("ab", "a", "b", "call", coverage = "由注册关系推断", inferred = true)))
@@ -42,15 +42,15 @@ class DiagramEdgeEvidenceTest {
                         (diagram.height / 2 + (worldY - diagram.center.y) * zoom).toInt())
                     val tip = diagram.getToolTipText(MouseEvent(diagram, MouseEvent.MOUSE_MOVED, 0, 0,
                         point.x, point.y, 0, false))
-                    assertTrue(tip!!.contains("调用：入口 → 保存"))
-                    assertTrue(tip.contains("推断"))
-                    assertFalse(tip.contains("由注册关系推断"))
+                    assertEquals(null, tip)
+                    assertEquals("ab", diagram.edgeAt(point)?.id)
+                    assertTrue(edgeEvidenceText(edge.edge, graph).contains("由注册关系推断"))
                     assertEquals(null, diagram.candidateEdgeAt(point))
                 }
                 val node = diagram.layout.nodes.getValue("a").bounds
                 val point = Point((diagram.width / 2 + (node.centerX - diagram.center.x) * diagram.zoom).toInt(),
                     (diagram.height / 2 + (node.centerY - diagram.center.y) * diagram.zoom).toInt())
-                assertEquals(null, diagram.edgeTooltipAt(point))
+                assertEquals(null, diagram.edgeAt(point))
             } finally { diagram.dispose() }
         }
     }
