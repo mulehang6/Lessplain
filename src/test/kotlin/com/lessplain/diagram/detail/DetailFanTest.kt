@@ -59,11 +59,11 @@ class DetailFanTest {
     @Test fun `narrow and scaled windows keep all targets inside and separate`() {
         val root = Rectangle2D.Double(400.0, 200.0, 220.0, 56.0)
         for (scale in listOf(1f, 1.5f, 2f)) {
-            val size = DetailSize("a", 4, scale, root.width, root.height, true)
+            val size = DetailSize("a", 4, scale, root.width, root.height)
             for (i in 0..79) {
                 val frame = size.layout(root, 80, i, true, true)
                 assertTrue(i in frame.rows && frame.rows.size in 1..4)
-                val targets = frame.controls.values + frame.rows.values + listOfNotNull(frame.heading)
+                val targets = frame.controls.values + frame.rows.values + listOfNotNull(frame.heading, frame.counter)
                 for ((n, rect) in targets.withIndex()) {
                     assertTrue(Rectangle(frame.area.width.toInt(), frame.area.height.toInt()).contains(rect), rect.toString())
                     assertTrue(targets.drop(n + 1).none(rect::intersects))
@@ -78,7 +78,7 @@ class DetailFanTest {
         val step = graph.nodeDetails().getValue("a").first().steps.first()
         for (direction in LayoutDirection.entries) {
             val before = layoutUnderstandingGraph(graph, direction).nodes.getValue("a").bounds
-            val size = DetailSize("a", 1, 1f, before.width, before.height, false)
+            val size = DetailSize("a", 1, 1f, before.width, before.height)
             val placed = layoutUnderstandingGraph(graph, direction, size)
             val root = placed.nodes.getValue("a").bounds
             assertEquals(before.width, root.width)
@@ -88,7 +88,9 @@ class DetailFanTest {
             assertTrue(Rectangle2D.Double(root.x - 3, root.y - 3, root.width + 6, root.height + 6)
                 .contains(start[0], start[1]), "$direction $root ${start.toList()}")
             val frame = size.layout(root, 1, 0, false, false)
-            assertNull(frame.heading)
+            assertNull(frame.counter)
+            assertEquals(frame.heading.x, frame.rows.getValue(0).x)
+            assertEquals(4, frame.rows.getValue(0).y - frame.heading.maxY.toInt())
             assertEquals(setOf("ESCAPE"), frame.controls.keys)
             val row = frame.rows.getValue(0)
             assertTrue(row.maxX < frame.root.minX)
@@ -111,7 +113,7 @@ class DetailFanTest {
             DiagramCluster("other", "其他", setOf("empty")))
         val before = layoutUnderstandingClusters(graph, groups).nodes.getValue("a").bounds
         for (rows in listOf(1, 4)) {
-            val size = DetailSize("a", rows, 1.5f, before.width, before.height, rows > 1)
+            val size = DetailSize("a", rows, 1.5f, before.width, before.height)
             val layout = layoutUnderstandingClusters(graph, groups, detail = size)
             val source = layout.nodes.getValue("a").bounds
             val target = layout.nodes.getValue("b").bounds
@@ -123,11 +125,29 @@ class DetailFanTest {
         }
     }
 
+    @Test fun `transient incoming summary follows the rerouted edge during and after expansion`() {
+        val flow = graph.copy(edges = listOf(GraphEdge("in", "b", "a", "call", summary = "插件的另一入口")))
+        val groups = listOf(DiagramCluster("entry", "先认入口", setOf("a", "b")),
+            DiagramCluster("rest", "其他", setOf("empty")))
+        val before = layoutUnderstandingClusters(flow, groups)
+        val root = before.nodes.getValue("a").bounds
+        val size = DetailSize("a", 2, 1.5f, root.width, root.height)
+        val after = layoutUnderstandingClusters(flow, groups, detail = size)
+        val frames = com.lessplain.diagram.interaction.LayoutFrames(before, after)
+        for (progress in listOf(0.0, 0.25, 0.5, 0.75, 1.0)) {
+            val edge = frames.at(progress).edges.single()
+            assertNull(edge.resolvedLabelBounds)
+            val box = assertNotNull(edge.highlightedLabelBounds)
+            assertTrue(edge.segments.any { java.awt.geom.Line2D.ptSegDist(it.x1, it.y1, it.x2, it.y2,
+                box.centerX, box.centerY) < 0.01 })
+        }
+    }
+
     @Test fun `incoming arrows reach the node without passing through the branch column`() {
         val flow = graph.copy(edges = listOf(GraphEdge("incoming", "b", "a", "call")))
         for (direction in LayoutDirection.entries) {
             val before = layoutUnderstandingGraph(flow, direction).nodes.getValue("a").bounds
-            val size = DetailSize("a", 4, 1f, before.width, before.height, true)
+            val size = DetailSize("a", 4, 1f, before.width, before.height)
             val layout = layoutUnderstandingGraph(flow, direction, size)
             val root = layout.nodes.getValue("a").bounds
             val edge = layout.edges.single()
@@ -202,6 +222,10 @@ class DetailFanTest {
                 assertEquals(anchor(1), selected.last().second.anchor)
                 val frame = requireNotNull(fan.content()).layout
                 assertTrue(group.bounds.contains(frame.area))
+                assertEquals("第一篇", fan.content()?.heading)
+                assertEquals("1/2", fan.content()?.pageNumber)
+                assertNotNull(frame.counter)
+                assertEquals(frame.rows.getValue(0).x, frame.heading.x)
                 assertEquals(original.nodes.getValue("a").bounds.width, b.width)
                 assertEquals(original.nodes.getValue("a").bounds.height, b.height)
                 val rect = frame.rows.getValue(3)

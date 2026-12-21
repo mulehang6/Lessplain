@@ -5,7 +5,6 @@ import com.lessplain.diagram.geometry.UnderstandingGraphLayout
 import com.lessplain.diagram.geometry.PlacedEdge
 import com.lessplain.diagram.geometry.visibleEdgeLabel
 import com.lessplain.diagram.geometry.DiagramCrossing
-import com.lessplain.diagram.geometry.edgeLabelBounds
 import com.lessplain.ui.components.UnderstandingUiStyle
 import java.awt.BasicStroke
 import java.awt.Graphics2D
@@ -88,7 +87,7 @@ internal object DiagramEdgePainter {
             val label = placed.layoutLabel ?: if (active || candidate) {
                 visibleEdgeLabel(placed.edge, true) ?: return@forEach
             } else return@forEach
-            val bounds = placed.resolvedLabelBounds ?: edgeLabelBounds(placed, label) ?: return@forEach
+            val bounds = placed.highlightedLabelBounds ?: return@forEach
             if (clipping == null || clipping.intersects(bounds)) paintEdgeLabel(g, colors, label, bounds, active, candidate, focused)
         }
     }

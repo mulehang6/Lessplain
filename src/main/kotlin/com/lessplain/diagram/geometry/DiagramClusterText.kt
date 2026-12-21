@@ -36,8 +36,20 @@ internal object DiagramClusterText {
         cluster.textLayout.titleLines.size * cluster.textLayout.titleLineHeight.toDouble(),
     )
 
-    fun foldBounds(cluster: PlacedCluster): Rectangle2D.Double = titleBounds(cluster).let {
-        Rectangle2D.Double(it.x, it.y - 3, 24.0, 24.0)
+    fun foldBounds(cluster: PlacedCluster): Rectangle2D.Double {
+        if (cluster.compact) return Rectangle2D.Double(cluster.bounds.x + 8, cluster.bounds.centerY - 14, 28.0, 28.0)
+        val title = titleBounds(cluster)
+        return Rectangle2D.Double(title.x, title.y - 3, 24.0, 24.0)
+    }
+
+    fun summaryTitle(title: String) = title.substringAfterLast("  ›  ").replace('\n', ' ')
+
+    /** 按半倍缩放后实际绘制的字号预留标题、箭头、计数和间距。 */
+    fun summaryWidth(title: String, count: Int): Double {
+        val font = titleFont
+        val metrics = DiagramTextMetrics.metrics(font.deriveFont(font.size2D * 0.84f))
+        val badge = maxOf(22, metrics.stringWidth(count.toString()) + 12)
+        return (2.0 * (metrics.stringWidth(summaryTitle(title)) + badge + 44)).coerceIn(208.0, 480.0)
     }
 
     fun editBounds(cluster: PlacedCluster): Rectangle2D.Double {

@@ -1,6 +1,8 @@
 package com.lessplain.diagram.detail
 
 import com.lessplain.diagram.geometry.DiagramTextMetrics
+import com.lessplain.diagram.render.GraphControlIcon
+import com.lessplain.diagram.render.GraphControlIconKind
 import com.lessplain.model.NodeDetail
 import com.lessplain.ui.components.UnderstandingUiStyle as Style
 import java.awt.*
@@ -12,6 +14,7 @@ import kotlin.math.roundToInt
 internal data class FanContent(
     val node: String, val layout: FanLayout, val heading: String, val steps: List<NodeDetail>,
     val index: Int, val hover: FanHit?, val progress: Float, val shift: Int, val reveal: Double = 1.0,
+    val pageNumber: String = "",
 ) {
     fun paint(g: Graphics2D) {
         if (reveal <= 0.0) return
@@ -21,15 +24,17 @@ internal data class FanContent(
             copy.translate(layout.area.x + layout.root.x * (1 - reveal),
                 layout.area.y + layout.root.centerY * (1 - reveal))
             copy.scale(reveal, reveal)
-            paintFan(copy, layout, heading, steps, index, hover, progress, shift)
+            paintFan(copy, layout, heading, steps, index, hover, progress, shift, pageNumber)
         } finally { copy.dispose() }
     }
 }
 
-/** 仅绘制当前窗口和两条渐隐的轮廓。 */
-internal fun paintFan(
+private val detailIcon = GraphControlIcon(GraphControlIconKind.DETAILS)
+
+/** 篇名与条目共用左边界及分支图标。页码和翻篇按钮独立于标题裁切区域。 */
+private fun paintFan(
     g: Graphics2D, frame: FanLayout, heading: String, details: List<NodeDetail>,
-    index: Int, hover: FanHit?, progress: Float, shift: Int,
+    index: Int, hover: FanHit?, progress: Float, shift: Int, pageNumber: String,
 ) {
     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
     g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
@@ -62,21 +67,18 @@ internal fun paintFan(
         val value = javax.swing.plaf.basic.BasicGraphicsUtils.getClippedString(null, metrics, text, width)
         g.drawString(value, x, y + (metrics.ascent - metrics.descent) / 2)
     }
-    frame.heading?.let { header ->
-        val headerFont = font.deriveFont(Font.BOLD)
-        val titleWidth = minOf(header.width, g.getFontMetrics(headerFont).stringWidth(heading))
-        line(heading, header.x + (header.width - titleWidth) / 2, header.centerY.toInt(), titleWidth, headerFont, Style.foreground)
-    }
-    val first = rows.keys.first()
-    val last = rows.keys.last()
-    for (i in listOf(first - 1, last + 1)) {
-        if (i !in details.indices) continue
-        val before = i < first
-        val r = rows.getValue(if (before) first else last)
-        val y = if (before) r.y - px(8) else r.y + r.height + px(8)
-        val depth = if (before) -px(14) else px(14)
-        g.paint = GradientPaint(0f, y.toFloat(), Style.alpha(Style.muted, 120), 0f, (y + depth).toFloat(), Style.alpha(Style.muted, 0))
-        g.drawRoundRect(r.x + px(6), if (before) y - r.height else y, r.width - px(12), r.height, arc, arc)
+    val header = frame.heading
+    val icon = g.create() as Graphics2D
+    try {
+        icon.translate(header.x + px(2), header.centerY.toInt() - px(8))
+        icon.scale(frame.scale.toDouble(), frame.scale.toDouble())
+        detailIcon.paintIcon(null, icon, 0, 0)
+    } finally { icon.dispose() }
+    line(heading, header.x + px(24), header.centerY.toInt(), header.width - px(26),
+        font.deriveFont(Font.BOLD), Style.foreground)
+    frame.counter?.let { box ->
+        val w = g.getFontMetrics(small).stringWidth(pageNumber).coerceAtMost(box.width)
+        line(pageNumber, box.x + (box.width - w) / 2, box.centerY.toInt(), w, small, Style.muted)
     }
     val opacity = 0.35f + 0.65f * progress
     g.composite = AlphaComposite.SrcOver.derive(opacity)

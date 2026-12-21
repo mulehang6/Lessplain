@@ -2,7 +2,10 @@ package com.lessplain.diagram.layout
 
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.createUnderstandingDiagram
+import com.lessplain.diagram.geometry.DiagramClusterText
+import com.lessplain.diagram.geometry.DiagramTextMetrics
 import com.lessplain.diagram.geometry.LayoutDirection
+import kotlin.math.roundToInt
 import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
@@ -25,6 +28,21 @@ class FoldedClusterLayoutTest {
         DiagramCluster("work", "处理", (1..6).mapTo(linkedSetOf()) { "n$it" }),
         DiagramCluster("end", "结束", setOf("n7")),
     )
+
+    @Test fun `short group titles fit next to the chevron and badge at overview zoom`() {
+        val font = DiagramClusterText.titleFont
+        val names = listOf("先认入口", "一张图的诞生", "从画布回到代码")
+        for (zoom in listOf(0.5, 0.69, 1.0)) for (name in names) {
+            val title = "课程  ›  $name"
+            val width = (DiagramClusterText.summaryWidth(title, 4) * zoom).toInt()
+            val size = minOf(font.size2D * zoom.toFloat().coerceAtLeast(0.84f), (56 * zoom).toInt() * 0.48f)
+            val metrics = DiagramTextMetrics.metrics(font.deriveFont(size))
+            val count = DiagramTextMetrics.metrics(font.deriveFont(java.awt.Font.PLAIN, size * 0.92f))
+            val badge = maxOf(count.height + 4, count.stringWidth("4") + 12)
+            val room = width - badge - 2 * (12 * zoom).roundToInt() - maxOf(21, (38 * zoom).roundToInt())
+            assertEquals(name, DiagramTextMetrics.elide(DiagramClusterText.summaryTitle(title), room, metrics))
+        }
+    }
 
     @Test fun `compact group moves later stages and retains cross group endpoints in either direction`() {
         for (direction in LayoutDirection.entries) {
@@ -89,9 +107,22 @@ class FoldedClusterLayoutTest {
             assertEquals(full.nodes, diagram.layout.nodes)
             assertEquals(full.clusters, diagram.layout.clusters)
             reflow {
+                diagram.zoom = 0.67
                 diagram.layers.semanticZoom = true
-                diagram.zoom = 0.45
             }
+            assertTrue(diagram.clusters.all { it.compact })
+            SwingUtilities.invokeAndWait {
+                diagram.zoom = 0.75
+                assertFalse(diagram.layoutBusy)
+                assertEquals(3, diagram.layers.compactIds.size)
+            }
+            reflow { diagram.zoom = 0.81 }
+            SwingUtilities.invokeAndWait {
+                diagram.zoom = 0.75
+                assertFalse(diagram.layoutBusy)
+                assertTrue(diagram.layers.compactIds.isEmpty())
+            }
+            reflow { diagram.zoom = 0.45 }
             assertTrue(diagram.clusters.all { it.compact })
             reflow { diagram.zoom = 1.0 }
             assertEquals(full.clusters, diagram.layout.clusters)

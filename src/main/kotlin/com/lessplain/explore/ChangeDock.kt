@@ -13,9 +13,18 @@ import javax.swing.*
 internal fun ReadingDock.revisions(edit: Boolean = false) {
     val last = comparison
     if (!edit && !last.isNullOrEmpty()) return changes(last)
-    val previous = last?.firstOrNull()?.file?.versions
-    val base = RevisionPicker(this, "基准版本", previous?.base ?: "HEAD~1")
-    val head = RevisionPicker(this, "目标版本", previous?.head ?: "HEAD")
+    val root = project.basePath ?: return showContent(label("当前项目没有可用的 Git 工作目录"))
+    load({ RevisionDiff(Path.of(root)).choices() }) { options ->
+        showRevisions(last?.firstOrNull()?.file?.versions, options)
+    }
+}
+
+private fun ReadingDock.showRevisions(previous: Versions?, options: List<RevisionChoice>) {
+    fun picker(label: String, initial: String) = RevisionPicker(label, initial, options) { current ->
+        Messages.showInputDialog(project, "提交、分支或标签", "输入$label", null, current, null)
+    }
+    val base = picker("基准版本", previous?.base ?: "HEAD~1")
+    val head = picker("目标版本", previous?.head ?: "HEAD")
     val refs = JPanel(GridLayout(1, 2, 6, 0)).apply { add(base.component); add(head.component) }
     val info = label("基准 → 目标   ·   先看与当前图证据重叠的改动")
     val compare = button("比较") {

@@ -1,8 +1,10 @@
 package com.lessplain.diagram
 
 import com.lessplain.diagram.geometry.PlacedCluster
+import com.lessplain.diagram.geometry.DiagramClusterText
 import com.lessplain.diagram.render.paintFramePorts
-import com.lessplain.diagram.render.paintFoldArrow
+import com.lessplain.diagram.render.paintFoldedCluster
+import com.intellij.openapi.util.text.HtmlChunk
 import com.lessplain.diagram.interaction.clusterFoldAt
 import com.lessplain.diagram.interaction.centerOnNode
 import com.lessplain.diagram.interaction.moveCameraTo
@@ -19,12 +21,23 @@ import javax.swing.JComponent
 
 /** 折叠状态在界面线程维护，后台布局只读取不可变的分组 ID 快照。 */
 internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JComponent() {
+    companion object {
+        const val DEFAULT_MODE = "讲解脉络"
+        val modes = listOf(DEFAULT_MODE, "目录", "文件", "流程角色")
+    }
+
     @Volatile var compactIds: Set<String> = emptySet()
         private set
     private var anchor: String? = null
     val folded = mutableSetOf<String>()
     private val expanded = mutableSetOf<String>()
+    private var overview = false
     var semanticZoom = false
+        set(value) {
+            if (field == value) return
+            field = value
+            updateLayout()
+        }
     var changes = emptySet<String>()
     var highlightedLink: String? = null
         set(value) {
@@ -40,20 +53,19 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
         }
     val activeLink get() = (hoveredLink ?: highlightedLink)?.takeIf { it in diagram.layout.connections }
     var layoutChanged: (() -> Unit)? = null
-    var mode = "原图"
+    var mode = DEFAULT_MODE
         private set
     var openEvidence: ((String) -> Unit)? = null
     var closeDock: (() -> Unit)? = null
     @Volatile var perspective: List<DiagramCluster>? = null
         private set
-    private val overview get() = semanticZoom && diagram.zoom < 0.55
     private fun collapsed(c: PlacedCluster) = c.id in folded || (overview && c.id !in expanded && diagram.details.node !in c.nodeIds)
 
     fun regroup(mode: String) {
         if (this.mode == mode) return
         this.mode = mode
         val graph = diagram.record.graph
-        perspective = if (mode == "原图") null else graph.nodes.groupBy { node ->
+        perspective = if (mode == DEFAULT_MODE) null else graph.nodes.groupBy { node ->
             val path = graph.sourceAnchor(node)?.path
             when (mode) {
                 "目录" -> path?.substringBeforeLast('/', "根目录") ?: "未定位"
@@ -88,6 +100,9 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     }
 
     fun updateLayout(keepHeader: String? = null) {
+        // 两个阈值之间保持当前形态，避免在临界缩放下连续触发整图重排。
+        overview = semanticZoom && diagram.zoom < (if (overview) 0.80 else 0.70)
+        if (!overview) expanded.clear()
         val next = diagram.clusters.filter(::collapsed).mapTo(linkedSetOf()) { it.id }
         if (next == compactIds) return
         compactIds = next
@@ -99,9 +114,9 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     fun restoreHeader(before: UnderstandingGraphLayout): Boolean {
         val id = anchor ?: return false
         anchor = null
-        val old = before.clusters.firstOrNull { it.id == id }?.bounds ?: return false
-        val new = diagram.clusters.firstOrNull { it.id == id }?.bounds ?: return false
-        diagram.moveCameraTo(diagram.centerX + new.x - old.x, diagram.centerY + new.y - old.y)
+        val old = before.clusters.firstOrNull { it.id == id }?.let(DiagramClusterText::foldBounds) ?: return false
+        val new = diagram.clusters.firstOrNull { it.id == id }?.let(DiagramClusterText::foldBounds) ?: return false
+        diagram.moveCameraTo(diagram.centerX + new.centerX - old.centerX, diagram.centerY + new.centerY - old.centerY)
         return true
     }
 
@@ -144,10 +159,16 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
 
     private fun group(x: Int, y: Int): PlacedCluster? {
         val p = diagram.screenToWorld(Point(x, y))
-        return (diagram.transition.frame ?: diagram.layout).clusters.firstOrNull { collapsed(it) && it.bounds.contains(p) }
+        return (diagram.transition.frame ?: diagram.layout).clusters.firstOrNull {
+            collapsed(it) && (if (it.compact) it.bounds else DiagramClusterText.foldBounds(it)).contains(p)
+        }
     }
 
     override fun contains(x: Int, y: Int) = group(x, y) != null
+
+    override fun getToolTipText(event: MouseEvent): String? = group(event.x, event.y)?.let {
+        HtmlChunk.text("${it.title} · ${it.nodeIds.size} 个节点 · 点击展开").toString()
+    }
 
     init {
         toolTipText = "展开分组"
@@ -187,43 +208,13 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 g.color = Theme.canvas
                 g.drawString(text, left + 6, top + 15)
             }
-            val hidden = layout.clusters.filter { it.compact || collapsed(it) }
+            val hidden = layout.clusters.filter { it.compact }
             val active = layout.connections[activeLink]
             for (c in hidden) {
                 val b = c.bounds
                 val r = Rectangle(x(b.x), y(b.y), (b.width * z).toInt(), (b.height * z).toInt())
-                if (!g.hitClip(r.x, r.y, r.width, r.height)) continue
-                val clip = g.clip
-                g.clip(r)
-                g.color = Theme.node
-                val arc = Theme.NODE_ARC
-                g.fillRoundRect(r.x, r.y, r.width - 1, r.height - 1, arc, arc)
-                g.color = when {
-                    active?.from == c || active?.to == c -> Theme.accent
-                    diagram.currentNodeId in c.nodeIds -> Theme.graphSelection
-                    else -> Theme.nodeBorder
-                }
-                g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, arc, arc)
-                val arrow = g.create() as Graphics2D
-                try {
-                    arrow.translate(width / 2.0 - diagram.centerX * z, height / 2.0 - diagram.centerY * z)
-                    arrow.scale(z, z)
-                    paintFoldArrow(arrow, c, collapsed = true)
-                } finally { arrow.dispose() }
-                val full = c.title.substringAfterLast("  ›  ")
-                val edits = c.nodeIds.count { it in changes }
-                val suffix = "  ·  ${c.nodeIds.size}" + if (edits > 0) "  Δ$edits" else ""
-                var name = full
-                val inset = (46 * z).toInt()
-                val available = r.width - inset - 8
-                while (name.isNotEmpty() && g.fontMetrics.stringWidth("$name…$suffix") > available) {
-                    name = name.dropLast(1)
-                }
-                val label = if (name.isEmpty()) "${c.nodeIds.size}" else name + (if (name == full) "" else "…") + suffix
-                g.color = Theme.foreground
-                val left = ((r.width - g.fontMetrics.stringWidth(label)) / 2).coerceAtLeast(inset)
-                g.drawString(label, r.x + left, r.y + (r.height + g.fontMetrics.ascent - g.fontMetrics.descent) / 2)
-                g.clip = clip
+                paintFoldedCluster(g, c, r, z, diagram.currentNodeId in c.nodeIds,
+                    active?.from == c || active?.to == c, if (changes.isEmpty()) 0 else c.nodeIds.count { it in changes })
             }
             if (hidden.isNotEmpty()) paintFramePorts(g, layout.connections.values,
                 hidden.mapTo(hashSetOf()) { it.id }, diagram.highlightedEdgeIds, activeLink, ::x, ::y, z)

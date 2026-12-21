@@ -22,7 +22,11 @@ internal fun edgeLabelBounds(edge: PlacedEdge, label: String? = edge.layoutLabel
     if (label == null) return null
     edge.labelBounds?.let { return it }
     val (width, height) = DiagramTextMetrics.edgeLabelSize(label)
-    return Rectangle2D.Double(edge.labelX - width / 2, edge.labelY - height / 2, width, height)
+    // 高亮后才出现的摘要没有排版占位。展开细讲、拖动及过渡帧都以当前线段为准。
+    val line = if (edge.layoutLabel == null) edge.segments.maxByOrNull { it.length } else null
+    val x = if (line == null) edge.labelX else (line.x1 + line.x2) / 2
+    val y = if (line == null) edge.labelY else (line.y1 + line.y2) / 2
+    return Rectangle2D.Double(x - width / 2, y - height / 2, width, height)
 }
 
 /** 非退化边界包含最宽的动画描边及抗锯齿余量。 */

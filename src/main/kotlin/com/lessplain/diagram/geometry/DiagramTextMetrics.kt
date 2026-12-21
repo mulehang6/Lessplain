@@ -28,8 +28,22 @@ internal object DiagramTextMetrics {
     /** 历史页和结果通知只准备字体与断行服务，不为尚未打开的图启动 ELK。 */
     fun prepare() {
         val font = font()
-        metrics(font)
         lines("代码 Code", 220, font)
+        metrics(font.deriveFont(Font.BOLD)).stringWidth("分组 Group")
+    }
+
+    fun elide(text: String, available: Int, metrics: java.awt.FontMetrics): String {
+        if (metrics.stringWidth(text) <= available) return text
+        if (metrics.stringWidth("…") > available) return ""
+        // 只在码点边界查找能容纳的最长前缀，避免逐字符删减长问题标题。
+        var lower = 0
+        var upper = text.codePointCount(0, text.length)
+        while (lower < upper) {
+            val middle = (lower + upper + 1) / 2
+            val prefix = text.substring(0, text.offsetByCodePoints(0, middle))
+            if (metrics.stringWidth("$prefix…") <= available) lower = middle else upper = middle - 1
+        }
+        return text.substring(0, text.offsetByCodePoints(0, lower)) + "…"
     }
 
     fun font(): Font = UIManager.getFont("Label.font") ?: Font(Font.DIALOG, Font.PLAIN, 12)

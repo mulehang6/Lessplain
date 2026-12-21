@@ -12,15 +12,15 @@ internal data class DetailSize(
     val scale: Float,
     val rootWidth: Double,
     val rootHeight: Double,
-    val hasHeading: Boolean,
 ) {
     fun px(value: Int) = (value * scale).roundToInt()
     val column = px(270)
     val extension = column + px(62)
-    val header = if (hasHeading) px(36) else 0
+    val header = px(32)
     val pitch = px(64)
-    val padding = if (rows > 1) px(42) else 0
-    private val height = maxOf(rootHeight, (header + 2 * padding + rows * pitch).toDouble())
+    private val padding = if (rows > 1) px(32) else 0
+    // 卡片列始终与主节点居中，标题紧贴首行，翻条箭头留在标题外侧。
+    private val height = maxOf(rootHeight, (2 * (header + padding) + rows * pitch).toDouble())
 
     fun reserve(normal: Pair<Double, Double>) =
         maxOf(normal.first, rootWidth) + extension to maxOf(normal.second, height)
@@ -40,7 +40,8 @@ internal data class FanLayout(
     val area: Rectangle2D.Double,
     val scale: Float,
     val root: Rectangle,
-    val heading: Rectangle?,
+    val heading: Rectangle,
+    val counter: Rectangle?,
     val rows: Map<Int, Rectangle>,
     val controls: Map<String, Rectangle>,
     val pitch: Int,
@@ -60,21 +61,22 @@ internal fun DetailSize.layout(
     val button = px(28)
     val visible = minOf(count, rows)
     val first = (index - (visible - 1) / 2).coerceIn(0, count - visible)
-    val top = (area.height.toInt() + header - visible * pitch) / 2
+    val top = (area.height.toInt() - visible * pitch) / 2
     val root = Rectangle(extension, ((area.height - bounds.height) / 2).roundToInt(),
         bounds.width.roundToInt(), bounds.height.roundToInt())
     val items = (first until first + visible).associateWith { i ->
         Rectangle(0, top + (i - first) * pitch + px(4), column, pitch - px(8))
     }
-    val inset = if (previous || next) button else 0
-    val heading = if (hasHeading) Rectangle(inset, 0, column - 2 * inset, button) else null
+    val headerY = top - header
+    val counter = if (previous || next) Rectangle(column - button - px(42), headerY, px(42), header) else null
+    val heading = Rectangle(0, headerY, counter?.let { it.x - button } ?: column, header)
     val x = (column - button) / 2
     val controls = buildMap {
         put("ESCAPE", root)
-        if (index > 0) put("UP", Rectangle(x, top - button - px(10), button, button))
-        if (index + 1 < count) put("DOWN", Rectangle(x, top + visible * pitch + px(10), button, button))
-        if (previous) put("LEFT", Rectangle(0, 0, button, button))
-        if (next) put("RIGHT", Rectangle(column - button, 0, button, button))
+        if (index > 0) put("UP", Rectangle(x, headerY - button - px(3), button, button))
+        if (index + 1 < count) put("DOWN", Rectangle(x, top + visible * pitch + px(3), button, button))
+        if (previous) put("LEFT", Rectangle(requireNotNull(counter).x - button, headerY, button, header))
+        if (next) put("RIGHT", Rectangle(column - button, headerY, button, header))
     }
-    return FanLayout(area, scale, root, heading, items, controls, pitch)
+    return FanLayout(area, scale, root, heading, counter, items, controls, pitch)
 }

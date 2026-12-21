@@ -30,6 +30,7 @@ internal data class PlacedEdge(
     val layoutLabel: String? by lazy { visibleEdgeLabel(edge, reserveSummary) }
     val arrowPath: Path2D.Double by lazy { edgeArrowPath(this) }
     val resolvedLabelBounds: Rectangle2D.Double? by lazy { edgeLabelBounds(this) }
+    val highlightedLabelBounds by lazy { resolvedLabelBounds ?: edgeLabelBounds(this, visibleEdgeLabel(edge, true)) }
     val paintBounds: Rectangle2D.Double by lazy { edgePaintBounds(this) }
     val segments: List<RoutingSegment> by lazy { routingSegments(this) }
 }

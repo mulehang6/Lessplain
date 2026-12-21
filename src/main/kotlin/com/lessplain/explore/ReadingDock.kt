@@ -5,7 +5,8 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
-import com.lessplain.diagram.interaction.focusCluster
+import com.lessplain.diagram.CanvasLayers
+import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.ide.UnderstandingService
 import java.awt.*
@@ -27,7 +28,7 @@ internal class ReadingDock(
     private var page = ""
     private var generation = 0
     private val body = JPanel(BorderLayout(0, JBUI.scale(4))).apply {
-        border = JBUI.Borders.empty(0, 6, 6, 6)
+        border = JBUI.Borders.empty(6, 6, 6, 6)
         isVisible = false
     }
     private val actions = linkedMapOf<JButton, String>()
@@ -41,7 +42,7 @@ internal class ReadingDock(
 
     init {
         fun tab(label: String, icon: Icon, action: () -> Unit) {
-            val b = button(label, icon) {
+            val b = button(label, icon, DockStyle.TAB) {
                 val open = page != label
                 clear()
                 if (open) {
@@ -114,7 +115,7 @@ internal class ReadingDock(
     }
 
     private fun refresh() {
-        toggle.isSelected = tabs.isVisible
+        toggle.toolTipText = if (tabs.isVisible) "收起图工具" else "展开图工具"
         actions.forEach { (b, name) -> b.isSelected = name == page }
         revalidate()
         repaint()
@@ -165,17 +166,6 @@ internal class ReadingDock(
 
     private fun views() {
         val groups = diagram.clusters
-        val choices = groupChoices(groups, if (layers.perspective == null) record.graph.clusters else emptyList())
-        val selector = JComboBox(choices.toTypedArray())
-        val current = groups.firstOrNull { diagram.currentNodeId in it.nodeIds }
-        selector.selectedIndex = choices.indexOfLast { it.ids == listOf(current?.id) }
-        if (selector.selectedIndex < 0 && choices.isNotEmpty()) selector.selectedIndex = 0
-        selector.addActionListener {
-            choices.getOrNull(selector.selectedIndex)?.ids?.firstOrNull()?.let {
-                layers.unfold(it)
-                diagram.focusCluster(it)
-            }
-        }
         val map = JCheckBox("小地图", diagram.minimap.enabledByReader).apply {
             addActionListener {
                 diagram.minimap.enabledByReader = isSelected
@@ -184,11 +174,33 @@ internal class ReadingDock(
             }
         }
         val automatic = JCheckBox("缩小时折叠", layers.semanticZoom).apply {
-            addActionListener { layers.semanticZoom = isSelected; layers.reset() }
+            addActionListener { layers.semanticZoom = isSelected }
         }
-        val modes = buttons(*listOf("原图", "目录", "文件", "流程角色").map { name ->
-            button(name) { layers.regroup(name) }.apply { isSelected = name == layers.mode }
-        }.toTypedArray())
+        val modes = object : JPanel(GridLayout(1, CanvasLayers.modes.size)) {
+            init {
+                isOpaque = false
+                border = JBUI.Borders.empty(2)
+            }
+
+            override fun paintComponent(g: Graphics) {
+                val copy = g.create() as Graphics2D
+                try {
+                    copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                    copy.color = Theme.group
+                    copy.fillRoundRect(0, 0, width, height, Theme.NODE_ARC, Theme.NODE_ARC)
+                } finally { copy.dispose() }
+            }
+        }
+        for (name in CanvasLayers.modes) {
+            modes.add(button(name, style = DockStyle.MODE) {
+                layers.regroup(name)
+                modes.components.filterIsInstance<JButton>().forEach { it.isSelected = it.text == layers.mode }
+            }.apply {
+                isSelected = name == layers.mode
+                border = JBUI.Borders.empty(5, 3)
+                if (name == CanvasLayers.DEFAULT_MODE) toolTipText = "按讲解中安排的阅读阶段分组"
+            })
+        }
         val foldAll = button("全部收起") { layers.foldAll() }
         val expandAll = button("全部展开") {
             automatic.isSelected = false
@@ -197,11 +209,12 @@ internal class ReadingDock(
         foldAll.isEnabled = groups.isNotEmpty()
         expandAll.isEnabled = groups.isNotEmpty()
         val links = button("跨组连线") {
-            connections(choices.getOrNull(selector.selectedIndex)?.ids.orEmpty(), ::views)
+            val current = diagram.clusters.firstOrNull { diagram.currentNodeId in it.nodeIds }
+            connections(listOfNotNull(current?.id), ::views)
         }.apply {
             isEnabled = diagram.layout.connections.isNotEmpty()
-            toolTipText = "列出进出所选分组的连线，可查看全线或跳到起点、终点"
+            toolTipText = "列出当前节点所在分组的出入连线，可查看全线或跳到起点、终点"
         }
-        showContent(row(selector, foldAll, expandAll), buttons(links, map, automatic), modes)
+        showContent(buttons(foldAll, expandAll, links), buttons(map, automatic), modes)
     }
 }

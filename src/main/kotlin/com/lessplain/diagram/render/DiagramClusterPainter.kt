@@ -39,7 +39,7 @@ internal fun paintClusterTitle(graphics: Graphics2D, cluster: PlacedCluster, sta
         graphics.fillRoundRect((bounds.x - 5).toInt(), (bounds.y - 5).toInt(),
             (bounds.width + 10).toInt(), (bounds.height + 10).toInt(), 8, 8)
     }
-    paintFoldArrow(graphics, cluster, collapsed = false)
+    paintFoldArrow(graphics, cluster)
     val text = cluster.textLayout
     var baseline = bounds.y
     graphics.font = DiagramClusterText.titleFont
@@ -67,13 +67,11 @@ internal fun paintClusterTitle(graphics: Graphics2D, cluster: PlacedCluster, sta
     }
 }
 
-/** 收起后遮罩仍在同一位置画展开箭头。 */
-internal fun paintFoldArrow(graphics: Graphics2D, cluster: PlacedCluster, collapsed: Boolean) {
+private fun paintFoldArrow(graphics: Graphics2D, cluster: PlacedCluster) {
     val bounds = DiagramClusterText.foldBounds(cluster)
     val g = graphics.create() as Graphics2D
     try {
         g.translate(bounds.centerX, bounds.centerY)
-        if (collapsed) g.rotate(-Math.PI / 2)
         g.color = UnderstandingUiStyle.foreground
         g.stroke = java.awt.BasicStroke(1.7f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
         g.drawPolyline(intArrayOf(-5, 0, 5), intArrayOf(-2, 3, -2), 3)

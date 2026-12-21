@@ -61,10 +61,9 @@ internal fun foldedContent(
     group: DiagramCluster, endpoint: GraphNode, count: Int, capacities: Map<String, Int>, direction: LayoutDirection,
 ): DiagramClusterContent {
     val metrics = DiagramTextMetrics.metrics(DiagramClusterText.titleFont)
-    val title = group.title.substringAfterLast("  ›  ")
-    val label = metrics.stringWidth("$title  ·  $count") + 104.0
+    val label = DiagramClusterText.summaryWidth(group.title, count)
     val ports = 56.0 + capacities.getValue(endpoint.id) * DIAGRAM_LANE_GAP * 2
-    val width = maxOf(label.coerceIn(216.0, 344.0), if (direction == LayoutDirection.VERTICAL) ports else 0.0)
+    val width = maxOf(label, if (direction == LayoutDirection.VERTICAL) ports else 0.0)
     val height = maxOf(56.0, metrics.height + 28.0, if (direction == LayoutDirection.HORIZONTAL) ports else 0.0)
     val box = Rectangle2D.Double(0.0, 0.0, width, height)
     val port = Rectangle2D.Double(16.0, 16.0, width - 32.0, height - 32.0)

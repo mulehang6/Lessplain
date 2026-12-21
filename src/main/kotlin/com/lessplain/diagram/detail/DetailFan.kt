@@ -103,7 +103,7 @@ internal class DetailFan(private val diagram: UnderstandingDiagram) : AutoClosea
         positions = IntArray(pages.size)
         size = DetailSize(
             id, pages.maxOf { it.steps.size }.coerceAtMost(4), JBUI.scale(100) / 100f,
-            root.width, root.height, pages.size > 1 || pages.single().title.trim() != labels.getValue(id).trim(),
+            root.width, root.height,
         )
         fileIndex = 0
         index = 0
@@ -212,8 +212,8 @@ internal class DetailFan(private val diagram: UnderstandingDiagram) : AutoClosea
         val expanded = size ?: return null
         val b = (diagram.transition.frame ?: diagram.layout).nodes[expanded.node]?.bounds ?: return null
         val frame = expanded.layout(b, page.steps.size, index, fileIndex > 0, fileIndex < positions.lastIndex)
-        val heading = if (positions.size > 1) "${fileIndex + 1} / ${positions.size}    ${page.title}" else page.title
-        return FanContent(expanded.node, frame, heading, page.steps, index, hover, progress, shift, diagram.transition.layoutProgress)
+        return FanContent(expanded.node, frame, page.title, page.steps, index, hover, progress, shift,
+            diagram.transition.layoutProgress, "${fileIndex + 1}/${positions.size}")
     }
 
     private fun local(point: Point): Point? {
@@ -258,7 +258,10 @@ internal class DetailFan(private val diagram: UnderstandingDiagram) : AutoClosea
     }
 
     fun tooltip(point: Point): String? {
-        val text = when (val hit = hit(point)) {
+        val position = local(point) ?: return null
+        val layout = content()?.layout ?: return null
+        if (layout.heading.contains(position)) return HtmlChunk.text(page.title).toString()
+        val text = when (val hit = layout.hit(position)) {
             is FanHit.Row -> page.steps[hit.index].let { it.title + "\n" + it.anchor.path }
             is FanHit.Control -> when (hit.name) {
                 "UP" -> "上一条讲解 ↑"

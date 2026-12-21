@@ -1,12 +1,12 @@
 package com.lessplain.explore
 
 import com.lessplain.diagram.createUnderstandingDiagram
-import com.lessplain.diagram.geometry.PlacedCluster
+import com.lessplain.diagram.interaction.focusCluster
+import com.lessplain.diagram.layout.rootClusters
 import com.lessplain.diagram.interaction.DiagramKeyboardActions
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
 import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.model.*
-import java.awt.geom.Rectangle2D
 import javax.swing.SwingUtilities
 import kotlin.test.*
 import org.junit.jupiter.api.Test
@@ -18,10 +18,10 @@ class LayersTest {
             GraphCluster("b", "规则", listOf("n2"), listOf("订单", "校验")),
             GraphCluster("c", "入口", listOf("n3"), listOf("账户", "校验")),
         )
-        val visible = groups.map { PlacedCluster(it.id, it.title, Rectangle2D.Double(0.0, 0.0, 300.0, 100.0)) }
-        val options = groupChoices(visible, groups)
-        val validation = options.filter { "校验" in it.title }
-        assertEquals(listOf(listOf("a", "b"), listOf("c")), validation.map { it.ids })
+        val grouped = UnderstandingRecord("nested", 1, null, null, "分组", "", null, UnderstandingGraph(
+            (1..3).map { GraphNode("n$it", "步骤") }, emptyList(), clusters = groups), 0)
+        assertEquals(listOf("订单  ›  校验  ›  入口", "订单  ›  校验  ›  规则", "账户  ›  校验  ›  入口"),
+            grouped.rootClusters().map { it.title })
         val anchor = SourceAnchor("Foo.kt", null, "return true", "hash", 1)
         val node = GraphNode("same", "入口", anchor = anchor)
         val source = UnderstandingRecord("a", 2, null, null, "订单", "", null, UnderstandingGraph(listOf(node), emptyList()), 0)
@@ -83,21 +83,26 @@ class LayersTest {
                     val groupRow = body.components.first() as javax.swing.JPanel
                     assertNull(diagram.inputMap.get(javax.swing.KeyStroke.getKeyStroke("ctrl F")))
                     assertNotNull(diagram.layers.openEvidence)
-                    val all = (groupRow.components.last() as javax.swing.JPanel).components
+                    assertFalse(toggle.isSelected)
+                    assertTrue(body.components.none { it is javax.swing.JComboBox<*> })
+                    assertTrue(groupRow.components.none { it is javax.swing.JComboBox<*> })
+                    val all = groupRow.components
                         .filterIsInstance<javax.swing.JButton>().associateBy { it.text }
                     assertFalse("折叠" in all || "展开" in all)
                     all.getValue("全部收起").doClick(0)
                     assertEquals(setOf("g", "h"), diagram.layers.folded.toSet())
                     all.getValue("全部展开").doClick(0)
                     assertTrue(diagram.layers.folded.isEmpty())
-                    val selector = groupRow.components.first() as javax.swing.JComboBox<*>
                     diagram.layers.fold("h")
-                    selector.selectedIndex = 1
+                    diagram.focusCluster("h")
                     assertEquals("two", diagram.currentNodeId)
                     assertEquals(layout.nodes.getValue("two").bounds.centerY, diagram.centerY)
                     assertFalse("h" in diagram.layers.folded)
                     val modes = body.components.last() as javax.swing.JPanel
-                    modes.components.filterIsInstance<javax.swing.JButton>().first { it.text == "目录" }.doClick(0)
+                    val options = modes.components.filterIsInstance<javax.swing.JButton>()
+                    assertEquals(listOf("讲解脉络", "目录", "文件", "流程角色"), options.map { it.text })
+                    assertEquals("讲解脉络", options.single { it.isSelected }.text)
+                    options.first { it.text == "目录" }.doClick(0)
                     assertEquals("目录", diagram.layers.mode)
                     diagram.layers.layoutChanged?.invoke()
                     assertTrue(body.isVisible)

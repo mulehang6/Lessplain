@@ -172,20 +172,8 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
 
     internal val popupAnchor: Point get() = Point(x, y + height + JBUI.scale(6))
 
-    private fun elide(text: String, available: Int): String {
-        val metrics = label.getFontMetrics(label.font)
-        if (metrics.stringWidth(text) <= available) return text
-        if (metrics.stringWidth("…") > available) return ""
-        // 只在码点边界查找能容纳的最长前缀，避免逐字符删减长问题标题。
-        var lower = 0
-        var upper = text.codePointCount(0, text.length)
-        while (lower < upper) {
-            val middle = (lower + upper + 1) / 2
-            val prefix = text.substring(0, text.offsetByCodePoints(0, middle))
-            if (metrics.stringWidth("$prefix…") <= available) lower = middle else upper = middle - 1
-        }
-        return text.substring(0, text.offsetByCodePoints(0, lower)) + "…"
-    }
+    private fun elide(text: String, available: Int) =
+        DiagramTextMetrics.elide(text, available, label.getFontMetrics(label.font))
 
     private fun refreshEdit() {
         isFocusable = !closed && (edit != null || question != null)
