@@ -81,4 +81,40 @@ class DiagramLayoutCoordinatorTest {
             SwingUtilities.invokeAndWait { coordinator.close() }
         }
     }
+
+    @Test fun `cached base view is delivered while an obsolete fold is still computing`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val seen = java.util.concurrent.LinkedBlockingQueue<UnderstandingGraphLayout>()
+        val coordinator = DiagramLayoutCoordinator(
+            compute = { view ->
+                if (view.folded.isNotEmpty()) {
+                    started.countDown()
+                    check(release.await(15, TimeUnit.SECONDS))
+                }
+                UnderstandingGraphLayout(emptyMap(), emptyList(), Rectangle2D.Double())
+            },
+            onResult = { _, result -> seen.add(result.getOrThrow()) },
+        )
+        val base = LayoutView(LayoutDirection.VERTICAL)
+        try {
+            SwingUtilities.invokeAndWait { coordinator.request(base) }
+            val original = checkNotNull(seen.poll(5, TimeUnit.SECONDS))
+            SwingUtilities.invokeAndWait { coordinator.request(base.copy(folded = setOf("slow"))) }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            SwingUtilities.invokeAndWait {
+                coordinator.request(base.copy(folded = setOf("superseded")))
+                coordinator.request(base)
+            }
+            assertTrue(original === seen.poll(5, TimeUnit.SECONDS))
+            SwingUtilities.invokeAndWait { check(!coordinator.busy) }
+            release.countDown()
+            SwingUtilities.invokeAndWait { coordinator.request(base.copy(direction = LayoutDirection.HORIZONTAL)) }
+            checkNotNull(seen.poll(5, TimeUnit.SECONDS))
+            SwingUtilities.invokeAndWait { check(!coordinator.busy && seen.isEmpty()) }
+        } finally {
+            release.countDown()
+            SwingUtilities.invokeAndWait { coordinator.close() }
+        }
+    }
 }
