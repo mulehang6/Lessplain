@@ -62,19 +62,22 @@ internal class EdgeRoutingObstacles(
     }
 
     /** 先检查圆角处理后一定保留的直段，跳过明显穿过障碍的候选。短段仍交由完整几何检查。 */
-    fun blockedStraightRun(points: List<Point2D.Double>, id: String): Boolean {
-        for (i in 1..points.lastIndex) {
-            val a = points[i - 1]
-            val b = points[i]
-            val dx = b.x - a.x
-            val dy = b.y - a.y
-            val trim = EDGE_CORNER_RADIUS + 0.01
-            if (abs(dx) + abs(dy) <= 2 * trim || (dx != 0.0 && dy != 0.0)) continue
-            val x = sign(dx) * trim
-            val y = sign(dy) * trim
-            if (blocked(RoutingSegment(a.x + x, a.y + y, b.x - x, b.y - y), id)) return true
+    fun blockedStraightRun(points: List<Point2D.Double>, id: String, skipEnds: Boolean = false): Boolean {
+        val inset = if (skipEnds) 1 else 0
+        for (i in (1 + inset)..(points.lastIndex - inset)) {
+            if (blockedRun(points[i - 1], points[i], id)) return true
         }
         return false
+    }
+
+    fun blockedRun(a: Point2D.Double, b: Point2D.Double, id: String): Boolean {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val trim = EDGE_CORNER_RADIUS + 0.01
+        if (abs(dx) + abs(dy) <= 2 * trim || (dx != 0.0 && dy != 0.0)) return false
+        val x = sign(dx) * trim
+        val y = sign(dy) * trim
+        return blocked(RoutingSegment(a.x + x, a.y + y, b.x - x, b.y - y), id)
     }
 
     fun crossesNode(edge: PlacedEdge) = edge.segments.any { blocked(it, edge.edge.id) }
@@ -153,24 +156,26 @@ internal class EdgeRoutingObstacles(
     }
 
     /** 简单折线路径失败时，利用已有通道和标签边界提供替代网格通道。 */
-    fun occupiedChannels(edgeId: String, horizontal: Boolean): Set<Double> = buildSet {
+    fun occupiedChannels(edgeId: String, horizontal: Boolean): DoubleArray {
+        val channels = RoutingChannels(reservations.size * 8)
         for ((id, reserved) in reservations) {
             if (id == edgeId) continue
             for (area in reserved) {
                 val line = area.segment
                 if (line == null) {
                     val box = area.bounds
-                    add((if (horizontal) box.minY else box.minX) - 12)
-                    add((if (horizontal) box.maxY else box.maxX) + 12)
+                    channels.add((if (horizontal) box.minY else box.minX) - 12)
+                    channels.add((if (horizontal) box.maxY else box.maxX) + 12)
                 } else {
                     val v = if (horizontal) line.y1 else line.x1
                     if (abs(v - (if (horizontal) line.y2 else line.x2)) < 0.01) {
-                        add(v - 12)
-                        add(v + 12)
+                        channels.add(v - 12)
+                        channels.add(v + 12)
                     }
                 }
             }
         }
+        return channels.sorted()
     }
 
     private fun interior(bounds: Rectangle2D): Rectangle2D = Rectangle2D.Double(

@@ -21,43 +21,63 @@ internal data class DiagramEdgePorts(val source: DiagramPort, val target: Diagra
 
 internal const val DIAGRAM_LANE_GAP = 12.0
 
-/** 首轮全局布线后撤销冲突预留，使先处理的边也能让出通道。 */
-internal fun refineClusterLanes(
-    nodes: Map<String, PlacedNode>,
-    edges: List<PlacedEdge>,
-    clusters: List<PlacedCluster>,
-    ports: Map<String, DiagramEdgePorts>,
-): List<PlacedEdge> {
-    val extras = clusterRoutingObstacles(clusters)
-    val forbidden = unrelatedClusterObstacles(clusters, edges)
+/** 一个分组间距对应一个场景。首轮布线、冲突修复、质量检查与末轮优化共用同一份预留。 */
+internal class ClusterRoutingPass(
+    private val nodes: Map<String, PlacedNode>,
+    private val clusters: List<PlacedCluster>,
+    val ports: Map<String, DiagramEdgePorts>,
+    private val edges: List<PlacedEdge>,
+) {
+    private val extras = clusterRoutingObstacles(clusters)
+    private val forbidden = unrelatedClusterObstacles(clusters, edges)
     val scene = EdgeRoutingObstacles(nodes.values, extras, forbidden, DIAGRAM_LANE_GAP, 0.01,
         clusterBorderBounds(clusters, edges))
-    val current = edges.associateByTo(linkedMapOf()) { it.edge.id }
-    edges.forEach(scene::add)
-    val router by lazy(LazyThreadSafetyMode.NONE) {
-        LocalEdgeRouter(nodes, edges.sortedBy { it.edge.id }, extras, forbidden, ports)
-    }
-    val order = ports.keys.sorted()
-    for (pass in 0..2) {
-        var changed = false
-        var conflict = false
-        for (id in if (pass % 2 == 0) order else order.reversed()) {
-            val original = current.getValue(id)
-            val before = scene.collisionCost(original)
-            if (before == 0.0) continue
-            conflict = true
-            scene.remove(id)
-            val replacement = router.route(original, scene, moved = true)
-            if (scene.collisionCost(replacement) < before) {
-                current[id] = replacement
-                changed = true
-            }
-            scene.add(current.getValue(id))
+
+    fun route(mainline: Set<String>): List<PlacedEdge> {
+        val external = edges.filter { it.edge.id in ports }
+            .sortedWith(compareBy<PlacedEdge> { it.edge.id !in mainline }.thenBy { it.edge.id })
+        for (edge in edges) if (edge.edge.id !in ports) scene.add(edge)
+        if (external.isEmpty()) return edges
+        // 组间端口已经确定，重排前无需构建临时边的索引或维护修复优先队列。
+        val router = LocalEdgeRouter(nodes, edges, extras, forbidden, ports)
+        val current = edges.associateByTo(linkedMapOf()) { it.edge.id }
+        for (edge in external) {
+            val routed = router.route(edge, scene, moved = true)
+            current[edge.edge.id] = routed
+            scene.add(routed)
         }
-        if (!conflict) return if (pass == 0) edges else current.values.toList()
-        if (!changed) break
+        return refine(current, router)
     }
-    return rerouteClusterConflicts(nodes, current.values.toList(), clusters, ports, scene)
+
+    private fun refine(current: MutableMap<String, PlacedEdge>, router: LocalEdgeRouter): List<PlacedEdge> {
+        val order = ports.keys.sorted()
+        for (pass in 0..2) {
+            var changed = false
+            var conflict = false
+            for (id in if (pass % 2 == 0) order else order.reversed()) {
+                val original = current.getValue(id)
+                val before = scene.collisionCost(original)
+                if (before == 0.0) continue
+                conflict = true
+                scene.remove(id)
+                val replacement = router.route(original, scene, moved = true)
+                if (scene.collisionCost(replacement) < before) {
+                    current[id] = replacement
+                    changed = true
+                }
+                scene.add(current.getValue(id))
+            }
+            if (!conflict) return current.values.toList()
+            if (!changed) break
+        }
+        val refined = current.values.toList()
+        val best = rerouteClusterConflicts(nodes, refined, clusters, ports, scene)
+        for (edge in best) if (current[edge.edge.id] !== edge) {
+            scene.remove(edge.edge.id)
+            scene.add(edge)
+        }
+        return best
+    }
 }
 
 /** 同时释放冲突边再交换布线顺序，避免两条线互相占住唯一的局部通道。 */
@@ -157,7 +177,10 @@ internal fun clusterRouteDefects(layout: UnderstandingGraphLayout): Int {
         unrelatedClusterObstacles(layout.clusters, layout.edges), DIAGRAM_LANE_GAP, 0.01,
         clusterBorderBounds(layout.clusters, layout.edges))
     layout.edges.forEach(scene::add)
-    return layout.edges.sumOf {
-        scene.conflicts(it).size + (if (scene.crossesNode(it)) 1 else 0) + (if (scene.labelCrossesNode(it)) 1 else 0)
-    }
+    return scene.defectCount(layout.edges)
 }
+
+internal fun EdgeRoutingObstacles.defectCount(edges: List<PlacedEdge>): Int =
+    edges.sumOf {
+        conflicts(it).size + (if (crossesNode(it)) 1 else 0) + (if (labelCrossesNode(it)) 1 else 0)
+    }

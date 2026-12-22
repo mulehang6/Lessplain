@@ -5,16 +5,11 @@ import com.lessplain.diagram.geometry.PlacedEdge
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
 import com.lessplain.diagram.geometry.roundedEdgePath
 import com.lessplain.diagram.geometry.structuralEdgeLabels
-import com.lessplain.diagram.routing.DIAGRAM_LANE_GAP
+import com.lessplain.diagram.routing.ClusterRoutingPass
 import com.lessplain.diagram.routing.DiagramEdgePorts
 import com.lessplain.diagram.routing.allocateClusterPorts
-import com.lessplain.diagram.routing.clusterBorderBounds
-import com.lessplain.diagram.routing.clusterRouteDefects
-import com.lessplain.diagram.routing.clusterRoutingObstacles
-import com.lessplain.diagram.routing.refineClusterLanes
+import com.lessplain.diagram.routing.defectCount
 import com.lessplain.diagram.routing.improveClusterRoutes
-import com.lessplain.diagram.routing.repairEdgeRoutes
-import com.lessplain.diagram.routing.unrelatedClusterObstacles
 import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
@@ -43,7 +38,7 @@ internal object ReadingClusterLayout {
             group.id to if (count == null) layoutClusterContent(local, group, direction, labels, capacities, detail)
                 else foldedContent(group, local.nodes.single(), count, capacities, direction)
         }
-        val externalIds = external.mapTo(hashSetOf()) { it.id }
+        var bestPass: ClusterRoutingPass? = null
         val mainline = mainlineEdgeIds(graph)
         var best: UnderstandingGraphLayout? = null
         var bestDefects = Int.MAX_VALUE
@@ -62,28 +57,23 @@ internal object ReadingClusterLayout {
                     .copy(reserveSummary = edge.condition.isNullOrBlank() && edge.id in labels)
             }
             val clusters = placed.map { it.cluster }
-            val routed = repairEdgeRoutes(nodes, edges, mainline,
-                movedEdgeIds = externalIds,
-                obstacles = clusterRoutingObstacles(clusters),
-                edgeObstacles = unrelatedClusterObstacles(clusters, edges),
-                stableEdgeIds = internal.keys, laneGap = DIAGRAM_LANE_GAP, minimumSharedRun = 0.01,
-                fixedPorts = ports, clusterBorders = clusterBorderBounds(clusters, edges))
-            val refined = refineClusterLanes(nodes, routed, clusters, ports)
+            val pass = ClusterRoutingPass(nodes, clusters, ports, edges)
+            val refined = pass.route(mainline)
             val bounds = graphBounds(nodes.values, refined)
             clusters.forEach { bounds.add(it.bounds) }
             val result = UnderstandingGraphLayout(nodes, refined, bounds, clusters)
-            val defects = clusterRouteDefects(result)
+            val defects = pass.scene.defectCount(refined)
             if (defects < bestDefects || defects == bestDefects && bounds.width * bounds.height <
                 requireNotNull(best).bounds.width * requireNotNull(best).bounds.height) {
+                bestPass = pass
                 best = result
                 bestDefects = defects
             }
             if (defects == 0) break
         }
         val selected = requireNotNull(best)
-        val local = selected.edges.filter { it.edge.id !in externalIds }
-        val ports = allocateClusterPorts(selected.nodes, local, external, direction)
-        val improved = improveClusterRoutes(selected, ports, direction)
+        val pass = requireNotNull(bestPass)
+        val improved = improveClusterRoutes(selected, pass.ports, direction, pass.scene)
         val bounds = graphBounds(selected.nodes.values, improved)
         selected.clusters.forEach { bounds.add(it.bounds) }
         return selected.copy(edges = improved, bounds = bounds)

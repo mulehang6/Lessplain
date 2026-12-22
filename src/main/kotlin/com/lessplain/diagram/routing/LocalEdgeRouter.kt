@@ -28,8 +28,8 @@ internal class LocalEdgeRouter(
         // 通常几条候选内就能找到无碰撞的路径。只有全部受阻时，才比较遮挡代价。
         var best = original
         var bestCost = Double.POSITIVE_INFINITY
-        fun consider(points: List<Point2D.Double>, fallback: Boolean): PlacedEdge? {
-            if (!fallback && obstacles.blockedStraightRun(points, original.edge.id)) return null
+        fun consider(points: List<Point2D.Double>, fallback: Boolean, endsChecked: Boolean = false): PlacedEdge? {
+            if (!fallback && obstacles.blockedStraightRun(points, original.edge.id, endsChecked)) return null
             val target = points.last()
             val previous = points.last { it.distanceSq(target) > 0.0001 }
             val raw = original.copy(path = roundedEdgePath(points), arrowX = target.x, arrowY = target.y,
@@ -60,8 +60,8 @@ internal class LocalEdgeRouter(
             }
             for ((sourceSide, targetSide) in pairs) {
                 for (variant in variants) {
-                    for (points in candidates(original, variant, sourceSide, targetSide, lanes)) {
-                        consider(points, fallback)?.let { return it }
+                    for (points in candidates(original, variant, sourceSide, targetSide, lanes, checkEnds = !fallback)) {
+                        consider(points, fallback, endsChecked = true)?.let { return it }
                     }
                 }
             }
@@ -103,7 +103,7 @@ internal class LocalEdgeRouter(
     }
 
     private fun candidates(edge: PlacedEdge, variant: Double, sourceSide: RoutingSide,
-        targetSide: RoutingSide, lanes: Lanes): Sequence<List<Point2D.Double>> = sequence {
+        targetSide: RoutingSide, lanes: Lanes, checkEnds: Boolean = false): Sequence<List<Point2D.Double>> = sequence {
         val source = nodes.getValue(edge.edge.from).bounds
         val target = nodes.getValue(edge.edge.to).bounds
         val self = edge.edge.from == edge.edge.to
@@ -115,10 +115,17 @@ internal class LocalEdgeRouter(
         val stub = (if (self) 24 else 18) + abs(variant)
         val start = Point2D.Double(first.x + sourceSide.dx * stub, first.y + sourceSide.dy * stub)
         val end = Point2D.Double(last.x + targetSide.dx * stub, last.y + targetSide.dy * stub)
+        // 同一组候选共享首尾直段，每组检查一次。末轮允许付出冲突代价，不能提前剔除。
+        if (checkEnds && (lanes.obstacles.blockedRun(first, start, edge.edge.id) ||
+            lanes.obstacles.blockedRun(end, last, edge.edge.id))) return@sequence
         fun path(a: Point2D.Double, b: Point2D.Double? = null) =
             if (b == null) listOf(first, start, a, end, last) else listOf(first, start, a, b, end, last)
-        yield(path(Point2D.Double(start.x, end.y)))
-        yield(path(Point2D.Double(end.x, start.y)))
+        // 固定端口的正负偏移有相同的转弯点，仅中间的候选通道不同。
+        val mirrored = fixed != null && variant < 0.0
+        if (!mirrored) {
+            yield(path(Point2D.Double(start.x, end.y)))
+            yield(path(Point2D.Double(end.x, start.y)))
+        }
         for (pass in 0..1) {
             val horizontal = (vertical && !self) == (pass == 0)
             val a = if (horizontal) start.y else start.x
@@ -128,8 +135,9 @@ internal class LocalEdgeRouter(
             // 零偏移时中点总在首位。直达时无需收集并排序整张图的障碍边界。
             val mid = (a + b) / 2
             if (variant == 0.0) yield(via(mid))
+            val tried = if (mirrored) lanes.nearest(horizontal, a, b, -variant) else emptyList()
             for (v in lanes.nearest(horizontal, a, b, variant)) {
-                if (variant != 0.0 || v != mid) yield(via(v))
+                if ((variant != 0.0 || v != mid) && v !in tried) yield(via(v))
             }
         }
     }
@@ -148,18 +156,21 @@ internal class LocalEdgeRouter(
         private val columns by lazy(LazyThreadSafetyMode.NONE) { obstacles.occupiedChannels(edge.edge.id, false) }
         fun occupied(horizontal: Boolean) = if (horizontal) rows else columns
 
-        private fun collect(horizontal: Boolean): List<Double> = buildSet {
+        private fun collect(horizontal: Boolean): DoubleArray {
+            val taken = occupied(horizontal)
+            val channels = RoutingChannels(taken.size + 2 * (boxes.size + edge.segments.size))
             for (box in boxes) {
-                add((if (horizontal) box.minY else box.minX) - 24)
-                add((if (horizontal) box.maxY else box.maxX) + 24)
+                channels.add((if (horizontal) box.minY else box.minX) - 24)
+                channels.add((if (horizontal) box.maxY else box.maxX) + 24)
             }
-            addAll(occupied(horizontal))
+            for (v in taken) channels.add(v)
             for (line in edge.segments) {
                 val v = if (horizontal) line.y1 else line.x1
-                add(v - 12)
-                add(v + 12)
+                channels.add(v - 12)
+                channels.add(v + 12)
             }
-        }.sorted()
+            return channels.sorted()
+        }
 
         fun nearest(across: Boolean, a: Double, b: Double, variant: Double): List<Double> {
             val base = if (across) horizontal else vertical

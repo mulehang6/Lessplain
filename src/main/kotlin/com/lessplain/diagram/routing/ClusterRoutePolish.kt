@@ -10,14 +10,12 @@ internal fun improveClusterRoutes(
     layout: UnderstandingGraphLayout,
     ports: Map<String, DiagramEdgePorts>,
     direction: LayoutDirection,
+    scene: EdgeRoutingObstacles,
 ): List<PlacedEdge> {
     if (ports.isEmpty()) return layout.edges
     val groups = layout.clusters
     val byNode = groups.flatMap { g -> g.nodeIds.map { it to g } }.toMap()
-    val scene = EdgeRoutingObstacles(layout.nodes.values, clusterRoutingObstacles(groups),
-        unrelatedClusterObstacles(groups, layout.edges), DIAGRAM_LANE_GAP, 0.01, clusterBorderBounds(groups, layout.edges))
     val current = layout.edges.associateByTo(linkedMapOf()) { it.edge.id }
-    layout.edges.forEach(scene::add)
     val router = LocalEdgeRouter(layout.nodes, layout.edges, emptyList())
     val order = layout.edges.filter { it.edge.id in ports }.sortedWith(
         compareByDescending<PlacedEdge> { it.segments.sumOf { s -> s.length } }.thenBy { it.edge.id })

@@ -13,18 +13,21 @@ internal fun routeOrthogonalCorridor(
     edgeId: String,
     boxes: List<Rectangle2D>,
     obstacles: EdgeRoutingObstacles,
-    occupiedChannels: (Boolean) -> Set<Double>,
+    occupiedChannels: (Boolean) -> DoubleArray,
 ): List<Point2D.Double>? {
     fun channels(horizontal: Boolean): DoubleArray {
         val first = if (horizontal) start.y else start.x
         val last = if (horizontal) end.y else end.x
         val middle = (first + last) / 2
-        val borders = boxes.flatMap { box ->
-            if (horizontal) listOf(box.minY - 12, box.maxY + 12)
-            else listOf(box.minX - 12, box.maxX + 12)
+        val lanes = RoutingChannels(34 + 2 * boxes.size)
+        lanes.add(first)
+        lanes.add(last)
+        for (box in boxes) {
+            lanes.add((if (horizontal) box.minY else box.minX) - 12)
+            lanes.add((if (horizontal) box.maxY else box.maxX) + 12)
         }
-        val occupied = occupiedChannels(horizontal).sortedBy { abs(it - middle) }.take(32)
-        return (listOf(first, last) + borders + occupied).distinct().toDoubleArray().apply { sort() }
+        lanes.addClosest(occupiedChannels(horizontal), middle, 32)
+        return lanes.sorted()
     }
     val xs = channels(false)
     val ys = channels(true)
