@@ -9,6 +9,12 @@ import com.lessplain.model.UnderstandingGraph
 import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D
 
+internal fun completeGroups(graph: UnderstandingGraph, clusters: List<DiagramCluster>): List<DiagramCluster> {
+    val covered = clusters.flatMapTo(hashSetOf()) { it.nodeIds }
+    val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
+    return if (ungrouped.isEmpty()) clusters else clusters + DiagramCluster("@ungrouped", "其他步骤", ungrouped)
+}
+
 /** 先按阅读阶段排列分组，再为全部关系布线。 */
 internal fun layoutUnderstandingClusters(
     graph: UnderstandingGraph,
@@ -17,9 +23,7 @@ internal fun layoutUnderstandingClusters(
     detail: DetailSize? = null,
     folded: Set<String> = emptySet(),
 ): UnderstandingGraphLayout {
-    val covered = clusters.flatMapTo(hashSetOf()) { it.nodeIds }
-    val ungrouped = graph.nodes.mapTo(linkedSetOf()) { it.id }.apply { removeAll(covered) }
-    val groups = if (ungrouped.isEmpty()) clusters else clusters + DiagramCluster("@ungrouped", "其他步骤", ungrouped)
+    val groups = completeGroups(graph, clusters)
     val phases = readingClusterPhases(graph, groups)
     if (folded.isEmpty()) return ReadingClusterLayout.layout(graph, groups, direction, phases, detail).attachBranches(graph, detail)
     return layoutFoldedGroups(graph, groups, folded) { visible, frames, summaries ->

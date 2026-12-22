@@ -102,4 +102,30 @@ class PreparedClusterLayoutTest {
         assertNotNull(failed.offer(record, HORIZONTAL)).invoke()
         assertNull(failed.lookup(record, HORIZONTAL))
     }
+
+    @Test fun directOpenRetainsBothDirectionsAcrossOtherGraphsAndEvictsLeastRecentlyUsed() {
+        fun open(id: String, horizontal: Boolean = false) =
+            pending.lookup(record.copy(id = id), if (horizontal) HORIZONTAL else VERTICAL, create = true)
+        assertSame(geometry, open("a"))
+        open("a", true)
+        open("b")
+        open("c")
+        open("a")
+        open("d")
+        assertEquals(5, calls)
+        assertSame(geometry, pending.lookup(record.copy(id = "a"), VERTICAL))
+        assertNull(pending.lookup(record.copy(id = "a"), HORIZONTAL))
+        pending.clear(setOf("b"))
+        assertNull(pending.lookup(record.copy(id = "b"), VERTICAL))
+        assertSame(geometry, pending.lookup(record.copy(id = "c"), VERTICAL))
+    }
+
+    @Test fun ungroupedCanvasKeepsItsOriginalLayoutAcrossWindows() {
+        val original = record.copy(graph = graph.copy(clusters = emptyList()))
+        val cache = PreparedClusterLayout()
+        val first = assertNotNull(cache.lookup(original, HORIZONTAL, create = true))
+        assertTrue(first.clusters.isEmpty())
+        assertEquals(setOf("n"), first.nodes.keys)
+        assertSame(first, cache.lookup(original, HORIZONTAL, create = true))
+    }
 }

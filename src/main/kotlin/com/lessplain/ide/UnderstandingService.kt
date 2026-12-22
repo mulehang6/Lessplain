@@ -13,6 +13,8 @@ import com.lessplain.core.UnderstandingCore
 import com.lessplain.diagram.UnderstandingVirtualFile
 import com.lessplain.diagram.editor.LoadingUnderstandingFileEditor
 import com.lessplain.diagram.geometry.DiagramTextMetrics
+import com.intellij.openapi.application.PathManager
+import com.lessplain.diagram.layout.ClusterLayoutSnapshots
 import com.lessplain.diagram.layout.PreparedClusterLayout
 import com.lessplain.diagram.layout.directionFor
 import com.lessplain.ide.canvas.GraphLayerKey
@@ -183,7 +185,10 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         notifyChanged()
     }
 
-    internal val preparedLayout = PreparedClusterLayout()
+    private val snapshots by lazy {
+        ClusterLayoutSnapshots(java.nio.file.Path.of(PathManager.getSystemPath(), "lessplain", "layouts"))
+    }
+    internal val preparedLayout = PreparedClusterLayout { record, direction -> snapshots.layout(record, direction) }
 
     /** 只预排首页首张分组图或刚收到的分组图。 */
     internal fun prepareLayout(record: UnderstandingRecord?, width: Int = 0) {
