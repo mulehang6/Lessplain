@@ -1,8 +1,8 @@
 package com.lessplain.explore
 
-import com.lessplain.diagram.controls.edgeRelationship
+import com.lessplain.diagram.controls.popup.edgeRelationship
 import com.lessplain.diagram.geometry.ClusterConnection
-import com.lessplain.diagram.interaction.moveCameraTo
+import com.lessplain.diagram.viewport.moveCameraTo
 import java.awt.geom.Rectangle2D
 import javax.swing.DefaultListModel
 import javax.swing.JTextField

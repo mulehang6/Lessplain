@@ -3,9 +3,13 @@ package com.lessplain.diagram.layout
 import com.lessplain.diagram.detail.DetailSize
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
+import com.lessplain.diagram.layout.cluster.ReadingClusterLayout
+import com.lessplain.diagram.layout.cluster.directClusterLayout
+import com.lessplain.diagram.layout.cluster.layoutFoldedGroups
+import com.lessplain.diagram.layout.cluster.readingClusterPhases
 import com.lessplain.diagram.routing.routeMovedEdges
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.UnderstandingGraph
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D
 

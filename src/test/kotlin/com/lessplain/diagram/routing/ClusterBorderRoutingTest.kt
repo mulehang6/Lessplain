@@ -1,14 +1,14 @@
 package com.lessplain.diagram.routing
 
-import com.lessplain.diagram.geometry.RoutingSegment
 import com.lessplain.diagram.geometry.LayoutDirection
-import com.lessplain.diagram.layout.groupedFlowFixture
+import com.lessplain.diagram.geometry.RoutingSegment
+import com.lessplain.diagram.layout.benchmark.groupedFlowFixture
+import com.lessplain.diagram.layout.cluster.readingClusterPhases
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
-import com.lessplain.diagram.layout.readingClusterPhases
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.geom.Rectangle2D
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -1,8 +1,8 @@
 package com.lessplain.ide.source
 
-import com.lessplain.core.StaticExplorer
-import com.lessplain.core.StepDirection
-import com.lessplain.core.StepResult
+import com.lessplain.core.navigation.StaticExplorer
+import com.lessplain.core.navigation.StepDirection
+import com.lessplain.core.navigation.StepResult
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.canvas.GraphViewStateStore
 import com.lessplain.model.BrowseState

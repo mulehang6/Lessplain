@@ -1,5 +1,7 @@
 package com.lessplain.model
 
+import com.lessplain.model.graph.validateClusters
+
 class UnderstandingInputException(message: String) : IllegalArgumentException(message)
 
 internal fun requireInput(value: Boolean, message: String) {

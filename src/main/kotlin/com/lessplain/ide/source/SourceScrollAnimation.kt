@@ -4,7 +4,7 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.editor.ex.EditorEx
-import com.lessplain.diagram.interaction.UnderstandingCameraMotion
+import com.lessplain.diagram.viewport.UnderstandingCameraMotion
 import java.awt.Point
 import javax.swing.Timer
 import kotlin.math.abs

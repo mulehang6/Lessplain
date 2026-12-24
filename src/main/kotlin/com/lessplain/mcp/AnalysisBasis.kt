@@ -3,11 +3,11 @@ package com.lessplain.mcp
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
-import com.lessplain.core.cancellationAwareResult
-import com.lessplain.explore.RevisionDiff
+import com.lessplain.core.background.cancellationAwareResult
+import com.lessplain.explore.changes.RevisionDiff
 import com.lessplain.model.GraphBasis
-import kotlinx.serialization.Serializable
 import java.nio.file.Path
+import kotlinx.serialization.Serializable
 
 @Serializable
 data class BasisInput(val kind: String, val commit: String? = null, val base: String? = null, val head: String? = null)

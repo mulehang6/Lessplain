@@ -1,8 +1,8 @@
 package com.lessplain.ui.questions
 
-import com.lessplain.core.StaticExplorer
 import com.lessplain.core.graph.QuestionCanvas
 import com.lessplain.core.graph.SourceNode
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.BrowseState
 import com.lessplain.model.RouteNavigationState

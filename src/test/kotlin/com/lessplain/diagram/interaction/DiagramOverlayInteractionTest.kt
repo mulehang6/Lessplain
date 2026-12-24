@@ -5,11 +5,14 @@ import com.lessplain.diagram.geometry.DiagramClusterText
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.diagram.render.DiagramNodePainter
-import com.lessplain.model.DiagramCluster
+import com.lessplain.diagram.viewport.applyPendingClusterFocus
+import com.lessplain.diagram.viewport.focusCluster
+import com.lessplain.diagram.viewport.requestFocusCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.Point
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage

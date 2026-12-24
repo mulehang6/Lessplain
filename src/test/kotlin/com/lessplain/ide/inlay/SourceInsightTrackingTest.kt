@@ -9,9 +9,9 @@ import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.lessplain.ide.source.EvidenceStatus
 import com.lessplain.ide.source.LocatedSource
 import com.lessplain.ide.source.LocationStatus
-import com.lessplain.ide.source.SOURCE_NODE_BINDING
-import com.lessplain.ide.source.SourceNodeBinding
 import com.lessplain.ide.source.SourceResolution
+import com.lessplain.ide.source.question.SOURCE_NODE_BINDING
+import com.lessplain.ide.source.question.SourceNodeBinding
 import com.lessplain.ide.uiRead
 import com.lessplain.model.SourceAnchor
 import kotlin.test.*

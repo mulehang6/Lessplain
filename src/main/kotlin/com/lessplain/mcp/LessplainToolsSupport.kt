@@ -1,19 +1,19 @@
 package com.lessplain.mcp
 
 import com.google.gson.Gson
-import com.lessplain.storage.ExistingExpansion
-import com.lessplain.storage.expansions
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolCallResultContent
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.projectOrNull
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.ide.source.commitSourceDocuments
+import com.lessplain.ide.source.anchor.commitSourceDocuments
 import com.lessplain.ide.source.resolveSourceInReadAction
 import com.lessplain.ide.source.sourceEvidenceMessage
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.storage.records.ExistingExpansion
+import com.lessplain.storage.records.expansions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json

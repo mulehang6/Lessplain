@@ -1,16 +1,16 @@
 package com.lessplain.ui.questions
 
-import com.lessplain.core.StaticExplorer
 import com.lessplain.core.graph.CanvasSourceEdge
 import com.lessplain.core.graph.QuestionCanvas
 import com.lessplain.core.graph.SourceNode
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.model.BrowseState
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.RouteNavigationState
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.model.graph.DiagramCluster
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import org.junit.jupiter.api.Test

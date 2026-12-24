@@ -1,7 +1,6 @@
 package com.lessplain.ui.canvas
 
-import com.lessplain.ui.components.clampPopupBounds
-
+import com.lessplain.ui.components.popup.clampPopupBounds
 import java.awt.Dimension
 import java.awt.Point
 import java.awt.Rectangle

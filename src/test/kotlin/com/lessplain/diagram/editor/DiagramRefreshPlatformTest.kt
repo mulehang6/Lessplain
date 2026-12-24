@@ -15,7 +15,7 @@ import com.lessplain.ide.canvas.noteKey
 import com.lessplain.ide.uiRead
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.storage.renameNodeLabel
+import com.lessplain.storage.records.renameNodeLabel
 import java.awt.Component
 import java.awt.Container
 import java.awt.event.ContainerAdapter

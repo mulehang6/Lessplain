@@ -2,9 +2,9 @@ package com.lessplain.core.graph
 
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.storage.currentRecords
 import com.lessplain.storage.questionLinks
-import com.lessplain.storage.expansions
+import com.lessplain.storage.records.currentRecords
+import com.lessplain.storage.records.expansions
 
 internal data class GraphHierarchyEntry(
     val title: String,

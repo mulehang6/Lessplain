@@ -5,7 +5,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import com.lessplain.model.SourceAnchor
 import com.lessplain.ui.components.CanvasUiFonts
-import com.lessplain.ui.components.PopupUi
+import com.lessplain.ui.components.popup.PopupUi
 import java.awt.BorderLayout
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent

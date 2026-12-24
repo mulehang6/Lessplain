@@ -2,8 +2,8 @@ package com.lessplain.diagram.interaction
 
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.render.DiagramTitleState
-import com.lessplain.ui.components.NativeMenuItem
-import com.lessplain.ui.components.showNativeMenu
+import com.lessplain.ui.components.popup.NativeMenuItem
+import com.lessplain.ui.components.popup.showNativeMenu
 import java.awt.Point
 
 /** 画布管理临时覆盖层和反馈，与图布局及浏览状态分开。 */

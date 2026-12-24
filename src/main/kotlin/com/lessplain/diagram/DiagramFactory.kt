@@ -1,10 +1,10 @@
 package com.lessplain.diagram
 
-import com.lessplain.diagram.layout.PreparedClusterLayout
-import com.lessplain.diagram.layout.initialLayout
-import com.lessplain.diagram.layout.rootClusters
-import com.lessplain.model.DiagramCluster
+import com.lessplain.diagram.layout.cache.PreparedClusterLayout
+import com.lessplain.diagram.layout.cache.initialLayout
+import com.lessplain.diagram.layout.cache.rootClusters
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.model.graph.DiagramCluster
 
 internal fun createUnderstandingDiagram(
     record: UnderstandingRecord,

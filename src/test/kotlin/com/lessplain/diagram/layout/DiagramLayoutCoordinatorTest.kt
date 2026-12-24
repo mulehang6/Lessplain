@@ -71,7 +71,7 @@ class DiagramLayoutCoordinatorTest {
             val original = request(base)
             request(base.copy(folded = setOf("first")))
             request(base.copy(expansion = com.lessplain.diagram.detail.DetailSize("a", 2, 1f, 220.0, 56.0)))
-            request(base.copy(groups = listOf(com.lessplain.model.DiagramCluster("first", "文件", setOf("a")))))
+            request(base.copy(groups = listOf(com.lessplain.model.graph.DiagramCluster("first", "文件", setOf("a")))))
             assertTrue(request(base) === original)
             assertEquals(4, calls.get())
             SwingUtilities.invokeAndWait { coordinator.invalidateMeasurements() }

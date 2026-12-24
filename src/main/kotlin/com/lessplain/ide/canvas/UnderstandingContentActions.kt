@@ -5,12 +5,12 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.results.nodeQuestionPresentation
-import com.lessplain.ide.source.SourceSelectionQuestionSession
+import com.lessplain.ide.source.question.SourceSelectionQuestionSession
 import com.lessplain.model.UnderstandingQuestion
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.storage.editPendingQuestion
-import com.lessplain.storage.renameNodeLabel
-import com.lessplain.storage.updateDisplayTitle
+import com.lessplain.storage.records.editPendingQuestion
+import com.lessplain.storage.records.renameNodeLabel
+import com.lessplain.storage.records.updateDisplayTitle
 import com.lessplain.ui.questions.SelectedCodePreview
 import com.lessplain.ui.questions.questionEditorTitle
 import java.awt.Component

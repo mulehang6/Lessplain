@@ -1,6 +1,6 @@
 package com.lessplain.diagram.layout
 
-import com.lessplain.core.LatestBackgroundRead
+import com.lessplain.core.background.LatestBackgroundRead
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.PlacedEdge

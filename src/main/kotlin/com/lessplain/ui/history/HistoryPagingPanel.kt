@@ -2,8 +2,8 @@ package com.lessplain.ui.history
 
 import com.intellij.icons.AllIcons
 import com.intellij.util.ui.JBUI
-import com.lessplain.ui.components.PopupUi
-import com.lessplain.ui.components.popupIconButton
+import com.lessplain.ui.components.popup.PopupUi
+import com.lessplain.ui.components.popup.popupIconButton
 import java.awt.FlowLayout
 import javax.swing.JLabel
 import javax.swing.JPanel

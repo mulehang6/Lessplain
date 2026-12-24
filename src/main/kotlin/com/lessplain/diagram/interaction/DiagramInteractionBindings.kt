@@ -1,6 +1,10 @@
 package com.lessplain.diagram.interaction
 
 import com.lessplain.diagram.UnderstandingDiagram
+import com.lessplain.diagram.viewport.applyPendingClusterFocus
+import com.lessplain.diagram.viewport.centerOnNode
+import com.lessplain.diagram.viewport.initializeViewport
+import com.lessplain.diagram.viewport.updateTimer
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.awt.event.HierarchyEvent

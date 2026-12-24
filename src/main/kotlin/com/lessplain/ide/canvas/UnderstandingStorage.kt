@@ -1,8 +1,8 @@
 package com.lessplain.ide.canvas
 
-import com.lessplain.core.BackgroundResource
-import com.lessplain.core.BackgroundTasks
-import com.lessplain.core.CoalescingBackgroundWrite
+import com.lessplain.core.background.BackgroundResource
+import com.lessplain.core.background.BackgroundTasks
+import com.lessplain.core.background.CoalescingBackgroundWrite
 import com.lessplain.model.BrowseState
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository

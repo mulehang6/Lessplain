@@ -8,10 +8,10 @@ import com.lessplain.diagram.layout.graphBounds
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.diagram.layout.positionUnderstandingNodes
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.geom.Path2D
 import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D

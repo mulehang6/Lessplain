@@ -1,11 +1,11 @@
 package com.lessplain.mcp
 
 import com.intellij.mcpserver.McpToolCallResult
-import com.lessplain.storage.PendingNoteItem
-import com.lessplain.storage.answerMaterialQuestion
-import com.lessplain.storage.consumeReadFeedback
+import com.lessplain.storage.questions.PendingNoteItem
+import com.lessplain.storage.questions.answerMaterialQuestion
+import com.lessplain.storage.questions.consumeReadFeedback
+import com.lessplain.storage.questions.readQuestion
 import com.lessplain.storage.questionsPage
-import com.lessplain.storage.readQuestion
 import com.lessplain.storage.sha256
 import kotlinx.serialization.Serializable
 

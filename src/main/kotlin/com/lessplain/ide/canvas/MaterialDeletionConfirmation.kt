@@ -2,7 +2,7 @@ package com.lessplain.ide.canvas
 
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.WindowManager
-import com.lessplain.ui.components.DeleteRecordState
+import com.lessplain.ui.components.list.DeleteRecordState
 
 /** 每个项目同时仅管理一个平台对话框，目标固定且需明确确认。 */
 internal class MaterialDeletionConfirmation(

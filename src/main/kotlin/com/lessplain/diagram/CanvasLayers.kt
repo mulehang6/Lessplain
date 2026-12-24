@@ -1,18 +1,18 @@
 package com.lessplain.diagram
 
-import com.lessplain.diagram.geometry.PlacedCluster
-import com.lessplain.diagram.geometry.DiagramClusterText
-import com.lessplain.diagram.render.paintFramePorts
-import com.lessplain.diagram.render.paintFoldedCluster
 import com.intellij.openapi.util.text.HtmlChunk
-import com.lessplain.diagram.interaction.clusterFoldAt
-import com.lessplain.diagram.interaction.centerOnNode
-import com.lessplain.diagram.interaction.moveCameraTo
+import com.lessplain.diagram.geometry.DiagramClusterText
+import com.lessplain.diagram.geometry.PlacedCluster
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
+import com.lessplain.diagram.interaction.clusterFoldAt
 import com.lessplain.diagram.interaction.screenToWorld
 import com.lessplain.diagram.interaction.selectUnderstandingNode
-import com.lessplain.model.DiagramCluster
-import com.lessplain.model.sourceAnchor
+import com.lessplain.diagram.render.paintFoldedCluster
+import com.lessplain.diagram.render.paintFramePorts
+import com.lessplain.diagram.viewport.centerOnNode
+import com.lessplain.diagram.viewport.moveCameraTo
+import com.lessplain.model.graph.DiagramCluster
+import com.lessplain.model.graph.sourceAnchor
 import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import java.awt.*
 import java.awt.event.MouseAdapter

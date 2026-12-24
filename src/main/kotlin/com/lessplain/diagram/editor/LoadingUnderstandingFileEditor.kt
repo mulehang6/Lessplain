@@ -1,6 +1,5 @@
 package com.lessplain.diagram.editor
 
-
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.fileEditor.*
 import com.intellij.openapi.project.Project
@@ -9,14 +8,14 @@ import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.ui.JBUI
-import com.lessplain.core.LatestBackgroundRead
-import com.lessplain.core.StaticExplorer
+import com.lessplain.core.background.LatestBackgroundRead
 import com.lessplain.core.graph.FollowUpLayer
 import com.lessplain.core.graph.GraphHierarchyEntry
 import com.lessplain.core.graph.QuestionCanvas
 import com.lessplain.core.graph.SourceNode
 import com.lessplain.core.graph.buildQuestionCanvas
 import com.lessplain.core.graph.graphHierarchyEntries
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.diagram.UnderstandingVirtualFile
 import com.lessplain.diagram.binding.NavigationStateScope
 import com.lessplain.diagram.binding.bindDiagramSourceNavigation

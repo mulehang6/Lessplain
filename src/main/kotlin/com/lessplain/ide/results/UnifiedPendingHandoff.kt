@@ -4,13 +4,13 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
-import com.lessplain.core.LatestBackgroundRead
-import com.lessplain.core.cancellationAwareResult
+import com.lessplain.core.background.LatestBackgroundRead
+import com.lessplain.core.background.cancellationAwareResult
 import com.lessplain.core.replaceQuestionClipboard
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.UnifiedPendingItem
-import com.lessplain.storage.cancelPendingQuestion
-import com.lessplain.storage.projectPendingQuestions
+import com.lessplain.storage.questions.cancelPendingQuestion
+import com.lessplain.storage.questions.projectPendingQuestions
 import javax.swing.Timer
 
 /** 待发清单是图待答记录的只读快照，删除仍由原存储处理。 */

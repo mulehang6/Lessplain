@@ -7,8 +7,10 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiDocumentManager
 import com.lessplain.core.graph.SourceNode
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.ide.source.anchor.commitSourceDocuments
+import com.lessplain.ide.source.anchor.functionRangesForSymbol
 import com.lessplain.model.SourceAnchor
-import com.lessplain.model.sourceAnchor
+import com.lessplain.model.graph.sourceAnchor
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
 
@@ -33,7 +35,7 @@ internal fun UnderstandingService.copyStaleSource(source: SourceNode) {
 private fun UnderstandingService.copyStaleSource(context: StaleSourceContext) {
     readBackground({ commitSourceDocuments(project) { staleSourceText(project, context) } }) { result ->
         result.onSuccess { text ->
-            com.lessplain.core.cancellationAwareResult {
+            com.lessplain.core.background.cancellationAwareResult {
                 CopyPasteManager.getInstance().setContents(StringSelection(text))
             }.onSuccess { contentActions.notifyQuestionCopy("已复制更新上下文，可交给 Agent 调用 ${context.updateTool}", false) }
                 .onFailure { contentActions.notifyQuestionCopy(it.message ?: "无法写入剪贴板", true) }

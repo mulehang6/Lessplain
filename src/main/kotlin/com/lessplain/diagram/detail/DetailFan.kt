@@ -4,9 +4,9 @@ import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.util.ui.JBUI
 import com.lessplain.core.graph.SourceNode
 import com.lessplain.diagram.UnderstandingDiagram
-import com.lessplain.diagram.interaction.moveCameraTo
 import com.lessplain.diagram.interaction.screenToWorld
 import com.lessplain.diagram.interaction.selectUnderstandingNode
+import com.lessplain.diagram.viewport.moveCameraTo
 import com.lessplain.model.NodeDetail
 import com.lessplain.model.nodeDetails
 import java.awt.Point

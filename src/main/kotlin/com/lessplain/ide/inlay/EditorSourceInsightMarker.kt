@@ -10,8 +10,8 @@ import com.intellij.openapi.editor.markup.RangeHighlighter
 import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.ui.JBUI
-import com.lessplain.ide.source.SOURCE_NODE_BINDING
-import com.lessplain.ide.source.SourceNodeBinding
+import com.lessplain.ide.source.question.SOURCE_NODE_BINDING
+import com.lessplain.ide.source.question.SourceNodeBinding
 import com.lessplain.ide.source.sourceExcerptChanged
 import java.awt.Point
 import java.awt.event.ComponentAdapter

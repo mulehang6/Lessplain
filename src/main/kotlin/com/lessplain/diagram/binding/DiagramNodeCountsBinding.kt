@@ -1,12 +1,12 @@
 package com.lessplain.diagram.binding
 
-import com.lessplain.core.LatestBackgroundRead
+import com.lessplain.core.background.LatestBackgroundRead
 import com.lessplain.core.graph.SourceNode
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.ide.UnderstandingService
-import com.lessplain.storage.NodeQuestionCounts
-import com.lessplain.storage.NodeQuestionKey
-import com.lessplain.storage.nodeQuestionCounts
+import com.lessplain.storage.questions.NodeQuestionCounts
+import com.lessplain.storage.questions.NodeQuestionKey
+import com.lessplain.storage.questions.nodeQuestionCounts
 
 /** 根图和追问画布共用后台计数；来源映射固定，不随项目当前节点变化。 */
 internal fun UnderstandingDiagram.bindNodeQuestionCounts(
@@ -31,7 +31,7 @@ internal fun UnderstandingDiagram.bindNodeQuestionCounts(
     refresh = { loader.request {
         service.repository.nodeQuestionCounts(records.map { it.id }).also { counts ->
             records.filter { counts.revisions[it.id] != it.revision }.forEach { record ->
-                com.lessplain.core.cancellationAwareResult { service.storage.loadRecord(record.id) }
+                com.lessplain.core.background.cancellationAwareResult { service.storage.loadRecord(record.id) }
             }
         }
     }

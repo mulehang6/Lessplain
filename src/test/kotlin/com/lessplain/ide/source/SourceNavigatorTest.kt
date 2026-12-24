@@ -1,5 +1,7 @@
 package com.lessplain.ide.source
 
+import com.lessplain.ide.source.anchor.SourceTextSnapshot
+import com.lessplain.ide.source.anchor.matchAnchorText
 import com.lessplain.model.SourceAnchor
 import com.lessplain.storage.sha256
 import kotlin.test.assertEquals

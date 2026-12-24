@@ -6,8 +6,8 @@ import com.intellij.util.ui.JBUI
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingQuestion
 import com.lessplain.ui.components.CanvasUiFonts
-import com.lessplain.ui.components.PopupUi
-import com.lessplain.ui.components.popupIconButton
+import com.lessplain.ui.components.popup.PopupUi
+import com.lessplain.ui.components.popup.popupIconButton
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import javax.swing.JLabel

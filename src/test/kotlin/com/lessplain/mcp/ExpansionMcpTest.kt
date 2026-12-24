@@ -1,20 +1,20 @@
 package com.lessplain.mcp
 
+import com.intellij.openapi.util.Disposer
 import com.lessplain.core.graph.graphHierarchyEntries
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.interaction.expansionActionAt
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.diagram.render.DiagramNodePainter
-import java.awt.Point
 import com.lessplain.ide.uiRead
 import com.lessplain.model.ExpansionRef
 import com.lessplain.model.evidenceByNode
-import com.lessplain.storage.getRecordVersion
-import com.intellij.openapi.util.Disposer
+import com.lessplain.storage.records.getRecordVersion
+import java.awt.Point
+import kotlin.test.*
 import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
-import kotlin.test.*
 
 class ExpansionMcpTest {
     private val concept = """{"id":"n","label":"发布","kind":"concept"}"""

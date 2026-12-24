@@ -1,7 +1,7 @@
 package com.lessplain.mcp
 
 import com.lessplain.storage.recordHeaders
-import com.lessplain.storage.deleteRootRecord
+import com.lessplain.storage.records.deleteRootRecord
 import kotlin.test.*
 import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test

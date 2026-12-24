@@ -10,6 +10,10 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
+import com.lessplain.ide.source.anchor.commitSourceDocuments
+import com.lessplain.ide.source.anchor.functionOffsetsForSymbol
+import com.lessplain.ide.source.anchor.matchAnchorText
+import com.lessplain.ide.source.anchor.symbolPathAt
 import com.lessplain.model.SourceAnchor
 import java.nio.file.Path
 

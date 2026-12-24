@@ -1,6 +1,6 @@
 package com.lessplain.ide.canvas
 
-import com.lessplain.core.BackgroundTasks
+import com.lessplain.core.background.BackgroundTasks
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch

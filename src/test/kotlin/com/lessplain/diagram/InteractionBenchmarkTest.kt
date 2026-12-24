@@ -1,11 +1,11 @@
 package com.lessplain.diagram
 
-import com.lessplain.core.StaticExplorer
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.diagram.layout.previewPositions
 import com.lessplain.ide.canvas.GraphNodePosition
-import com.lessplain.ide.source.SourceTextSnapshot
+import com.lessplain.ide.source.anchor.SourceTextSnapshot
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor

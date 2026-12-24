@@ -1,6 +1,5 @@
 package com.lessplain.explore
 
-import com.lessplain.model.withMappedEvidence
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -9,11 +8,14 @@ import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.createUnderstandingDiagram
+import com.lessplain.explore.materials.browseLocations
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.*
-import com.lessplain.storage.GraphReferenceTarget
-import com.lessplain.storage.MaterialSummary
-import com.lessplain.storage.materialsUnder
+import com.lessplain.model.graph.GraphCluster
+import com.lessplain.model.withMappedEvidence
+import com.lessplain.storage.search.GraphReferenceTarget
+import com.lessplain.storage.search.MaterialSummary
+import com.lessplain.storage.search.materialsUnder
 import java.awt.BorderLayout
 import java.nio.file.Path
 import javax.swing.*

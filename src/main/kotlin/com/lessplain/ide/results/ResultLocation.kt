@@ -1,6 +1,6 @@
 package com.lessplain.ide.results
 
-import com.lessplain.core.cancellationAwareResult
+import com.lessplain.core.background.cancellationAwareResult
 import com.lessplain.core.graph.FollowUpLayer
 import com.lessplain.core.graph.graphHierarchyEntries
 import com.lessplain.model.UnderstandingRecord

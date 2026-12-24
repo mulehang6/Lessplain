@@ -4,16 +4,16 @@ import com.lessplain.core.graph.FollowUpLayer
 import com.lessplain.core.graph.GraphHierarchyEntry
 import com.lessplain.core.graph.graphHierarchyEntries
 import com.lessplain.ide.canvas.PanelPage
+import com.lessplain.ide.results.PendingResult
 import com.lessplain.model.BrowseState
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.storage.historyRows
-import com.lessplain.storage.questionRoots
-import com.lessplain.storage.recordRoots
-import com.lessplain.ide.results.PendingResult
+import com.lessplain.storage.search.historyRows
+import com.lessplain.storage.search.questionRoots
+import com.lessplain.storage.search.recordRoots
 import com.lessplain.ui.history.HISTORY_PAGE_SIZE
-import com.lessplain.ui.history.HistoryPage
 import com.lessplain.ui.history.HistoryFolderPage
+import com.lessplain.ui.history.HistoryPage
 import com.lessplain.ui.history.historyFolderPage
 
 /** 在界面线程捕获加载参数，后台读取不接触 Service 的活动选择。 */
@@ -44,7 +44,7 @@ internal fun readUnderstandingPanelData(
     pending: List<PendingResult> = emptyList(),
     remember: (UnderstandingRecord) -> Unit = {},
 ): UnderstandingPanelData {
-    val selected = request.activeRecordId?.takeUnless { request.page == PanelPage.HISTORY }?.let { com.lessplain.core.cancellationAwareResult { repository.getRecord(it) }.getOrNull() }
+    val selected = request.activeRecordId?.takeUnless { request.page == PanelPage.HISTORY }?.let { com.lessplain.core.background.cancellationAwareResult { repository.getRecord(it) }.getOrNull() }
     val layer = request.layers.lastOrNull()?.takeUnless { request.page == PanelPage.HISTORY }
     val displayed = if (layer == null) selected else if (layer.recordId == selected?.id) selected
         else repository.getRecord(layer.recordId)
@@ -68,7 +68,7 @@ internal fun readUnderstandingPanelData(
     val unread = if (request.page == PanelPage.HISTORY) historyUnreadResults(repository, history.map { it.id }.toSet(), pending) else emptyMap()
     val preview = if (request.page == PanelPage.HISTORY && request.historyPage == 0 &&
         request.search.isBlank() && request.filePath == null) history.firstOrNull()?.let { header ->
-        com.lessplain.core.cancellationAwareResult { repository.getRecord(header.id) }.getOrNull()
+        com.lessplain.core.background.cancellationAwareResult { repository.getRecord(header.id) }.getOrNull()
             ?.takeIf { it.revision == header.revision }
     } else null
     val historyPage = HistoryPage(history, folders?.hasNext ?: (rows.size > HISTORY_PAGE_SIZE), unread,

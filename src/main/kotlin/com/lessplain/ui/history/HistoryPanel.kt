@@ -5,8 +5,8 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ui.components.CanvasUiFonts
-import com.lessplain.ui.components.PopupUi
 import com.lessplain.ui.components.UnderstandingUiMetrics
+import com.lessplain.ui.components.popup.PopupUi
 import java.awt.BorderLayout
 import java.awt.event.InputMethodEvent
 import java.awt.event.InputMethodListener
@@ -27,7 +27,7 @@ internal class HistoryPanel(
     val records = RecordListPanel(service, allowDeletion = chooseGraph == null) { item ->
         if (chooseGraph != null) item.recordId?.let(chooseGraph)
         else if (item.pending != null) service.showResult(item.pending)
-        else item.recordId?.let { service.openGraphReference(com.lessplain.storage.GraphReferenceTarget(it)) }
+        else item.recordId?.let { service.openGraphReference(com.lessplain.storage.search.GraphReferenceTarget(it)) }
     }
     val paging = HistoryPagingPanel()
     private val heading = JLabel(if (chooseGraph == null) "图历史" else "选择图")

@@ -3,15 +3,15 @@ package com.lessplain.diagram.routing
 import com.google.gson.GsonBuilder
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
-import com.lessplain.diagram.layout.groupedFlowFixture
+import com.lessplain.diagram.layout.benchmark.groupedFlowFixture
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.diagram.render.DiagramCanvasPainter
 import com.lessplain.diagram.render.DiagramPaintState
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path

@@ -1,8 +1,8 @@
 package com.lessplain.diagram.interaction
 
-import com.lessplain.core.StaticExplorer
-import com.lessplain.core.StepDirection
-import com.lessplain.core.StepResult
+import com.lessplain.core.navigation.StaticExplorer
+import com.lessplain.core.navigation.StepDirection
+import com.lessplain.core.navigation.StepResult
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.model.BrowseState
 import com.lessplain.model.GraphEdge

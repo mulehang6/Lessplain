@@ -1,7 +1,7 @@
 package com.lessplain.diagram.interaction
 
-import com.lessplain.core.StaticExplorer
-import com.lessplain.core.StepResult
+import com.lessplain.core.navigation.StaticExplorer
+import com.lessplain.core.navigation.StepResult
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
@@ -84,7 +84,7 @@ class DiagramPathHighlightsTest {
                 navigation.complete()
                 assertEquals(listOf("at"), explorer.path)
                 assertEquals(setOf("at"), diagram.highlightedEdgeIds)
-                assertEquals(setOf("at", "bt", "ba"), com.lessplain.core.UpstreamRoutes(combined).edgesTo("target"))
+                assertEquals(setOf("at", "bt", "ba"), com.lessplain.core.navigation.UpstreamRoutes(combined).edgesTo("target"))
             } finally { navigation.close(); diagram.dispose() }
         }
     }

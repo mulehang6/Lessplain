@@ -5,13 +5,13 @@ import com.intellij.openapi.ui.popup.JBPopup
 import com.intellij.openapi.ui.popup.JBPopupListener
 import com.intellij.openapi.ui.popup.LightweightWindowEvent
 import com.intellij.util.ui.JBUI
-import com.lessplain.core.BackgroundReadDispatch
-import com.lessplain.core.LatestBackgroundRead
+import com.lessplain.core.background.BackgroundReadDispatch
+import com.lessplain.core.background.LatestBackgroundRead
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.results.QuestionOrigin
 import com.lessplain.ide.results.QuestionOriginTarget
 import com.lessplain.ide.results.readQuestionOrigin
-import com.lessplain.ui.components.nativePopupBuilder
+import com.lessplain.ui.components.popup.nativePopupBuilder
 import java.awt.Component
 import javax.swing.SwingUtilities
 

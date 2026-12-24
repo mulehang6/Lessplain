@@ -1,5 +1,7 @@
 package com.lessplain.model
 
+import com.lessplain.model.graph.GraphCluster
+
 /** 固定源码片段；行号仅是提示，不是其身份。 */
 data class SourceAnchor(
     val path: String,

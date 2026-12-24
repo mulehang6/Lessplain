@@ -3,10 +3,10 @@ package com.lessplain.diagram.layout
 import com.lessplain.diagram.geometry.DiagramClusterText
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.PlacedEdge
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.geom.FlatteningPathIterator
 import java.awt.geom.PathIterator
 import java.awt.geom.Rectangle2D

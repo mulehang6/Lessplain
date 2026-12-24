@@ -1,6 +1,6 @@
 package com.lessplain.ui.canvas
 
-import com.lessplain.ui.components.PopupUi
+import com.lessplain.ui.components.popup.PopupUi
 import java.awt.Font
 import java.awt.event.ActionEvent
 import java.awt.event.InputMethodEvent
@@ -21,7 +21,7 @@ class CanvasTextEditorTest {
         var writes = 0
         var saved = 0
         var dismissed = 0
-        val dispatch: com.lessplain.core.BackgroundReadDispatch<Unit> = { read, done ->
+        val dispatch: com.lessplain.core.background.BackgroundReadDispatch<Unit> = { read, done ->
             writes++; read(); completion = done
             AutoCloseable { error("关窗不能取消已经提交的保存") }
         }

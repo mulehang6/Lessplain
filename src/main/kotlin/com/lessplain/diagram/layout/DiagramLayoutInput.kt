@@ -5,7 +5,7 @@ import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.structuralEdgeLabels
 import com.lessplain.diagram.routing.DIAGRAM_LANE_GAP
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.model.branchNodeIds
+import com.lessplain.model.graph.branchNodeIds
 import java.awt.Font
 import kotlin.math.max
 

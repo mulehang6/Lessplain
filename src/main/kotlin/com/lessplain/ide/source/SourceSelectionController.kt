@@ -5,7 +5,7 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
 import com.intellij.util.concurrency.AppExecutorUtil
-import com.lessplain.core.cancellationAwareResult
+import com.lessplain.core.background.cancellationAwareResult
 import com.lessplain.model.SourceAnchor
 import org.jetbrains.concurrency.CancellablePromise
 

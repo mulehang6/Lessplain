@@ -1,5 +1,6 @@
 package com.lessplain.model
 
+import com.lessplain.model.graph.sourceAnchor
 import kotlinx.serialization.Serializable
 
 /** 一个节点可挂多篇讲解。文件只负责组织内容，与源码所在的物理文件无关。 */

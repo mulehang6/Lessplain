@@ -1,12 +1,15 @@
 package com.lessplain.explore
 
 import com.lessplain.diagram.createUnderstandingDiagram
-import com.lessplain.diagram.interaction.focusCluster
-import com.lessplain.diagram.layout.rootClusters
 import com.lessplain.diagram.interaction.DiagramKeyboardActions
+import com.lessplain.diagram.layout.cache.rootClusters
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
+import com.lessplain.diagram.viewport.focusCluster
+import com.lessplain.explore.materials.checkCitation
 import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.model.*
+import com.lessplain.model.graph.DiagramCluster
+import com.lessplain.model.graph.GraphCluster
 import javax.swing.SwingUtilities
 import kotlin.test.*
 import org.junit.jupiter.api.Test

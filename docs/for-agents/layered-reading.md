@@ -20,7 +20,7 @@ flowchart TD
 
 原图中两条线可以有相同的起点和终点，例如“同步完成”和“异步排队”。入口按父记录、类型和原始 ID 区分，连线标签、标题和当前排列次序都不参与匹配。保存时的父图版本用来拒绝迟到的写入。修改标题后仍能打开原来的子图。
 
-**可回查的判断**见 [GraphExpansions.kt](../../src/main/kotlin/com/lessplain/storage/GraphExpansions.kt) 的 `validateExpansion`。它在取得 SQLite 写锁后重新读取父图并核对版本。即使 Agent 开始分析时父图还是第 1 版，只要在准备期间父图已经变为第 2 版，旧结果也不会被挂上去。
+**可回查的判断**见 [GraphExpansions.kt](../../src/main/kotlin/com/lessplain/storage/records/GraphExpansions.kt) 的 `validateExpansion`。它在取得 SQLite 写锁后重新读取父图并核对版本。即使 Agent 开始分析时父图还是第 1 版，只要在准备期间父图已经变为第 2 版，旧结果也不会被挂上去。
 
 ## 深入一步看普通展开和追问
 
@@ -75,7 +75,19 @@ SQLite 从 v8 升至 v9。沿用 records.parent_id 的树和不可变的首版�
 3. 从空边复制请求，再切换文件。让 Agent 读回原入口，先生成一份说明，再在同一子图追加另一个问题。检查两个区域没有相互连线，原图与待答数不变。
 4. 断开 Agent，重启后沿原入口再次阅读。比较两个 Git 版本，分别检查概念图、混合图和原生 Diff 的返回目标。
 
-## 本次检查记录
+## 0.0.11-islands 编辑器与目录调整
+
+[编辑器导航](../../src/main/kotlin/com/lessplain/diagram/editor/DiagramEditorNavigation.kt)统一处理从工具窗口打开图、进入子图、返回和跨层跳转。通过 `OpenFileDescriptor.navigateInEditor` 请求平台打开图，确认目标文件已经打开后才关闭原标签页。这样也能兼容 `requestOpenFile` 返回类型不同的 2026.1 和 2026.3。入口注册仍在 [UnderstandingFileEditorProvider](../../src/main/kotlin/com/lessplain/diagram/UnderstandingFileEditorProvider.kt)。
+
+按[源码目录索引](README.md#按职责查找代码)移动了 73 个生产文件和 61 个测试文件。此次目录调整保留 MCP 工具参数、数据库格式和 IDE 注册入口。
+
+- [编辑器回归](../../src/test/kotlin/com/lessplain/ui/OpenUnderstandingInEditorActionTest.kt)检查从面板打开当前图，以及进入子图、返回父图后是否只保留目标标签页。平台夹具验证文件切换，真实界面仍需在 IDE 中验收。
+- 9 个套件的 51 项定向测试通过。默认 `test buildPlugin` 共 152 个测试套件，508 项通过，0 失败、0 错误、0 跳过。未启用可选性能基准。
+- 安装包保留最低版本 `261.22158.277`。检查主 JAR 的插件描述符、迁移后的类和方法引用，未发现旧包中的残留类或 `openFile` 调用。
+- 离线 `verifyPlugin` 对 IDEA 2026.1（261.22158.277）、2026.1.5.3（261.27258.209）、2026.2.7（262.13339.17）、2026.3.2（263.9005.84）均报告兼容，未报告已弃用的 IDE API。构建时另有 IntelliJ Platform Gradle 插件 2.20.1 的 `InstrumentCodeTask` 使用 Gradle `Task.getAnt()` 的提示。
+- 安装包 SHA-256 为 `2dae7c84c19ff119aa4dbb1d9c5528ff2dcb6d551421f5e8b698fdd0e6fe5ac3`。
+
+## 0.0.10-islands 检查记录
 
 在 JDK 21 下使用仓库的 Gradle Wrapper 与已缓存依赖执行。未启动开发 IDE，未连接加载新版插件的外部 MCP 会话。工具调用使用 IntelliJ 平台测试夹具，未测量模型成本或用户阅读效果。
 

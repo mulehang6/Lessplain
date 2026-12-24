@@ -95,5 +95,5 @@ internal fun GraphInput.toUnderstanding(source: (String) -> com.lessplain.model.
     },
     edges = edges.map { GraphEdge(it.id, it.from, it.to, it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred, it.label.ifBlank { null }) },
     evidence = evidence.map { Evidence(it.id, source(it.sourceId), it.note, it.dependencySourceIds.map(source)) },
-    clusters = clusters.map { com.lessplain.model.GraphCluster(it.id, it.label, it.nodeIds, it.parents) },
+    clusters = clusters.map { com.lessplain.model.graph.GraphCluster(it.id, it.label, it.nodeIds, it.parents) },
 )

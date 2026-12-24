@@ -1,7 +1,7 @@
 package com.lessplain.diagram
 
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
-import com.lessplain.diagram.interaction.moveCameraTo
+import com.lessplain.diagram.viewport.moveCameraTo
 import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import java.awt.*
 import java.awt.event.MouseAdapter

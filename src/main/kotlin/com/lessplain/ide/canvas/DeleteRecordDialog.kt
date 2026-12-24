@@ -7,8 +7,8 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
-import com.lessplain.ui.components.DeleteRecordState
 import com.lessplain.ui.components.UnderstandingUiMetrics
+import com.lessplain.ui.components.list.DeleteRecordState
 import java.awt.BorderLayout
 import javax.swing.JComponent
 import javax.swing.JPanel

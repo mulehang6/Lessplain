@@ -2,27 +2,27 @@ package com.lessplain.ide
 
 import com.google.gson.Gson
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindowManager
-import com.lessplain.core.BackgroundTasks
-import com.lessplain.core.StaticExplorer
 import com.lessplain.core.UnderstandingCore
+import com.lessplain.core.background.BackgroundTasks
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.diagram.UnderstandingVirtualFile
 import com.lessplain.diagram.editor.LoadingUnderstandingFileEditor
 import com.lessplain.diagram.geometry.DiagramTextMetrics
-import com.intellij.openapi.application.PathManager
-import com.lessplain.diagram.layout.ClusterLayoutSnapshots
-import com.lessplain.diagram.layout.PreparedClusterLayout
-import com.lessplain.diagram.layout.directionFor
+import com.lessplain.diagram.layout.cache.ClusterLayoutSnapshots
+import com.lessplain.diagram.layout.cache.PreparedClusterLayout
+import com.lessplain.diagram.layout.cache.directionFor
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.canvas.GraphViewStateStore
 import com.lessplain.ide.canvas.MaterialDeletionConfirmation
 import com.lessplain.ide.canvas.PanelCanvasRoute
-import com.lessplain.ide.canvas.PanelLocation
 import com.lessplain.ide.canvas.PanelCanvasSession
+import com.lessplain.ide.canvas.PanelLocation
 import com.lessplain.ide.canvas.PanelPage
 import com.lessplain.ide.canvas.UnderstandingContentActions
 import com.lessplain.ide.canvas.UnderstandingStorage
@@ -31,14 +31,14 @@ import com.lessplain.ide.results.ResultInbox
 import com.lessplain.ide.results.ResultNotifications
 import com.lessplain.ide.results.loadResultLocation
 import com.lessplain.ide.source.UnderstandingSelection
-import com.lessplain.ide.source.captureEditorAnchor
-import com.lessplain.ide.source.prepareGraphAnchors
+import com.lessplain.ide.source.anchor.captureEditorAnchor
+import com.lessplain.ide.source.anchor.prepareGraphAnchors
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.model.sourceAnchor
-import com.lessplain.storage.GraphReferenceTarget
+import com.lessplain.model.graph.sourceAnchor
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.storage.deleteRootRecord
+import com.lessplain.storage.records.deleteRootRecord
+import com.lessplain.storage.search.GraphReferenceTarget
 import com.lessplain.ui.questions.QuestionOriginWindow
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Path
@@ -93,7 +93,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     private val editorOrigins = lazy { QuestionOriginWindow(this, project) }
     internal val panelQuestionOrigins: QuestionOriginWindow get() = panelOrigins.value
     internal val editorQuestionOrigins: QuestionOriginWindow get() = editorOrigins.value
-    internal val confirmedWrites = com.lessplain.core.ConfirmedWrites { action ->
+    internal val confirmedWrites = com.lessplain.core.background.ConfirmedWrites { action ->
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!disposed && !project.isDisposed) action() }
     }
     private val deletionConfirmation = MaterialDeletionConfirmation(project, ::deleteConfirmedRoot)
@@ -214,7 +214,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
             if (revision != null && revision > 1) "record:$it:revision:$revision" else "record:$it"
         } ?: return
         // 结果已经提交，预热快照失败也必须保留待查看入口。
-        recordId?.let { id -> com.lessplain.core.cancellationAwareResult { storage.loadRecord(id) }.onFailure(::storageFailed) }
+        recordId?.let { id -> com.lessplain.core.background.cancellationAwareResult { storage.loadRecord(id) }.onFailure(::storageFailed) }
         if (recordId != null && answerId == null) prepareLayout(storage.record(recordId))
         if (recordId != null && revision != null && revision > 1) {
             com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!disposed) refreshOpenDiagrams(recordId) }
@@ -355,7 +355,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         com.lessplain.mcp.edt { if (!disposed && !project.isDisposed) applyGraphDeletion(deleted) }
     }
 
-    private fun applyGraphDeletion(deleted: com.lessplain.storage.DeletedUnderstanding) {
+    private fun applyGraphDeletion(deleted: com.lessplain.storage.records.DeletedUnderstanding) {
         preparedLayout.clear(deleted.recordIds)
         storage.remove(deleted.recordIds)
         resultInbox.removeDeleted(deleted.recordIds, deleted.questionIds)

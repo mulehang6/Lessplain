@@ -6,8 +6,9 @@ import com.intellij.mcpserver.annotations.McpTool
 import com.lessplain.model.*
 import com.lessplain.model.UNDERSTANDING_SCHEMA_REVISION
 import com.lessplain.model.UnderstandingRevisionConflict
-import com.lessplain.storage.getRecordVersion
+import com.lessplain.model.graph.ClusterUpdate
 import com.lessplain.storage.recordHeaders
+import com.lessplain.storage.records.getRecordVersion
 import com.lessplain.storage.sha256
 
 class LessplainGraphTools : LessplainAnnotationSupport() {
@@ -72,7 +73,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
             val record = graph().repository.getRecord(requireNotNull(id))
             val node = record.graph.nodes.single { it.id == query }
             requireInputField(node.kind != "concept", "NO_EVIDENCE", "query", "概念节点没有源码依据")
-            val material = requireNotNull(com.lessplain.explore.inspectMaterial(project(), record, node))
+            val material = requireNotNull(com.lessplain.explore.materials.inspectMaterial(project(), record, node))
             require(material.reason == null) { material.state }
             val sources = inputs()
             mapOf("citation" to material.citation, "label" to node.label, "state" to material.state,

@@ -6,8 +6,8 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.SourceAnchor
+import com.lessplain.storage.records.expansions
 import com.lessplain.storage.sha256
-import com.lessplain.storage.expansions
 import java.nio.file.Path
 import javax.swing.SwingUtilities
 
@@ -99,8 +99,8 @@ class GraphInputs internal constructor(private val graph: UnderstandingService) 
         val selection = edt {
             val selected = FileEditorManager.getInstance(project).selectedTextEditor ?: return@edt null
             if (!selected.selectionModel.hasSelection()) return@edt null
-            val anchor = com.lessplain.ide.source.captureEditorAnchor(project, selected) ?: return@edt null
-            com.lessplain.ide.source.captureSourceFocus(selected.document.text, anchor.path,
+            val anchor = com.lessplain.ide.source.anchor.captureEditorAnchor(project, selected) ?: return@edt null
+            com.lessplain.ide.source.anchor.captureSourceFocus(selected.document.text, anchor.path,
                 selected.selectionModel.selectionStart, selected.selectionModel.selectionEnd, anchor.symbol).let { it.anchor.copy(focusStart = it.start, focusEnd = it.end) }
         }
         val context = if (selection != null) graph.core.captureContext(anchor = selection) else graph.captureCurrentContext()

@@ -1,6 +1,6 @@
 package com.lessplain.ide.canvas
 
-import com.lessplain.ui.components.DeleteRecordState
+import com.lessplain.ui.components.list.DeleteRecordState
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import org.junit.jupiter.api.Test

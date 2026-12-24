@@ -3,12 +3,12 @@ package com.lessplain.mcp
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.model.*
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.storage.getRecordVersion
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
+import com.lessplain.storage.records.getRecordVersion
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class AnalysisBasisTest {
     @TempDir lateinit var root: Path

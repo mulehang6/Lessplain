@@ -5,7 +5,7 @@ import com.intellij.openapi.ui.popup.JBPopupListener
 import com.intellij.openapi.ui.popup.LightweightWindowEvent
 import com.intellij.ui.awt.RelativePoint
 import com.intellij.util.ui.JBUI
-import com.lessplain.ui.components.nativePopupBuilder
+import com.lessplain.ui.components.popup.nativePopupBuilder
 import java.awt.Component
 import java.awt.Point
 

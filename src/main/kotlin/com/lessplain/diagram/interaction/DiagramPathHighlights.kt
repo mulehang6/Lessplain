@@ -1,9 +1,11 @@
 package com.lessplain.diagram.interaction
 
-import com.lessplain.core.RouteGraph
-import com.lessplain.core.UpstreamPathResolver
-import com.lessplain.core.UpstreamRoutes
+import com.lessplain.core.navigation.RouteGraph
+import com.lessplain.core.navigation.UpstreamPathResolver
+import com.lessplain.core.navigation.UpstreamRoutes
 import com.lessplain.diagram.UnderstandingDiagram
+import com.lessplain.diagram.viewport.centerOnNode
+import com.lessplain.diagram.viewport.updateTimer
 import com.lessplain.model.RouteNavigationState
 import com.lessplain.model.UnderstandingGraph
 

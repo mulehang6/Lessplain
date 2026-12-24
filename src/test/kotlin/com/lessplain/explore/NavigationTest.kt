@@ -1,10 +1,12 @@
 package com.lessplain.explore
 
 import com.lessplain.diagram.*
-import com.lessplain.diagram.interaction.fitContent
 import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
+import com.lessplain.diagram.viewport.fitContent
 import com.lessplain.model.*
+import com.lessplain.model.graph.DiagramCluster
+import com.lessplain.model.graph.GraphCluster
 import java.awt.event.MouseEvent
 import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D

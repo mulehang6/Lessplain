@@ -2,6 +2,20 @@
 
 维护插件前先读[产品背景与用户偏好](../context.md)和[开发规则](../../AGENTS.md)，再按任务查阅下表。安装与操作见[项目 README](../../README.md)，工具参数见 [MCP 协议](../../skills/lessplain/references/protocol.md)。
 
+## 按职责查找代码
+
+下表中的路径相对于 [Kotlin 源码根目录](../../src/main/kotlin/com/lessplain)。[测试](../../src/test/kotlin/com/lessplain)沿用对应的包路径，布局基准和样例放在 `diagram/layout/benchmark`。
+
+| 任务 | 代码入口 |
+| --- | --- |
+| 修改图数据或遍历规则 | `model` 定义数据和校验规则，`model/graph` 处理图遍历、分组与锚点映射 |
+| 调整后台任务或路径选择 | `core/background` 管理异步读写和资源，`core/navigation` 解析路径，`core/graph` 处理父子图关系 |
+| 修改数据库 | `storage` 保留仓库、连接和层级查询，`schema` 管建表与迁移，`records` 管记录、修订和子图，`questions` 管提问与反馈，`search` 管来源和历史检索 |
+| 查看变更或材料 | `explore` 组织阅读面板，`explore/changes` 处理版本比较和影响分析，`explore/materials` 处理材料导入和证据索引 |
+| 调整布局与画布 | `diagram/layout/cluster` 计算分组布局，`diagram/layout/cache` 管理预排和快照，`diagram/viewport` 处理视口、过渡和动画 |
+| 修改编辑器跳转或提问 | `diagram/editor` 管图标签页的打开和返回，`ide/source/anchor` 管源码锚点，`ide/source/question` 管源码选区提问 |
+| 修改弹窗或列表 | `diagram/controls/popup` 放图专用弹窗，`ui/components/popup` 和 `ui/components/list` 放通用组件 |
+
 ## 设计与实现
 
 | 文档 | 内容 |

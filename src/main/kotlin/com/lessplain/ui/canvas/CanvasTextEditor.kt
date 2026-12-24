@@ -4,10 +4,10 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
-import com.lessplain.core.BackgroundReadDispatch
+import com.lessplain.core.background.BackgroundReadDispatch
 import com.lessplain.ui.components.CanvasUiFonts
-import com.lessplain.ui.components.PopupUi
 import com.lessplain.ui.components.UnderstandingUiStyle
+import com.lessplain.ui.components.popup.PopupUi
 import com.lessplain.ui.questions.SelectedCodePreview
 import com.lessplain.ui.questions.SelectedCodePreviewPanel
 import java.awt.BorderLayout

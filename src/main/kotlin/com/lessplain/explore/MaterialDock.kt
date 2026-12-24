@@ -2,13 +2,17 @@ package com.lessplain.explore
 
 import com.intellij.openapi.ui.Messages
 import com.lessplain.core.graph.SourceNode
+import com.lessplain.explore.materials.ImportedNode
+import com.lessplain.explore.materials.evidencePage
+import com.lessplain.explore.materials.loadUA
+import com.lessplain.explore.materials.reuse
 import com.lessplain.ide.source.copyStaleSource
 import com.lessplain.model.*
-import com.lessplain.storage.GraphReferenceTarget
+import com.lessplain.storage.search.GraphReferenceTarget
+import com.lessplain.storage.search.MATCH_PAGE
 import com.lessplain.storage.sha256
 import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import javax.swing.*
-import com.lessplain.storage.MATCH_PAGE
 
 internal fun ReadingDock.materials(all: Boolean, q: String = "", offset: Int = 0) {
     val current = record.graph.nodes.firstOrNull { it.id == diagram.currentNodeId }
@@ -94,7 +98,7 @@ internal fun ReadingDock.importPreview(valid: List<ImportedNode>) {
             val graph = UnderstandingGraph(listOf(GraphNode("origin", item.name, anchor = item.anchor,
                 evidenceIds = listOf("ua"))), emptyList(),
                 listOf(Evidence("ua", item.anchor, "Understand Anything · ${item.externalId} @ ${item.commit}")))
-            com.lessplain.ide.source.prepareGraphAnchors(project, graph)
+            com.lessplain.ide.source.anchor.prepareGraphAnchors(project, graph)
         }) { prepared ->
             prepared.onSuccess { graph ->
                 service.confirmedWrites.dispatch({

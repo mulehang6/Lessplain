@@ -3,10 +3,10 @@ package com.lessplain.mcp
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.lessplain.core.StaticExplorer
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.diagram.binding.bindDiagramSourceNavigation
-import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.diagram.createUnderstandingDiagram
+import com.lessplain.diagram.interaction.selectUnderstandingNode
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.uiRead
 import com.lessplain.model.*

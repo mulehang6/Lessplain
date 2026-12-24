@@ -2,7 +2,7 @@ package com.lessplain.diagram.interaction
 
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
-import com.lessplain.diagram.controls.showEdgeMenu
+import com.lessplain.diagram.controls.popup.showEdgeMenu
 import com.lessplain.diagram.render.DiagramNodeAction
 import com.lessplain.ide.canvas.GraphNodePosition
 import java.awt.Cursor

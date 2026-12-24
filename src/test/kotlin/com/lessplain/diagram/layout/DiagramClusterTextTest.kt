@@ -3,10 +3,10 @@ package com.lessplain.diagram.layout
 import com.lessplain.diagram.controls.UnderstandingDiagramControls
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.geometry.DiagramClusterText
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.model.graph.DiagramCluster
 import javax.swing.JButton
 import javax.swing.SwingUtilities
 import kotlin.test.Test

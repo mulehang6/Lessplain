@@ -11,7 +11,7 @@ import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.model.branchNodeIds
+import com.lessplain.model.graph.branchNodeIds
 import java.awt.Font
 import java.awt.RenderingHints
 import java.awt.geom.Rectangle2D

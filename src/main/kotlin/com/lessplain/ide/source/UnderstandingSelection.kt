@@ -2,18 +2,19 @@ package com.lessplain.ide.source
 
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindowManager
-import com.lessplain.core.StaticExplorer
-import com.lessplain.core.cancellationAwareResult
+import com.lessplain.core.background.cancellationAwareResult
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.canvas.UnderstandingStorage
-import com.lessplain.ide.inlay.SourceInlayNavigation
 import com.lessplain.ide.inlay.DetailControls
-import com.lessplain.model.nodeDetails
+import com.lessplain.ide.inlay.SourceInlayNavigation
 import com.lessplain.ide.inlay.SourceInsightMarker
+import com.lessplain.ide.source.question.SourceNodeBinding
 import com.lessplain.model.BrowseState
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.model.sourceAnchor
+import com.lessplain.model.graph.sourceAnchor
+import com.lessplain.model.nodeDetails
 import javax.swing.SwingUtilities
 
 /** 活动选择、后台定位和源码提示共享一个生命周期，Service 只负责装配和跨视图入口。 */
@@ -39,7 +40,7 @@ internal class UnderstandingSelection(
         selectNode = { record, nodeId -> select(record, nodeId) },
         showGraph = { record, ready ->
             if (record.expandFrom != null) {
-                service.openGraphReference(com.lessplain.storage.GraphReferenceTarget(record.id, activeNodeId), ready)
+                service.openGraphReference(com.lessplain.storage.search.GraphReferenceTarget(record.id, activeNodeId), ready)
             } else {
                 service.showRoot(record)
                 ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.show {

@@ -3,7 +3,7 @@ package com.lessplain.ui.history
 import com.lessplain.ide.results.PendingResult
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.RecordHeader
-import com.lessplain.storage.UnderstandingHistorySummary
+import com.lessplain.storage.search.UnderstandingHistorySummary
 
 internal const val HISTORY_PAGE_SIZE = 100
 

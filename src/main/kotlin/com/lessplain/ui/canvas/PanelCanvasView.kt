@@ -2,18 +2,18 @@ package com.lessplain.ui.canvas
 
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.ui.JBUI
-import com.lessplain.core.StaticExplorer
 import com.lessplain.core.graph.FollowUpLayer
 import com.lessplain.core.graph.GraphHierarchyEntry
 import com.lessplain.core.graph.QuestionCanvas
 import com.lessplain.core.graph.SourceNode
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.diagram.binding.bindDiagramSourceNavigation
 import com.lessplain.diagram.binding.bindGraphState
 import com.lessplain.diagram.binding.bindNodeContextCopy
 import com.lessplain.diagram.binding.graphBrowseState
 import com.lessplain.diagram.controls.DiagramHierarchyItem
-import com.lessplain.diagram.interaction.requestFocusCluster
 import com.lessplain.diagram.createUnderstandingDiagram
+import com.lessplain.diagram.viewport.requestFocusCluster
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.canvas.CanvasDraftHost
 import com.lessplain.ide.canvas.GraphLayerKey

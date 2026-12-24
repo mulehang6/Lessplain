@@ -2,10 +2,10 @@ package com.lessplain.diagram.routing
 
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
+import com.lessplain.model.graph.DiagramCluster
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals

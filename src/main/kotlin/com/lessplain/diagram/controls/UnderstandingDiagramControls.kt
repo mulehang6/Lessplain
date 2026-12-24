@@ -2,10 +2,13 @@ package com.lessplain.diagram.controls
 
 import com.intellij.openapi.util.text.HtmlChunk
 import com.lessplain.diagram.UnderstandingDiagram
-import com.lessplain.diagram.interaction.fitContent
-import com.lessplain.diagram.interaction.focusCluster
+import com.lessplain.diagram.controls.popup.DiagramBehaviorPopup
+import com.lessplain.diagram.controls.popup.DiagramHierarchyPopup
+import com.lessplain.diagram.controls.popup.NavigationMenu
 import com.lessplain.diagram.render.GraphControlIcon
 import com.lessplain.diagram.render.GraphControlIconKind
+import com.lessplain.diagram.viewport.fitContent
+import com.lessplain.diagram.viewport.focusCluster
 import java.awt.Dimension
 import javax.swing.AbstractButton
 import javax.swing.Icon

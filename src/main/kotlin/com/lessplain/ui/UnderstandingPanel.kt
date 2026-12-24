@@ -2,7 +2,7 @@ package com.lessplain.ui
 
 import com.intellij.openapi.Disposable
 import com.intellij.util.ui.JBUI
-import com.lessplain.core.LatestBackgroundRead
+import com.lessplain.core.background.LatestBackgroundRead
 import com.lessplain.core.graph.FollowUpLayer
 import com.lessplain.core.graph.QuestionCanvas
 import com.lessplain.core.graph.buildQuestionCanvas
@@ -123,7 +123,7 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             val key = listOf(record.id, record.revision, prepared.request.layers.lastOrNull()?.nodeId, prepared.canvas)
             if (canvasKey != key) {
                 closeCanvas()
-                com.lessplain.core.cancellationAwareResult {
+                com.lessplain.core.background.cancellationAwareResult {
                     PanelCanvasView(service, record, prepared.request.layers.lastOrNull()?.nodeId,
                         data.initialBrowse, prepared.canvas, ::openQuestions)
                 }.onSuccess {

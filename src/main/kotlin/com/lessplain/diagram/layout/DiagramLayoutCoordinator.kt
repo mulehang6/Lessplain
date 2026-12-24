@@ -3,7 +3,7 @@ package com.lessplain.diagram.layout
 import com.lessplain.diagram.detail.DetailSize
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.geometry.UnderstandingGraphLayout
-import com.lessplain.model.DiagramCluster
+import com.lessplain.model.graph.DiagramCluster
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit

@@ -4,7 +4,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.util.ui.JBUI
 import com.lessplain.ide.results.QuestionOrigin
 import com.lessplain.ui.components.CanvasUiFonts
-import com.lessplain.ui.components.PopupUi
+import com.lessplain.ui.components.popup.PopupUi
 import java.awt.BorderLayout
 import javax.swing.JLabel
 import javax.swing.JPanel

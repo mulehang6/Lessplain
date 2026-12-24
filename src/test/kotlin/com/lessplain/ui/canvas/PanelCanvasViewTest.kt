@@ -3,12 +3,12 @@ package com.lessplain.ui.canvas
 import com.lessplain.core.graph.QuestionCanvas
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.ide.uiRead
-import com.lessplain.model.DiagramCluster
-import com.lessplain.model.GraphCluster
+import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.mcp.GraphMcpFixture
+import com.lessplain.model.graph.DiagramCluster
+import com.lessplain.model.graph.GraphCluster
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test

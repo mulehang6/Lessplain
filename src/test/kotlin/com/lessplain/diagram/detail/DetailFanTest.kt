@@ -6,6 +6,7 @@ import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.model.*
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.Point
 import java.awt.Rectangle
 import java.awt.event.ActionEvent
@@ -133,7 +134,7 @@ class DetailFanTest {
         val root = before.nodes.getValue("a").bounds
         val size = DetailSize("a", 2, 1.5f, root.width, root.height)
         val after = layoutUnderstandingClusters(flow, groups, detail = size)
-        val frames = com.lessplain.diagram.interaction.LayoutFrames(before, after)
+        val frames = com.lessplain.diagram.viewport.LayoutFrames(before, after)
         for (progress in listOf(0.0, 0.25, 0.5, 0.75, 1.0)) {
             val edge = frames.at(progress).edges.single()
             assertNull(edge.resolvedLabelBounds)

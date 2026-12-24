@@ -1,11 +1,11 @@
 package com.lessplain.core.graph
 
-import com.lessplain.model.withMappedEvidence
-import com.lessplain.model.DiagramCluster
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.model.graph.DiagramCluster
+import com.lessplain.model.withMappedEvidence
 import com.lessplain.storage.UnderstandingRepository
 
 /** recordId 始终指向展示记录。旧路由有 nodeId，普通子图直接展示记录本身。 */

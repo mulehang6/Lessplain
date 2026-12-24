@@ -1,8 +1,8 @@
 package com.lessplain.diagram.binding
 
-import com.lessplain.core.StaticExplorer
 import com.lessplain.core.graph.QuestionCanvas
 import com.lessplain.core.graph.SourceNode
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.controls.bindSourceLocationFeedback
 import com.lessplain.diagram.interaction.DiagramRouteNavigation

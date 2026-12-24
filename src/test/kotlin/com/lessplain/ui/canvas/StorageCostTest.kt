@@ -8,7 +8,7 @@ import com.lessplain.ide.canvas.PanelPage
 import com.lessplain.ide.results.PendingResult
 import com.lessplain.model.*
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.storage.historyRows
+import com.lessplain.storage.search.historyRows
 import java.nio.file.Path
 import kotlin.test.*
 import org.junit.jupiter.api.Test

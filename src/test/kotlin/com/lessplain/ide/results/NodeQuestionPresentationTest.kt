@@ -5,8 +5,8 @@ import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.storage.UnderstandingRepository
-import com.lessplain.storage.editPendingQuestion
-import com.lessplain.storage.projectPendingQuestions
+import com.lessplain.storage.questions.projectPendingQuestions
+import com.lessplain.storage.records.editPendingQuestion
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.*

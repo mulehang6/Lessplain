@@ -2,14 +2,15 @@ package com.lessplain.explore
 
 import com.lessplain.diagram.createUnderstandingDiagram
 import com.lessplain.diagram.geometry.LayoutDirection
+import com.lessplain.diagram.layout.cluster.readingClusterPhases
 import com.lessplain.diagram.layout.layoutUnderstandingClusters
-import com.lessplain.diagram.layout.readingClusterPhases
 import com.lessplain.diagram.layout.positionUnderstandingNodes
-import java.awt.geom.Point2D
-import com.lessplain.model.*
 import com.lessplain.mcp.GraphMcpFixture
+import com.lessplain.model.*
+import com.lessplain.model.graph.DiagramCluster
 import java.awt.Component
 import java.awt.Container
+import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D
 import javax.swing.JButton
 import javax.swing.JList

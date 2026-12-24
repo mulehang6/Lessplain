@@ -1,8 +1,8 @@
 package com.lessplain.ide.canvas
 
 import com.intellij.openapi.project.Project
-import com.lessplain.core.LatestBackgroundRead
-import com.lessplain.core.cancellationAwareResult
+import com.lessplain.core.background.LatestBackgroundRead
+import com.lessplain.core.background.cancellationAwareResult
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.interaction.noteActionAt
 import com.lessplain.diagram.interaction.notePopupAnchor
@@ -11,8 +11,8 @@ import com.lessplain.ide.results.nodeQuestionPresentation
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingQuestion
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.storage.cancelPendingQuestion
-import com.lessplain.storage.pendingQuestionsForNode
+import com.lessplain.storage.questions.cancelPendingQuestion
+import com.lessplain.storage.questions.pendingQuestionsForNode
 import com.lessplain.ui.*
 import com.lessplain.ui.canvas.CanvasEditorPopup
 import com.lessplain.ui.canvas.CanvasTextDraft

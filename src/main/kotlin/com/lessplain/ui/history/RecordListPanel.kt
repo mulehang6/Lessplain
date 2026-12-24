@@ -1,5 +1,7 @@
 package com.lessplain.ui.history
 
+import com.intellij.icons.AllIcons
+import com.intellij.openapi.ui.Messages
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
@@ -8,12 +10,10 @@ import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.results.PendingResult
 import com.lessplain.storage.RecordHeader
 import com.lessplain.ui.components.CanvasUiFonts
-import com.lessplain.ui.components.ListSelectionPanel
 import com.lessplain.ui.components.UnreadDotIcon
-import com.lessplain.ui.components.installListMenu
-import com.lessplain.ui.components.NativeMenuItem
-import com.intellij.icons.AllIcons
-import com.intellij.openapi.ui.Messages
+import com.lessplain.ui.components.list.ListSelectionPanel
+import com.lessplain.ui.components.list.installListMenu
+import com.lessplain.ui.components.popup.NativeMenuItem
 import java.awt.BorderLayout
 import java.awt.Point
 import java.awt.event.MouseAdapter
@@ -132,7 +132,7 @@ internal class RecordListPanel(private val service: UnderstandingService, allowD
     }
     fun records(
         values: List<RecordHeader>, unread: Map<String, PendingResult> = emptyMap(),
-        summaries: Map<String, com.lessplain.storage.UnderstandingHistorySummary> = emptyMap(),
+        summaries: Map<String, com.lessplain.storage.search.UnderstandingHistorySummary> = emptyMap(),
         page: HistoryFolderPage = HistoryFolderPage(),
     ) {
         folders = page

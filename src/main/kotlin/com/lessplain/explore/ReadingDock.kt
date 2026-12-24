@@ -4,11 +4,12 @@ import com.google.gson.Gson
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.util.ui.JBUI
-import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.CanvasLayers
-import com.lessplain.ui.components.UnderstandingUiStyle as Theme
+import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.interaction.selectUnderstandingNode
+import com.lessplain.explore.changes.Change
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import java.awt.*
 import java.awt.datatransfer.StringSelection
 import java.awt.event.*

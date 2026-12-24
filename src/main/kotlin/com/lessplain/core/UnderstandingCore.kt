@@ -1,22 +1,23 @@
 package com.lessplain.core
 
 import com.google.gson.Gson
+import com.lessplain.core.navigation.StaticExplorer
 import com.lessplain.model.ExpansionRef
 import com.lessplain.model.GraphBasis
 import com.lessplain.model.SourceAnchor
-import com.lessplain.model.ClusterUpdate
+import com.lessplain.model.UNDERSTANDING_SCHEMA_REVISION
 import com.lessplain.model.UnderstandingContext
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingInputException
 import com.lessplain.model.UnderstandingQuestion
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.model.UNDERSTANDING_SCHEMA_REVISION
+import com.lessplain.model.graph.ClusterUpdate
 import com.lessplain.model.requireInput
 import com.lessplain.model.validate
 import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.newId
-import com.lessplain.storage.reviseRecordGraph
-import com.lessplain.storage.readUnderstandingRecord
+import com.lessplain.storage.records.readUnderstandingRecord
+import com.lessplain.storage.records.reviseRecordGraph
 
 class UnderstandingCore(
     private val repository: UnderstandingRepository,

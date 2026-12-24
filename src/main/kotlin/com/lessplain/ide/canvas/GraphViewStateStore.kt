@@ -6,7 +6,7 @@ import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.project.Project
 import com.lessplain.diagram.geometry.LayoutDirection
 import com.lessplain.model.BrowseState
-import com.lessplain.storage.decodeBrowseState
+import com.lessplain.storage.records.decodeBrowseState
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap

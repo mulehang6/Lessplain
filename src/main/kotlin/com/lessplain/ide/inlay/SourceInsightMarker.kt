@@ -11,8 +11,8 @@ import com.intellij.openapi.editor.event.EditorFactoryListener
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.source.EvidenceStatus
 import com.lessplain.ide.source.LocatedSource
-import com.lessplain.ide.source.SourceNodeBinding
 import com.lessplain.ide.source.SourceResolution
+import com.lessplain.ide.source.question.SourceNodeBinding
 import com.lessplain.ide.source.sourceExcerptChanged
 import com.lessplain.ide.uiRead
 import com.lessplain.model.SourceAnchor

@@ -4,8 +4,8 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.lessplain.core.graph.SourceNode
 import com.lessplain.ide.uiRead
 import com.lessplain.model.nodeDetails
-import kotlinx.serialization.json.*
 import kotlin.test.*
+import kotlinx.serialization.json.*
 import org.junit.jupiter.api.Test
 
 class GraphInputsTest {
@@ -55,9 +55,9 @@ class GraphInputsTest {
             assertEquals("run", frozen.nodeId)
             assertEquals("after()", frozen.anchor?.focusedText)
             assertEquals(details.first().context, frozen.detail)
-            val binding = com.lessplain.ide.source.SourceNodeBinding(record.id, record.revision, "run", "依次调用",
+            val binding = com.lessplain.ide.source.question.SourceNodeBinding(record.id, record.revision, "run", "依次调用",
                 emptyList(), details.first().context)
-            val question = com.lessplain.ide.source.captureSourceQuestion(
+            val question = com.lessplain.ide.source.question.captureSourceQuestion(
                 fixture.graphs.repository, fixture.graphs.core, binding, details.first().anchor,
             )
             question.submit(fixture.graphs.repository, fixture.graphs.core, "为什么这样清理？")

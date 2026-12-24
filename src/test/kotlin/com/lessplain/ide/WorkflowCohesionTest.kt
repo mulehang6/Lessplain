@@ -15,12 +15,12 @@ import com.lessplain.ide.results.formatUnifiedPending
 import com.lessplain.ide.results.loadResultLocation
 import com.lessplain.ide.source.SourceMaterialIndex
 import com.lessplain.ide.source.nextMaterialHit
+import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.model.GraphNode
 import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
-import com.lessplain.storage.historyRows
+import com.lessplain.storage.search.historyRows
 import com.lessplain.storage.sha256
-import com.lessplain.mcp.GraphMcpFixture
 import com.lessplain.ui.AskSelectedCodeAction
 import com.lessplain.ui.ShowEditorMaterialsAction
 import java.util.concurrent.TimeUnit

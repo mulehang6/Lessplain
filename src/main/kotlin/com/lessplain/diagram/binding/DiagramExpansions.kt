@@ -8,7 +8,7 @@ import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.ExpansionRef
 import com.lessplain.model.UnderstandingRecord
-import com.lessplain.ui.components.NativeMenuItem
+import com.lessplain.ui.components.popup.NativeMenuItem
 import java.awt.datatransfer.StringSelection
 
 /** 组合画布的前缀 ID 只参与命中测试，存储和复制始终使用原回答的记录与入口。 */
