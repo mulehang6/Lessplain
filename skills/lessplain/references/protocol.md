@@ -44,7 +44,7 @@
 
 ### 普通展开
 
-根图从图历史进入。普通子图使用父记录的真实 ID、当前整数 revision、类型 node 或 edge 和来源 ID。旧版 parentId 只表达归属，citation 表达证据复用，两者都不能代替入口。主动创建普通下层时可继续使用本轮一般提问的 contextId。用户粘贴了展开请求时，先调用 lessplain_context 读其 contextId，核对 graphContext 的 recordId、recordRevision、nodeId、staticPath 和 expandFrom。此 token 仅用于对应入口，不能挪给其他入口。无源码的来源允许 sources 为空。
+根图从图历史进入。普通子图使用父记录的真实 ID、当前整数 revision、类型 node 或 edge 和来源 ID。旧版 parentId 表达归属，citation 表达证据复用。主动创建普通下层时可继续使用本轮提问的 contextId。无源码的来源允许 sources 为空。
 
 先创建概览。概念节点必须显式指定 kind，不能携带 sourceId、citation、非空 evidenceIds 或非空 detailFiles。源码节点需要有效 sourceId 或有效证据。两类可混排。不要用 placeholder 代替缺失的源码。对概念节点调用 evidence 视图会得到 NO_EVIDENCE。
 
@@ -91,9 +91,11 @@
 
 叶分组可附加 `parents:["订单","计价"]` 表示从外到内的父路径，同名叶按完整路径展示。节点只放入叶分组。
 
-根图和普通子图可省略 clusters，也可提供完整分组。旧版追问子图省略 clusters。`node.detailFiles` 为按序切换的讲解文件，文件内的 `steps` 是按序显示的条目。文件 ID 在节点内唯一，条目 ID 在文件内唯一。条目 `evidenceId` 必须属于当前节点，省略时使用节点主定位。完整图更新时保留已有讲解，显式传 `[]` 关闭讲解。旧图未传该字段时，按 `evidenceIds` 顺序将非空 `note` 合成一篇。证据通过 `evidence:[{id,sourceId,note?,dependencySourceIds:[]}]` 提供。
+根图和普通子图可省略 clusters，也可提供完整分组。旧版追问子图省略 clusters。`node.detailFiles` 为按序切换的讲解文件，文件内的 `steps` 是按序显示的条目。文件 ID 在节点内唯一，条目 ID 在文件内唯一。新建或修订细讲时，每条显式填写当前节点 `evidenceIds` 中的一个 `evidenceId`。解析该证据时，`focus` 优先定位字段、参数或子表达式，最长一行。`context` 可以跨行。需要串读几行才能讲清的行为放到节点里。旧图的条目省略 `evidenceId` 时会回落到节点主定位。完整图更新时保留已有讲解，显式传 `[]` 关闭讲解。旧图未传该字段时，按 `evidenceIds` 顺序将非空 `note` 合成一篇。证据通过 `evidence:[{id,sourceId,note?,dependencySourceIds:[]}]` 提供。
 
 读取图详情时，`sources` 中失效的源码条目会附加 `sourceIssue` 字符串，说明片段变化或定位失败的原因。正常条目省略该字段。旧的 `path`、`context` 和 `focus` 保留，可用来核对并重新绑定。仅修改文件中无关的位置时，仍能定位的引用不受影响。
+
+下面的 `src_ready` 聚焦条件里的 `ready`，`src_execute` 聚焦调用中的 `execute()`。两者的 `context` 都可以包含完整的条件块。
 
 ~~~json
 {
@@ -170,6 +172,7 @@
 ## 查阅和回答问题
 
 - 用 `lessplain_graph_read` 的 `view:"questions"` 查问题，`view:"feedback"` 查反馈候选。传 `id` 限定图，传 `status:"pending"` 只查待答。
+- 连线注释的 `graphContext.edgeSource` 冻结 `edge`、`fromLabel`、`toLabel` 和 `evidence`，同一上下文还包含 `recordId`、`recordRevision` 和 `staticPath`。用注释的 `questionId` 回答。
 - 用 `lessplain_graph_update` 传 `{answer:{questionId,markdown,materialId?}}`。回答跟随冻结来源，`materialId` 可引用已有图。
 - 图节点注释由用户明确指定为缺陷反馈时，向 `lessplain_graph_update` 提交 `{feedbackIds:[…]}`。提交会返回全文并移除这些反馈。普通读取保留内容。
 
