@@ -1,6 +1,6 @@
 # Lessplain MCP 协议
 
-共六个工具，分别用于冻结来源、解析源码以及图的增删查改。调用时直接传对象和数组。IDE 路由的外层 `projectPath` 使用目标工程根目录。返回格式为 `{ok:true,data:…}` 或 `{ok:false,error:{code,field,message,currentRevision?}}`。
+共六个工具，分别用于冻结来源、解析源码以及图的增删查改。调用时直接传对象和数组。IDE 路由的外层 `projectPath` 使用目标工程根目录。返回格式为 `{ok:true,data:…}` 或 `{ok:false,error:{code,field,message,currentRevision?,childId?}}`。
 
 下文 ID 是示例。使用工具实际返回的 ID 和版本。列表和批注查询支持 `limit=1..100` 和 `cursor`，从返回的 `nextCursor` 继续。
 
@@ -33,20 +33,65 @@
 
 | 工具 | 参数 |
 | --- | --- |
-| `lessplain_graph_create` | `contextId`、`title`、完整 `graph`。可加 `parentId` 指定记录归属，省略时为可独立打开的根图 |
-| `lessplain_graph_read` | 省略 `id` 搜索列表，可传 `query`。传图 `id` 读取当前版本、图和 `sources` |
-| `lessplain_graph_update` | `{id,expectedRevision,graph}`。保留节点与边 ID、顺序、端点和关系类型 |
+| `lessplain_graph_create` | `contextId`、`title`、完整 `graph`。普通展开加 `expandFrom`。根图省略它和旧版 `parentId`。可指定 `basis` |
+| `lessplain_graph_read` | 省略 `id` 搜索列表，可传 `query`。传图 `id` 读取当前版本、图、`sources`、`expansions` 及可用的 `basis`、`expandFrom` |
+| `lessplain_graph_update` | `{id,expectedRevision,graph}`。保留节点与边 ID、顺序、端点和关系类型。向普通子图追加独立区域时以 `appendRegion` 替代 `graph`。两者均可传 `basis` |
 | `lessplain_graph_delete` | `{id,expectedRevision}`，ID 必须属于根图。删除根图及其专属子图和问答 |
 
 用户带入已有证据时，先调 `lessplain_graph_read`，参数为 `{"view":"evidence","id":"原图 ID","query":"原节点 ID"}`。该视图只返回这个节点、`citation`、主 `sourceId` 和所用源码。确认返回的 `citation` 等于用户选择的 `{recordId,revision,nodeId}`，再把 `citation` 和 `sourceId` 一起放在新图的复用节点上。原版本已变化、上游失效或目标片段不同则重新核验，不能改写 citation 来绕过校验。更新时原样保留仍有效的引用。
 
 收到「复制单条路径」提供的材料时，先核对比较版本、变更位置和所选引用的路径与偏移。可选的 `related` 是按源码位置筛出的 `{recordId,revision,nodeId}` 候选，最多 4 条。按需使用上面的 evidence 视图核对。只分析用户选中的路径，分别写清改动、静态引用、影响推断和验证依据。缺少测试结果时写明尚未验证。
 
-图历史只列根记录。节点追问层级还要有问题 ID 和冻结的来源节点。创建工具的 `parentId` 不提供这两项。主动组织多张学习图时，按[分层阅读](project-reading.md)保存可独立检索的根图，在共用片段上用 `citation` 关联。已存在的待答问题可用 `answer.materialId` 引用相关图。
+### 普通展开
+
+根图从图历史进入。普通子图使用父记录的真实 ID、当前整数 revision、类型 node 或 edge 和来源 ID。旧版 parentId 只表达归属，citation 表达证据复用，两者都不能代替入口。主动创建普通下层时可继续使用本轮一般提问的 contextId。用户粘贴了展开请求时，先调用 lessplain_context 读其 contextId，核对 graphContext 的 recordId、recordRevision、nodeId、staticPath 和 expandFrom。此 token 仅用于对应入口，不能挪给其他入口。无源码的来源允许 sources 为空。
+
+先创建概览。概念节点必须显式指定 kind，不能携带 sourceId、citation、非空 evidenceIds 或非空 detailFiles。源码节点需要有效 sourceId 或有效证据。两类可混排。不要用 placeholder 代替缺失的源码。对概念节点调用 evidence 视图会得到 NO_EVIDENCE。
+
+~~~json
+{"contextId":"ctx_publish","title":"文章怎样进入搜索结果","graph":{
+  "nodes":[{"id":"save","label":"保存文章","kind":"concept"},{"id":"index","label":"更新搜索索引","kind":"concept"}],
+  "edges":[{"id":"sync","from":"save","to":"index","relation":"data_flow","label":"同步程序读取变更"}]
+}}
+~~~
+
+用 lessplain_graph_read 传 `{"id":"r1"}`。假设返回的父记录 ID 为 r1、revision 为 1，分两次调用 lessplain_graph_create。示例只演示参数，具体行为须以目标项目为准。
+
+~~~json
+{"contextId":"ctx_publish","title":"保存时检查什么","expandFrom":{"recordId":"r1","revision":1,"kind":"node","id":"save"},"graph":{
+  "nodes":[{"id":"check","label":"校验发布权限","sourceId":"src_check"},{"id":"write","label":"保存新版本","kind":"concept"}],
+  "edges":[{"id":"allow","from":"check","to":"write","condition":"允许发布"}],
+  "clusters":[{"id":"publish","label":"授权后保存","nodeIds":["check","write"]}]
+}}
+~~~
+
+~~~json
+{"contextId":"ctx_publish","title":"变更怎样到达索引","expandFrom":{"recordId":"r1","revision":1,"kind":"edge","id":"sync"},"graph":{
+  "nodes":[{"id":"event","label":"读取已提交的文章变更","kind":"concept"},{"id":"doc","label":"按文章 ID 更新索引文档","kind":"concept"}],
+  "edges":[{"id":"apply","from":"event","to":"doc","relation":"data_flow","label":"传递 ID 与新标题"}]
+}}
+~~~
+
+读回父图，`expansions` 每项包含 `origin`（与创建时的 expandFrom 同形）和 `childId`。子图详情有 `expandFrom`。按父图、入口类型和 ID 查找，父图修改文字后仍能打开旧下层。重复创建同一入口得到 ALREADY_EXISTS 时用 error.childId 读回。父版本已变化时收到 REVISION_CONFLICT 和 currentRevision，先核对改动，不能只换版本号重试。入口不存在时检查 NOT_FOUND 的 field。普通展开不占用追问。
+
+同一入口后来有完全独立的问题时，按子图 ID 调用 lessplain_graph_update。一次只传 graph、appendRegion、answer、feedbackIds 之一。appendRegion 只写新区域，要求新节点、连线、证据、分组使用各自未占用的 ID。新增分组必须覆盖新节点，不能引用旧区域的节点或证据。旧区未分组时插件按原图标题将其归成一组。成功后仍是同一张子图，revision 增加。原图和原有下层保留。
+
+~~~json
+{"id":"child_sync","expectedRevision":1,"appendRegion":{
+  "nodes":[{"id":"retry","label":"失败后按退避时间重试","kind":"concept"}],"edges":[],
+  "clusters":[{"id":"errors","label":"写入失败时怎么办","nodeIds":["retry"]}]
+}}
+~~~
+
+### 版本来源
+
+分析固定提交传 `{"kind":"commit","commit":"完整提交ID"}`，比较两个提交传 `{"kind":"comparison","base":"完整基准ID","head":"完整目标ID"}` 作为 basis。使用本仓库解析出的完整小写 Git ID。省略则记录 workspace。返回的 savedAt 是毫秒时间戳，工作区可能有 commit 和 dirty。未知字段可缺省，旧图可无 basis。仅记录保存时观察到的状态。图 revision、Git 提交 ID 与锚点文件版本用途不同。固定提交也不能用已删除的旧源码伪造当前定位。
+
+### 分组和源码细讲
 
 叶分组可附加 `parents:["订单","计价"]` 表示从外到内的父路径，同名叶按完整路径展示。节点只放入叶分组。
 
-根图默认使用一个 cluster，包含所有节点。追问子图省略 clusters。`node.detailFiles` 为按序切换的讲解文件，文件内的 `steps` 是按序显示的条目。文件 ID 在节点内唯一，条目 ID 在文件内唯一。条目 `evidenceId` 必须属于当前节点，省略时使用节点主定位。完整图更新时保留已有讲解，显式传 `[]` 关闭讲解。旧图未传该字段时，按 `evidenceIds` 顺序将非空 `note` 合成一篇。证据通过 `evidence:[{id,sourceId,note?,dependencySourceIds:[]}]` 提供。
+根图和普通子图可省略 clusters，也可提供完整分组。旧版追问子图省略 clusters。`node.detailFiles` 为按序切换的讲解文件，文件内的 `steps` 是按序显示的条目。文件 ID 在节点内唯一，条目 ID 在文件内唯一。条目 `evidenceId` 必须属于当前节点，省略时使用节点主定位。完整图更新时保留已有讲解，显式传 `[]` 关闭讲解。旧图未传该字段时，按 `evidenceIds` 顺序将非空 `note` 合成一篇。证据通过 `evidence:[{id,sourceId,note?,dependencySourceIds:[]}]` 提供。
 
 读取图详情时，`sources` 中失效的源码条目会附加 `sourceIssue` 字符串，说明片段变化或定位失败的原因。正常条目省略该字段。旧的 `path`、`context` 和 `focus` 保留，可用来核对并重新绑定。仅修改文件中无关的位置时，仍能定位的引用不受影响。
 
@@ -132,4 +177,4 @@
 
 收到 `REVISION_CONFLICT` 时读回最新版本再处理。遇到 `AMBIGUOUS_SOURCE` 或 `AMBIGUOUS_FOCUS` 时修正原文范围。相同写入参数可重试。只有用户明确要求删除时才调用删除工具，成功后相同请求可以重试；旧创建或更新请求不能复活已删除内容。
 
-保存图后可从图历史或通知打开。
+从图历史打开根图，沿节点或连线进入下层，结果通知可直达对应记录。

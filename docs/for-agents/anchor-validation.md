@@ -4,6 +4,8 @@
 
 ## 提交与保存
 
+显式 `kind=concept` 参与静态导航，禁止附带定位、引用、非空证据或非空细讲。选择时清理旧源码提示，取消待完成定位。来自概念或连线的冻结请求只使用原图现场。直接从编辑器发问仍可使用真实选区。普通节点缺少定位时拒绝，旧 placeholder 保留原语义。
+
 Agent 通过 lessplain_context 或 lessplain_source_resolve 取得 sourceId。保存图时按当前 IDE 文档校验，包括未保存编辑；节点、证据及其依赖引用都必须有效，节点也可通过 evidenceIds 定位。
 
 - 文档 SHA-256、精确范围与一基行号由插件解析，Agent 不提交字符偏移或文件哈希。
