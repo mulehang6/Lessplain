@@ -5,7 +5,7 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.project.Project
-import com.lessplain.diagram.openRecordInEditor
+import com.lessplain.diagram.editor.openRecordInEditor
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.canvas.PanelPage
 

@@ -1,6 +1,5 @@
 package com.lessplain.diagram.editor
 
-import com.lessplain.diagram.openExistingEditor
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.fileEditor.*
@@ -26,7 +25,6 @@ import com.lessplain.diagram.binding.bindNodeContextCopy
 import com.lessplain.diagram.binding.graphBrowseState
 import com.lessplain.diagram.controls.DiagramHierarchyItem
 import com.lessplain.diagram.createUnderstandingDiagram
-import com.lessplain.diagram.openRecordInEditor
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.canvas.CanvasDraftHost
 import com.lessplain.ide.canvas.GraphLayerKey
@@ -172,8 +170,7 @@ private class UnderstandingEditorContent(
         toolTipText = HtmlChunk.text("返回上一级理解图").toString()
         addActionListener {
             virtualFile.parentFile?.let { parent ->
-                openExistingEditor(project, parent)
-                FileEditorManager.getInstance(project).closeFile(virtualFile)
+                openExistingEditor(project, parent, replace = virtualFile)
             }
         }
     }
@@ -213,8 +210,7 @@ private class UnderstandingEditorContent(
                             destinationFile = child
                         }
                         if (destinationFile != virtualFile) {
-                            openExistingEditor(project, destinationFile)
-                            FileEditorManager.getInstance(project).closeFile(virtualFile)
+                            openExistingEditor(project, destinationFile, replace = virtualFile)
                         }
                     }
                 }

@@ -7,7 +7,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.LightVirtualFile
 import com.lessplain.diagram.editor.LoadingUnderstandingFileEditor
-import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.UnderstandingRecord
 
 /** 标签页身份独立于记录版本；修订只更新展示元数据，不切断返回层级。 */
@@ -64,45 +63,4 @@ class UnderstandingFileEditorProvider : FileEditorProvider, DumbAware {
 
     override fun getEditorTypeId(): String = "lessplain-diagram"
     override fun getPolicy(): FileEditorPolicy = FileEditorPolicy.HIDE_DEFAULT_EDITOR
-}
-
-internal fun openRecordInEditor(
-    project: Project,
-    record: UnderstandingRecord,
-    questionNodeId: String? = null,
-    replace: UnderstandingVirtualFile? = null,
-    resetSourceNavigation: Boolean = false,
-) {
-    val file = project.getService(UnderstandingService::class.java).editorFile(record, questionNodeId)
-    if (file == replace) return
-    val service = project.getService(UnderstandingService::class.java)
-    val hierarchyParent = if (replace == null && (questionNodeId != null || record.expandFrom != null)) {
-        val chain = mutableListOf<UnderstandingVirtualFile>()
-        service.panelRootRecordId?.let { id ->
-            service.storage.record(id)?.let { chain += service.editorFile(it) }
-        }
-        service.panelLayers.forEach { layer ->
-            val source = service.storage.record(layer.recordId)
-            if (source != null) {
-                val child = service.editorFile(source, layer.nodeId)
-                child.parentFile = chain.lastOrNull()
-                chain += child
-            }
-        }
-        chain.dropLast(1).lastOrNull()
-    } else null
-    file.parentFile = replace ?: hierarchyParent
-    openExistingEditor(project, file, resetSourceNavigation)
-    if (replace != null) FileEditorManager.getInstance(project).closeFile(replace)
-}
-
-internal fun openExistingEditor(
-    project: Project,
-    file: UnderstandingVirtualFile,
-    resetSourceNavigation: Boolean = false,
-) {
-    val editors = FileEditorManager.getInstance(project).openFile(file, true)
-    if (resetSourceNavigation) editors.filterIsInstance<LoadingUnderstandingFileEditor>().forEach {
-        it.disableAutomaticSourceNavigation()
-    }
 }
