@@ -57,7 +57,6 @@ internal class DiagramPathHighlights(
     }
 
     private fun select(nodeId: String, centerNode: Boolean) {
-        if (centerNode || nodeId != diagram.currentNodeId) diagram.expansions.selectedEdge = null
         diagram.layers.reveal(nodeId)
         diagram.currentNodeId = nodeId
         diagram.selectedNodeId = nodeId

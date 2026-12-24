@@ -66,7 +66,7 @@ internal fun saveGraphViewState(
             )
             val state = if (diagram.nodePositions.isEmpty()) previous
                 else previous.withPositions(diagram.activeDirection, diagram.nodePositions)
-            state.copy(browse = browse, selectedEdge = diagram.expansions.selectedEdge)
+            state.copy(browse = browse)
         }
         return
     }
@@ -80,7 +80,6 @@ internal fun saveGraphViewState(
         state.withViewport(diagram.activeDirection, browse).copy(
             browse = browse,
             folded = diagram.layers.folded.toSet(),
-            selectedEdge = diagram.expansions.selectedEdge,
             perspective = diagram.layers.mode.takeUnless { it == com.lessplain.diagram.CanvasLayers.DEFAULT_MODE },
             semanticZoom = diagram.layers.semanticZoom,
         )

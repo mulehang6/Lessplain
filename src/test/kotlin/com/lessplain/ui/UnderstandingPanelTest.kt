@@ -83,7 +83,7 @@ class UnderstandingPanelTest {
         }
     }
 
-    @Test fun `ordinary edge expansion and back restore the previous diagram and its selected edge`() {
+    @Test fun `ordinary edge expansion and back restore the previous diagram and viewport`() {
         GraphMcpFixture("LessplainExpansionNavigation").use { fixture ->
             val service = fixture.graphs
             val graph = UnderstandingGraph(
@@ -128,7 +128,7 @@ class UnderstandingPanelTest {
                     assertEquals(1.15, panel.canvas!!.diagram.zoom)
                     assertEquals(234.0, panel.canvas!!.diagram.centerX)
                     assertEquals(345.0, panel.canvas!!.diagram.centerY)
-                    assertEquals("send", panel.canvas!!.diagram.expansions.selectedEdge)
+                    assertEquals("进入连线子图", panel.canvas!!.diagram.expansions.edge("send")?.label)
                     val state = service.graphStates.get(com.lessplain.ide.canvas.GraphLayerKey(root.id))
                     assertEquals(1.15, state.browse?.zoom)
                     assertEquals(234.0, state.browse?.panX)

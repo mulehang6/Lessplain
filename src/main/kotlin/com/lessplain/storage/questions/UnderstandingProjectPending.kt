@@ -14,14 +14,16 @@ internal fun UnderstandingRepository.projectPendingQuestions(): List<UnifiedPend
             "FROM scope s JOIN contexts c ON json_extract(c.data, '$.recordId')=s.id " +
             "JOIN questions q ON q.context_token=c.token JOIN records r ON r.id=s.id " +
             "JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision " +
-            "WHERE q.status='pending' AND json_extract(c.data, '$.nodeId') IS NOT NULL ORDER BY q.rowid",
+            "WHERE q.status='pending' AND COALESCE(json_extract(c.data, '$.nodeId'), " +
+            "json_extract(c.data, '$.edgeSource.edge.id')) IS NOT NULL ORDER BY q.rowid",
     ).use { statement ->
         statement.executeQuery().use { rows -> buildList {
             while (rows.next()) {
                 val question = gson.fromJson(rows.getString(1), UnderstandingQuestion::class.java)
                 val context = gson.fromJson(rows.getString(2), UnderstandingContext::class.java)
-                add(UnifiedPendingItem(question.id, rows.getString(3),
-                    context.anchor?.path ?: context.nodeId.orEmpty(), question.text,
+                val edge = context.edgeSource
+                val location = edge?.let { "${it.fromLabel} → ${it.toLabel}" } ?: context.anchor?.path ?: context.nodeId.orEmpty()
+                add(UnifiedPendingItem(question.id, rows.getString(3), location, question.text,
                     graphScopeId = rows.getString(4), contextId = context.token))
             }
         } }

@@ -2,6 +2,7 @@ package com.lessplain.ui.canvas
 
 import com.lessplain.core.graph.SourceCluster
 import com.lessplain.core.graph.SourceNode
+import com.lessplain.core.graph.CanvasSourceEdge
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.binding.bindNodeQuestionCounts
 import com.lessplain.diagram.binding.bindPendingQuestionHandoff
@@ -17,6 +18,7 @@ internal fun UnderstandingDiagram.bindContentActions(
     service: UnderstandingService,
     recordId: String,
     source: (String) -> SourceNode?,
+    edgeSource: (String) -> CanvasSourceEdge?,
     clusterSource: (String) -> SourceCluster?,
     titleRecord: UnderstandingRecord? = null,
     onStaleSource: () -> Unit = {},
@@ -29,6 +31,9 @@ internal fun UnderstandingDiagram.bindContentActions(
     }
     val actions = service.contentActions
     actions.attachCanvas(this, draftHost)
+    edgeNoteAction = { id, point ->
+        edgeSource(id)?.let { actions.showEdgeNotes(it.record, it.edgeId, this, point) }
+    }
     val subscriptions = listOf(
         details.bind(source, service::dismissDetail) { origin, row ->
             service.selectDetail(origin, row, !navigationPinned, DetailControls(
@@ -60,5 +65,8 @@ internal fun UnderstandingDiagram.bindContentActions(
             actions.editRecordTitle(it.record.id, this, overlays.anchor)
         } } else AutoCloseable { },
     )
-    return AutoCloseable { subscriptions.forEach(AutoCloseable::close) }
+    return AutoCloseable {
+        edgeNoteAction = null
+        subscriptions.forEach(AutoCloseable::close)
+    }
 }

@@ -12,8 +12,8 @@ import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingQuestion
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.questions.cancelPendingQuestion
+import com.lessplain.storage.questions.pendingQuestionsForEdge
 import com.lessplain.storage.questions.pendingQuestionsForNode
-import com.lessplain.ui.*
 import com.lessplain.ui.canvas.CanvasEditorPopup
 import com.lessplain.ui.canvas.CanvasTextDraft
 import com.lessplain.ui.questions.NodeNoteDraft
@@ -33,15 +33,15 @@ internal class CanvasContentSession(
     private val project: Project,
     private val owner: Component,
     private val onDispose: () -> Unit,
-    private val addNote: (UnderstandingRecord, String, Component, Point) -> Unit,
-    private val editNote: (UnderstandingRecord, String, UnderstandingQuestion, Component, Point) -> Unit,
+    private val addNote: (CanvasNoteTarget, Component, Point) -> Unit,
+    private val editNote: (CanvasNoteTarget, UnderstandingQuestion, Component, Point) -> Unit,
     private val drafts: CanvasContentDrafts,
 ) : AutoCloseable {
     private var editor: CanvasEditorPopup? = null
     private var editorKey: String? = null
     private var preview: NodeNotePopup? = null
     private val selection = ClickedNotePopup()
-    private var target: Pair<UnderstandingRecord, String>? = null
+    private var target: CanvasNoteTarget? = null
     private var point = Point()
     private var disposed = false
     private var content = NodeNoteState()
@@ -50,7 +50,7 @@ internal class CanvasContentSession(
         val notes: List<UnderstandingQuestion>,
         val anchors: Map<String, SourceAnchor>,
         val pendingIds: Set<String>,
-        val existingNodes: Set<Pair<String, String>>,
+        val missingTargets: Set<String>,
         val checkedDrafts: Set<String>,
     )
 
@@ -62,13 +62,14 @@ internal class CanvasContentSession(
         result.onSuccess { loaded ->
             pendingIds = loaded.pendingIds
             if (drafts.removeNoteDrafts {
-                    it.key in loaded.checkedDrafts && ((it.recordId to it.nodeId) !in loaded.existingNodes ||
+                    it.key in loaded.checkedDrafts && (it.key in loaded.missingTargets ||
                             (it.questionId.isNotEmpty() && it.questionId !in pendingIds))
                 }) notifyDraftNodesChanged()
             content = NodeNoteState(
                 notes = loaded.notes,
                 anchors = loaded.anchors,
-                drafts = target?.let { (record, nodeId) -> drafts.forNode(record.id, nodeId).map { NodeNoteDraft(it.questionId, it.text) } }.orEmpty(),
+                drafts = target?.let { drafts.forTarget(it.record.id, it.id, it.isEdge) }
+                    .orEmpty().map { NodeNoteDraft(it.questionId, it.text) },
             )
             editorKey?.takeUnless(::mayRetain)?.let { editor?.close() }
             if (openWhenLoaded) {
@@ -91,50 +92,56 @@ internal class CanvasContentSession(
         (owner as? UnderstandingDiagram)?.overlays?.own(this); owner.addHierarchyListener(visibility)
     }
 
-    fun show(record: UnderstandingRecord, nodeId: String, at: Point) {
+    fun show(request: CanvasNoteTarget, at: Point) {
         if (disposed) return
-        val open = selection.click(record.id, nodeId)
+        val open = selection.click(request.record.id, request.key(""))
         closePreview(clearSelection = false)
         if (!open) {
             openWhenLoaded = false; return
         }
         editor?.close()
-        target = record to nodeId
-        point = (owner as? UnderstandingDiagram)?.notePopupAnchor(at) ?: Point(at)
+        target = request
+        point = if (request.isEdge) Point(at) else (owner as? UnderstandingDiagram)?.notePopupAnchor(at) ?: Point(at)
         openWhenLoaded = true
         refresh()
     }
 
     private fun openLoadedPreview() {
         if (disposed || !owner.isShowing) return
+        val source = target ?: return
+        if (source.isEdge && content.notes.isEmpty() && content.drafts.isEmpty() && !service.readOnly) {
+            closePreview()
+            addNote(source, owner, point)
+            return
+        }
         if (preview == null) openPreview()
         preview?.requestFocus()
     }
 
     private fun openPreview() {
         if (disposed || preview != null || editor != null) return
-        val (record, nodeId) = target ?: return
+        val source = target ?: return
         if (content.notes.isEmpty() && content.drafts.isEmpty()) return
         val generation = selection.generation
         val panel = NodeNotePanel(
             project, service.readOnly,
-            add = { closePreview(); addNote(record, nodeId, owner, point) },
-            edit = { note -> closePreview(); editNote(record, nodeId, note, owner, point) },
+            add = { closePreview(); addNote(source, owner, point) },
+            edit = { note -> closePreview(); editNote(source, note, owner, point) },
             continueDraft = { questionId ->
                 closePreview()
-                if (questionId.isEmpty()) addNote(record, nodeId, owner, point)
-                else content.notes.firstOrNull { it.id == questionId }?.let { editNote(record, nodeId, it, owner, point) }
+                if (questionId.isEmpty()) addNote(source, owner, point)
+                else content.notes.firstOrNull { it.id == questionId }?.let { editNote(source, it, owner, point) }
             },
             delete = { note ->
                 service.readBackground({ service.repository.cancelPendingQuestion(note.id) }) { result ->
                     result.onSuccess {
-                        if (drafts.remove(noteKey(record.id, nodeId, note.id))) notifyDraftNodesChanged()
+                        if (drafts.remove(source.key(note.id))) notifyDraftNodesChanged()
                         service.notifyChanged()
                     }.onFailure { showError(it.message) }
                 }
             },
         ).apply { refresh(content) }
-        preview = NodeNotePopup(project, owner, point, panel,
+        preview = NodeNotePopup(project, owner, point, panel, isEdge = source.isEdge,
             onClosed = { if (selection.close(generation)) preview = null }, canClose = ::mayDismissNotes)
     }
 
@@ -168,26 +175,30 @@ internal class CanvasContentSession(
         if (disposed) return
         val fixedTarget = target
         val fixedDrafts = drafts.noteDrafts()
-        val fixedEditorKey = editorKey
         loader.request {
-            val notes =
-                fixedTarget?.let { (record, nodeId) -> service.repository.pendingQuestionsForNode(record.id, nodeId) }
-                    .orEmpty()
+            val notes = fixedTarget?.let { source ->
+                if (source.isEdge) service.repository.pendingQuestionsForEdge(source.record.id, source.id)
+                else service.repository.pendingQuestionsForNode(source.record.id, source.id)
+            }.orEmpty()
             val pending = notes.mapTo(mutableSetOf()) { it.id }
             fixedDrafts.filter { it.questionId.isNotEmpty() }.forEach { draft ->
                 cancellationAwareResult { service.repository.getQuestion(draft.questionId) }.getOrNull()
                     ?.takeIf { it.status == "pending" }?.let { pending += it.id }
             }
-            val ids = fixedDrafts.map { it.recordId } + listOfNotNull(fixedTarget?.first?.id) +
-                    listOfNotNull(fixedEditorKey?.substringAfter(':')?.substringBefore(':'))
-            val existingNodes = ids.distinct().flatMap { id ->
-                cancellationAwareResult { service.storage.loadRecord(id) }.getOrNull()?.graph?.nodes.orEmpty()
-                    .map { id to it.id }
-            }.toSet()
-            val anchors = fixedTarget?.let { (record, nodeId) ->
-                notes.mapNotNull { note -> nodeQuestionPresentation(service.repository, record.id, nodeId, note).anchor?.let { note.id to it } }.toMap()
+            val graphs = fixedDrafts.map { it.recordId }.distinct().associateWith { id ->
+                cancellationAwareResult { service.storage.loadRecord(id) }.getOrNull()?.graph
+            }
+            val missingTargets = fixedDrafts.filterNot { draft ->
+                val graph = graphs[draft.recordId]
+                if (draft.isEdge) graph?.edges?.any { it.id == draft.targetId } == true
+                else graph?.nodes?.any { it.id == draft.targetId } == true
+            }.mapTo(mutableSetOf()) { it.key }
+            val anchors = fixedTarget?.takeUnless { it.isEdge }?.let { source ->
+                notes.mapNotNull { note ->
+                    nodeQuestionPresentation(service.repository, source.record.id, source.id, note).anchor?.let { note.id to it }
+                }.toMap()
             }.orEmpty()
-            Snapshot(notes, anchors, pending, existingNodes, fixedDrafts.mapTo(mutableSetOf()) { it.key })
+            Snapshot(notes, anchors, pending, missingTargets, fixedDrafts.mapTo(mutableSetOf()) { it.key })
         }
     }
 
@@ -198,7 +209,7 @@ internal class CanvasContentSession(
         if (disposed) return
         editor?.close()
         val draft = drafts.open(key, initial)
-        if (key.startsWith("note:")) key.substringAfterLast(':').takeIf { it.isNotEmpty() }?.let { pendingIds += it }
+        if (key.isNoteKey()) key.substringAfterLast(':').takeIf { it.isNotEmpty() }?.let { pendingIds += it }
         editorKey = key
         editor = CanvasEditorPopup(
             owner, at, Dimension(400, if (multiline) 290 else 150), title, draft, multiline,
@@ -213,7 +224,7 @@ internal class CanvasContentSession(
                 if (retained) drafts.retain(key, draft.text) else drafts.remove(key)
                 editor = null
                 editorKey = null
-                if (key.startsWith("note:") && !disposed) notifyDraftNodesChanged()
+                if (key.isNoteKey() && !disposed) notifyDraftNodesChanged()
                 if (!draft.retain) service.notifyChanged()
             })
     }
@@ -236,7 +247,7 @@ internal class CanvasContentSession(
     private fun mayRetain(key: String): Boolean {
         val recordId = key.substringAfter(':').substringBefore(':')
         if (service.storage.record(recordId) == null) return false
-        if (!key.startsWith("note:")) return true
+        if (!key.isNoteKey()) return true
         val questionId = key.substringAfterLast(':')
         return questionId.isEmpty() || questionId in pendingIds
     }
@@ -261,14 +272,23 @@ internal class CanvasContentSession(
     }
 }
 
-internal fun noteKey(recordId: String, nodeId: String, questionId: String) = "note:$recordId:$nodeId:$questionId"
+/** 画布上的节点和连线可以同名，但它们的草稿和待答问题各自归属。 */
+internal data class CanvasNoteTarget(val record: UnderstandingRecord, val id: String, val isEdge: Boolean = false) {
+    fun key(questionId: String) = noteKey(record.id, id, questionId, isEdge)
+}
+
+internal fun noteKey(recordId: String, targetId: String, questionId: String, isEdge: Boolean = false) =
+    "${if (isEdge) "edge-note" else "note"}:$recordId:$targetId:$questionId"
+
+private fun String.isNoteKey() = startsWith("note:") || startsWith("edge-note:")
 
 internal data class CanvasNoteDraftEntry(
     val key: String,
     val recordId: String,
-    val nodeId: String,
+    val targetId: String,
     val questionId: String,
     val text: String,
+    val isEdge: Boolean,
 )
 
 /** 画布草稿与仓库存储状态、已保存待答注释计数分开。 */
@@ -295,18 +315,18 @@ internal class CanvasContentDrafts {
 
     fun retain(key: String, text: String): Boolean {
         val previous = values[key]?.text
-        if (key.startsWith("note:") && text.isBlank()) values.remove(key)
+        if (key.isNoteKey() && text.isBlank()) values.remove(key)
         else values.getOrPut(key) { CanvasTextDraft(text) }.text = text
         return previous != values[key]?.text
     }
 
     fun remove(key: String): Boolean = values.remove(key) != null
 
-    fun forNode(recordId: String, nodeId: String): List<CanvasNoteDraftEntry> = noteDrafts()
-        .filter { it.recordId == recordId && it.nodeId == nodeId }
+    fun forTarget(recordId: String, targetId: String, isEdge: Boolean): List<CanvasNoteDraftEntry> = noteDrafts()
+        .filter { it.recordId == recordId && it.targetId == targetId && it.isEdge == isEdge }
 
     fun nodeKeys(): Set<Pair<String, String>> = noteDrafts()
-        .mapTo(linkedSetOf()) { it.recordId to it.nodeId }
+        .filterNot { it.isEdge }.mapTo(linkedSetOf()) { it.recordId to it.targetId }
 
     fun removeNoteDrafts(shouldRemove: (CanvasNoteDraftEntry) -> Boolean): Boolean {
         val keys = noteDrafts().filter(shouldRemove).map { it.key }
@@ -318,13 +338,13 @@ internal class CanvasContentDrafts {
 
     fun noteDrafts(): List<CanvasNoteDraftEntry> = values.entries.mapNotNull { (key, draft) ->
         val text = draft.text
-        if (!draft.retain || text.isBlank() || !key.startsWith("note:")) return@mapNotNull null
-        val firstSeparator = key.indexOf(':', "note:".length)
+        if (!draft.retain || text.isBlank() || !key.isNoteKey()) return@mapNotNull null
+        val idStart = key.indexOf(':') + 1
+        val firstSeparator = key.indexOf(':', idStart)
         val lastSeparator = key.lastIndexOf(':')
-        if (firstSeparator <= "note:".lastIndex || lastSeparator <= firstSeparator) return@mapNotNull null
-        val recordId = key.substring("note:".length, firstSeparator)
-        val nodeId = key.substring(firstSeparator + 1, lastSeparator)
-        if (recordId.isEmpty() || nodeId.isEmpty()) return@mapNotNull null
-        CanvasNoteDraftEntry(key, recordId, nodeId, key.substring(lastSeparator + 1), text)
+        if (firstSeparator <= idStart || lastSeparator <= firstSeparator + 1) return@mapNotNull null
+        val recordId = key.substring(idStart, firstSeparator)
+        val targetId = key.substring(firstSeparator + 1, lastSeparator)
+        CanvasNoteDraftEntry(key, recordId, targetId, key.substring(lastSeparator + 1), text, key.startsWith("edge-note:"))
     }
 }

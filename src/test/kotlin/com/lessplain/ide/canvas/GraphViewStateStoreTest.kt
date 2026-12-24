@@ -9,17 +9,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GraphViewStateStoreTest {
-    @Test fun `returning from an expansion restores the original edge and grouping independently of answers`() {
+    @Test fun `returning from an expansion restores the path and grouping independently of answers`() {
         val values = mutableMapOf<String, String>()
         fun store() = GraphViewStateStore(values::get) { name, value -> values[name] = value }
         val key = GraphLayerKey("child")
         val state = GraphViewState(
-            folded = setOf("publish"), selectedEdge = "async", perspective = "目录", semanticZoom = true,
+            folded = setOf("publish"), perspective = "目录", semanticZoom = true,
             browse = BrowseState("child", "b", listOf("async"), 0.76, 24.0, 100.0, true),
             verticalPositions = mapOf("b" to GraphNodePosition(10.0, 100.0)),
         )
         store().update(key) { state }
-        store().update(GraphLayerKey("child", "b")) { it.copy(selectedEdge = "sync") }
+        store().update(GraphLayerKey("child", "b")) { it.copy(browse = state.browse?.copy(staticPath = listOf("sync"))) }
         store().update(GraphLayerKey("grand")) { it.copy(folded = setOf("send")) }
         assertEquals(state, store().get(key))
     }

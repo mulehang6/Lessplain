@@ -66,15 +66,14 @@ internal fun UnderstandingDiagram.hoverNodeAt(point: Point): String? {
     }?.node?.id
 }
 
-/** 已生成的入口无需先悬停。空入口只在实际显示时接受点击。 */
+/** 只有已存在的子图有按钮，且无需先悬停。 */
 internal fun UnderstandingDiagram.expansionActionAt(point: Point): String? {
     val world = screenToWorld(point)
     fun matches(id: String): Boolean {
         val box = (transition.frame ?: layout).nodes[id]?.bounds ?: return false
         return !box.isEmpty && DiagramNodePainter.expansionBounds(box).contains(world)
     }
-    return hoveredNodeId?.takeIf { it in expansions.enabled && matches(it) }
-        ?: expansions.available.firstOrNull(::matches)
+    return expansions.available.firstOrNull(::matches)
 }
 
 internal fun UnderstandingDiagram.copyActionAt(point: Point): String? {

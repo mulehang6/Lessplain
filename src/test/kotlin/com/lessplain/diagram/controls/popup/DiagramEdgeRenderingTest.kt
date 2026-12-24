@@ -21,9 +21,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
-class DiagramEdgeEvidenceTest {
+class DiagramEdgeRenderingTest {
     @Test
-    fun `hover stays quiet at every zoom and preserves explicit evidence hit testing`() {
+    fun `hover stays quiet at every zoom and preserves menu hit testing`() {
         SwingUtilities.invokeAndWait {
             val graph = UnderstandingGraph(listOf(GraphNode("a", "入口"), GraphNode("b", "保存")),
                 listOf(GraphEdge("ab", "a", "b", "call", coverage = "由注册关系推断", inferred = true)))
@@ -44,7 +44,6 @@ class DiagramEdgeEvidenceTest {
                         point.x, point.y, 0, false))
                     assertEquals(null, tip)
                     assertEquals("ab", diagram.edgeAt(point)?.id)
-                    assertTrue(edgeEvidenceText(edge.edge, graph).contains("由注册关系推断"))
                     assertEquals(null, diagram.candidateEdgeAt(point))
                 }
                 val node = diagram.layout.nodes.getValue("a").bounds

@@ -39,7 +39,6 @@ internal fun bindDiagramSourceNavigation(
     fun restoreLayer() {
         val state = service.graphStates.get(key)
         diagram.layers.restore(state)
-        diagram.expansions.selectedEdge = state.selectedEdge?.takeIf { id -> diagram.record.graph.edges.any { it.id == id } }
     }
     val sourceFeedback = diagram.bindSourceLocationFeedback(service, ::sourceAt)
     if (explorer == null) {

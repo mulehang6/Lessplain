@@ -8,7 +8,6 @@ import com.lessplain.diagram.interaction.expansionActionAt
 import com.lessplain.diagram.layout.layoutUnderstandingGraph
 import com.lessplain.diagram.render.DiagramNodePainter
 import com.lessplain.ide.uiRead
-import com.lessplain.model.ExpansionRef
 import com.lessplain.model.evidenceByNode
 import com.lessplain.storage.records.getRecordVersion
 import java.awt.Point
@@ -32,7 +31,7 @@ class ExpansionMcpTest {
         }
     }
 
-    @Test fun toolCallsReadMixedGraphsAndExpandFrozenEdgesWithoutCreatingQuestions() {
+    @Test fun toolCallsReadMixedGraphsAndExpandEntriesWithoutCreatingQuestions() {
         GraphMcpFixture("LessplainExpansions").use { f ->
             val service = f.graphs
             val src = f.source().getValue("sourceId").jsonPrimitive.content
@@ -58,14 +57,10 @@ class ExpansionMcpTest {
             val owner = service.repository.getRecord(id)
             assertTrue(owner.graph.evidenceByNode().getValue("n").isEmpty())
             assertEquals(1, owner.graph.evidenceByNode().getValue("m").size)
-            val ref = ExpansionRef(id, 1, "edge", "e")
-            val edge = service.core.captureContext(id, staticPath = listOf("e"), expandFrom = ref)
-            val context = f.call("lessplain_context", buildJsonObject { put("contextId", edge.token) })
-            val source = context.getValue("graphContext").jsonObject
-            assertEquals("e", source.getValue("staticPath").jsonArray.single().jsonPrimitive.content)
-            val entry = source.getValue("expandFrom").jsonObject
-            assertTrue(context.getValue("sources").jsonArray.isEmpty())
-            val args = create(graph(concept), "边展开", entry, edge.token)
+            val entry = buildJsonObject {
+                put("recordId", id); put("revision", 1); put("kind", "edge"); put("id", "e")
+            }
+            val args = create(graph(concept), "边展开", entry)
             val child = f.call(createTool, args)
             assertEquals(child, f.call(createTool, args))
             assertEquals(entry, child["expandFrom"])
@@ -92,7 +87,6 @@ class ExpansionMcpTest {
             assertEquals("ALREADY_EXISTS", f.invoke(createTool, create(graph(concept), "冲突", entry))
                 .structuredContent!!.getValue("error").jsonObject["code"]!!.jsonPrimitive.content)
             val node = JsonObject(entry + mapOf("kind" to JsonPrimitive("node"), "id" to JsonPrimitive("n")))
-            assertTrue(f.invoke(createTool, create(graph(concept), "来源不符", node, edge.token)).isError)
             f.call(createTool, create(graph(concept), "节点展开", node))
             assertTrue(service.repository.questionsForRecord(id).isEmpty())
             val read = f.call(readTool, buildJsonObject { put("id", id) })
@@ -104,9 +98,9 @@ class ExpansionMcpTest {
                 val diagram = createUnderstandingDiagram(owner)
                 try {
                     var destination = -1
-                    diagram.expansions.bind(service, null, entries) { destination = it }
+                    diagram.expansions.bind(null, entries) { destination = it }
                     assertEquals(setOf("n"), diagram.expansions.available)
-                    assertEquals("复制展开请求", diagram.expansions.node("m")?.label)
+                    assertNull(diagram.expansions.node("m"))
                     diagram.layout = layout
                     fun hit(id: String): String? {
                         val bounds = DiagramNodePainter.expansionBounds(layout.nodes.getValue(id).bounds)
@@ -117,16 +111,14 @@ class ExpansionMcpTest {
                     assertEquals("n", hit("n"))
                     assertNull(hit("m"))
                     diagram.hoveredNodeId = "m"
-                    assertEquals("m", hit("m"))
+                    assertNull(hit("m"))
                     val action = diagram.expansions.edge("e")!!
                     val reordered = entries.reversed()
-                    diagram.expansions.bind(service, null, reordered) { destination = it }
+                    diagram.expansions.bind(null, reordered) { destination = it }
                     action.perform()
                     assertEquals(child["id"]!!.jsonPrimitive.content, reordered[destination].layers.single().recordId)
-                    assertEquals("e", diagram.expansions.selectedEdge)
                     diagram.expansions.node("n")!!.perform()
                     assertEquals("node", reordered[destination].layers.single().origin?.kind)
-                    assertNull(diagram.expansions.selectedEdge)
                 } finally { Disposer.dispose(diagram) }
                 service.select(owner, "m", navigateSource = true)
                 service.select(owner, "n", navigateSource = true)

@@ -42,7 +42,7 @@ data class GraphEdge(
     val evidenceIds: List<String> = emptyList(),
     /** true 表示关系由证据推断；缺省保留旧图的呈现方式。 */
     val inferred: Boolean? = null,
-    /** 分支、路径标签和手动查看依据时使用的关系说明；完整源码依据仍放在 coverage。 */
+    /** 分支和路径标签使用的关系说明，完整源码依据仍放在 coverage。 */
     val summary: String? = null,
 )
 
@@ -70,7 +70,15 @@ data class UnderstandingContext(
     val staticPath: List<String>,
     val createdAt: Long,
     val detail: DetailContext? = null,
-    val expandFrom: ExpansionRef? = null,
+    val edgeSource: EdgeQuestionSource? = null,
+)
+
+/** 注释写入时冻结连线、端点标签和相关证据，后续修改图也能还原问题现场。 */
+data class EdgeQuestionSource(
+    val edge: GraphEdge,
+    val fromLabel: String,
+    val toLabel: String,
+    val evidence: List<Evidence>,
 )
 
 data class UnderstandingQuestion(

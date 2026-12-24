@@ -2,6 +2,7 @@ package com.lessplain.diagram.interaction
 
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.render.DiagramTitleState
+import com.lessplain.model.GraphEdge
 import com.lessplain.ui.components.popup.NativeMenuItem
 import com.lessplain.ui.components.popup.showNativeMenu
 import java.awt.Point
@@ -10,17 +11,11 @@ import java.awt.Point
 internal class DiagramOverlayInteraction(private val diagram: UnderstandingDiagram) : AutoCloseable {
     val titles = DiagramTitleState()
     val clusterTargets = mutableMapOf<String, String>()
-    private var edgeDetails: AutoCloseable? = null
     private val resources = mutableListOf<AutoCloseable>()
     var anchor = Point()
         private set
 
     fun own(resource: AutoCloseable) { resources += resource }
-
-    fun replaceEdgeDetails(resource: AutoCloseable) {
-        edgeDetails?.close()
-        edgeDetails = resource
-    }
 
     fun moved(point: Point) {
         anchor = point
@@ -48,8 +43,6 @@ internal class DiagramOverlayInteraction(private val diagram: UnderstandingDiagr
     }
 
     override fun close() {
-        edgeDetails?.close()
-        edgeDetails = null
         resources.asReversed().forEach { it.close() }
         resources.clear()
         clusterTargets.clear()
@@ -67,4 +60,13 @@ internal fun UnderstandingDiagram.showNodeMenu(nodeId: String, point: Point) {
         NativeMenuItem("查证据", layers.openEvidence != null && record.graph.nodes.none { it.id == nodeId && it.kind == "concept" }) { layers.openEvidence?.invoke(nodeId) },
         NativeMenuItem("重命名节点", renameNodeCallbacks.isNotEmpty()) { renameNodeCallbacks.toList().forEach { it(nodeId) } },
     ).filter { it.enabled } + listOfNotNull(expansions.node(nodeId)), point)
+}
+
+/** 打开连线的右键菜单时，不选择连线或改变阅读路径。 */
+internal fun UnderstandingDiagram.showEdgeMenu(edge: GraphEdge, point: Point) {
+    val items = buildList {
+        edgeNoteAction?.let { action -> add(NativeMenuItem("注释") { action(edge.id, point) }) }
+        expansions.edge(edge.id)?.let(::add)
+    }
+    if (items.isNotEmpty()) showNativeMenu(this, items, point)
 }

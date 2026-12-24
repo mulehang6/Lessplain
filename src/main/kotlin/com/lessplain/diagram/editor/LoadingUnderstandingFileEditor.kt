@@ -9,6 +9,7 @@ import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.ui.JBUI
 import com.lessplain.core.background.LatestBackgroundRead
+import com.lessplain.core.graph.CanvasSourceEdge
 import com.lessplain.core.graph.FollowUpLayer
 import com.lessplain.core.graph.GraphHierarchyEntry
 import com.lessplain.core.graph.QuestionCanvas
@@ -159,6 +160,7 @@ private class UnderstandingEditorContent(
         { nodeId ->
             questionCanvas?.sources?.get(nodeId) ?: if (questionCanvas == null) SourceNode(record, nodeId) else null
         },
+        { id -> if (questionCanvas == null) CanvasSourceEdge(record, id) else questionCanvas.edgeSources[id] },
         { id -> questionCanvas?.clusterSources?.get(id) },
         titleRecord = record.takeIf { questionCanvas == null },
         onStaleSource = navigation::close,
@@ -216,7 +218,7 @@ private class UnderstandingEditorContent(
                 builder.setHierarchy(hierarchyEntries.mapIndexed { index, entry ->
                     DiagramHierarchyItem(entry.title, entry.depth, index, entry.layers == currentLayers)
                 }, ::navigate)
-                builder.expansions.bind(service, questionCanvas, hierarchyEntries, ::navigate)
+                builder.expansions.bind(questionCanvas, hierarchyEntries, ::navigate)
             }
         }
         fun refreshHierarchy() = hierarchyLoader.request {

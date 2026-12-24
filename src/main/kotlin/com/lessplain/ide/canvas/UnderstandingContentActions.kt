@@ -4,6 +4,7 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.ide.results.NodeQuestionPresentation
 import com.lessplain.ide.results.nodeQuestionPresentation
 import com.lessplain.ide.source.question.SourceSelectionQuestionSession
 import com.lessplain.model.UnderstandingQuestion
@@ -31,37 +32,50 @@ internal class UnderstandingContentActions(private val service: UnderstandingSer
 
     private fun session(owner: Component, host: CanvasDraftHost? = null): CanvasContentSession = sessions.getOrPut(owner) {
         val drafts = host?.let(::draftsFor) ?: CanvasContentDrafts()
-        CanvasContentSession(service, project, owner, { sessions.remove(owner) }, ::addNodeNote, ::editNodeNote, drafts)
+        CanvasContentSession(service, project, owner, { sessions.remove(owner) }, ::addNote, ::editNote, drafts)
     }
 
     fun addNodeNote(
         record: UnderstandingRecord, nodeId: String,
         component: Component? = KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner, point: Point = Point()
     ) {
-        if (service.readOnly || component == null) return
-        val node = record.graph.nodes.firstOrNull { it.id == nodeId } ?: return
-        val label = node.label
-        val anchor = service.selectedAnchor(record, node)
+        if (component != null) addNote(CanvasNoteTarget(record, nodeId), component, point)
+    }
+
+    private fun addNote(source: CanvasNoteTarget, component: Component, point: Point) {
+        if (service.readOnly) return
+        val (record, id, isEdge) = source
+        val node = if (isEdge) null else record.graph.nodes.firstOrNull { it.id == id }
+        val title = if (isEdge) edgeNoteTitle(record, id) ?: return
+        else questionEditorTitle(node?.label ?: return)
+        val anchor = node?.let { service.selectedAnchor(record, it) }
         val fixedPath = (service.graphStates.get(GraphLayerKey(record.id)).browse
             ?: service.storage.browse(record.id))?.staticPath.orEmpty().toList()
-        session(component).edit(noteKey(record.id, nodeId, ""), questionEditorTitle(label), "", point, true) { text ->
-            val current = service.repository.getRecord(record.id)
-            check(current.revision == record.revision) { "来源记录已更新，请重新打开注释；输入已保留" }
-            check(current.graph.nodes.any { it.id == nodeId }) { "节点已不存在" }
-            val context = service.core.captureContext(record.id, nodeId, anchor, fixedPath)
+        session(component).edit(source.key(""), title, "", point, true) { text ->
+            val context = service.core.captureContext(
+                record.id, node?.id, anchor, fixedPath,
+                edgeId = id.takeIf { isEdge }, expectedRevision = record.revision,
+            )
             service.core.prepareQuestion(text, context.token)
         }
     }
 
-    private fun editNodeNote(
-        record: UnderstandingRecord, nodeId: String, note: UnderstandingQuestion,
+    private fun editNote(
+        source: CanvasNoteTarget, note: UnderstandingQuestion,
         component: Component, point: Point
     ) {
         if (service.readOnly) return
         val target = session(component)
-        target.prepare({ nodeQuestionPresentation(service.repository, record.id, nodeId, note) }) { presentation ->
+        target.prepare({
+            if (source.isEdge) {
+                val context = service.repository.getContext(note.contextToken)
+                val edge = requireNotNull(context.edgeSource)
+                check(context.recordId == source.record.id && edge.edge.id == source.id) { "问题不属于当前连线" }
+                NodeQuestionPresentation(questionEditorTitle("${edge.fromLabel} → ${edge.toLabel}"), null)
+            } else nodeQuestionPresentation(service.repository, source.record.id, source.id, note)
+        }) { presentation ->
             target.edit(
-                noteKey(record.id, nodeId, note.id), presentation.title, note.text, point, true,
+                source.key(note.id), presentation.title, note.text, point, true,
                 selectionPreview = presentation.anchor?.let { SelectedCodePreview(project, it) }) { text ->
                 service.repository.editPendingQuestion(note.id, text)
             }
@@ -69,7 +83,17 @@ internal class UnderstandingContentActions(private val service: UnderstandingSer
     }
 
     fun showNodeNotes(record: UnderstandingRecord, nodeId: String, component: Component, point: Point) =
-        session(component).show(record, nodeId, point)
+        session(component).show(CanvasNoteTarget(record, nodeId), point)
+
+    fun showEdgeNotes(record: UnderstandingRecord, edgeId: String, component: Component, point: Point) =
+        session(component).show(CanvasNoteTarget(record, edgeId, isEdge = true), point)
+
+    private fun edgeNoteTitle(record: UnderstandingRecord, id: String): String? {
+        val edge = record.graph.edges.firstOrNull { it.id == id } ?: return null
+        val from = record.graph.nodes.first { it.id == edge.from }.label
+        val to = record.graph.nodes.first { it.id == edge.to }.label
+        return questionEditorTitle("$from → $to")
+    }
 
     fun onDraftNotesChanged(component: Component, listener: (Set<Pair<String, String>>) -> Unit): AutoCloseable =
         session(component).onDraftNotesChanged(listener)

@@ -36,7 +36,6 @@ internal data class GraphViewState(
     val horizontalPositions: Map<String, GraphNodePosition> = emptyMap(),
     val stateVersion: Int = 2,
     val folded: Set<String> = emptySet(),
-    val selectedEdge: String? = null,
     val perspective: String? = null,
     val semanticZoom: Boolean = false,
 ) {
@@ -83,7 +82,6 @@ internal class GraphViewStateStore(
             GraphViewState(
                 navigationPinned = state.navigationPinned,
                 folded = orDefault(state.folded, emptySet()),
-                selectedEdge = state.selectedEdge,
                 perspective = state.perspective,
                 semanticZoom = state.semanticZoom,
                 autoFollowNode = source.get("autoFollowNode")?.asBoolean ?: true,

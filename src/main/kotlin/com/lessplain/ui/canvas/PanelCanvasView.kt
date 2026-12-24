@@ -2,6 +2,7 @@ package com.lessplain.ui.canvas
 
 import com.intellij.openapi.util.Disposer
 import com.intellij.util.ui.JBUI
+import com.lessplain.core.graph.CanvasSourceEdge
 import com.lessplain.core.graph.FollowUpLayer
 import com.lessplain.core.graph.GraphHierarchyEntry
 import com.lessplain.core.graph.QuestionCanvas
@@ -53,6 +54,7 @@ internal class PanelCanvasView(
     private fun source(id: String) = canvas?.sources?.get(id) ?: if (canvas == null) SourceNode(record, id) else null
     private val copy = diagram.bindNodeContextCopy(service, ::source)
     private val content = diagram.bindContentActions(service, record.id, ::source,
+        { id -> if (canvas == null) CanvasSourceEdge(record, id) else canvas.edgeSources[id] },
         { canvas?.clusterSources?.get(it) }, titleRecord = record.takeIf { canvas == null },
         draftHost = CanvasDraftHost(graphKey, editor = false))
     private val questions = diagram.onQuestionBadgeClicked { id -> source(id)?.let { onQuestions(it.record, it.nodeId) } }
@@ -126,7 +128,7 @@ internal class PanelCanvasView(
         canReturn: Boolean, returnLabel: String, navigate: (Int) -> Unit, returnPrevious: () -> Unit) {
         this.navigate = navigate
         this.returnPrevious = returnPrevious
-        diagram.expansions.bind(service, canvas, entries, navigate)
+        diagram.expansions.bind(canvas, entries, navigate)
         diagram.setHierarchy(entries.mapIndexed { index, entry ->
             DiagramHierarchyItem(entry.title, entry.depth, index, entry.layers == layers)
         }, onNavigate = navigate)

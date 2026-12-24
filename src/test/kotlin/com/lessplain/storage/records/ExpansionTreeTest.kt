@@ -93,20 +93,18 @@ class ExpansionTreeTest {
         }
     }
 
-    @Test fun concurrencyAndFrozenOrigin() {
+    @Test fun concurrentExpansionsValidateParentAndEntryUnderWriteLock() {
         UnderstandingRepository(directory).use { repo ->
             val core = UnderstandingCore(repo)
             val root = core.present(4, "root", "测试", graph, "root")
             val ref = ExpansionRef(root.id, 1, "edge", "async")
-            val frozen = core.captureContext(root.id, expandFrom = ref)
-            assertEquals(ref, repo.getContext(frozen.token).expandFrom)
-            assertFailsWith<UnderstandingInputException> { core.expand("bad", ref.copy(id = "a"), frozen.token) }
+            assertFailsWith<UnderstandingInputException> { core.expand("bad", ref.copy(id = "missing")) }
             val fence = CyclicBarrier(2)
             val racing = UnderstandingCore(repo, prepareGraph = { fence.await(8, TimeUnit.SECONDS); it })
             val pool = Executors.newFixedThreadPool(2)
             try {
                 val requests = List(2) { index -> pool.submit<String> {
-                    try { racing.expand("race-$index", ref, frozen.token).id }
+                    try { racing.expand("race-$index", ref).id }
                     catch (failure: ExistingExpansion) { failure.childId }
                 } }
                 val child = requests.map { it.get(15, TimeUnit.SECONDS) }.distinct().single()

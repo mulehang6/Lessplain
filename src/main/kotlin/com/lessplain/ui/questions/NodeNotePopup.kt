@@ -9,16 +9,17 @@ import com.lessplain.ui.components.popup.nativePopupBuilder
 import java.awt.Component
 import java.awt.Point
 
-/** 节点批注在可移动和缩放的原生弹窗内分页显示。 */
+/** 图注释在可移动和缩放的原生弹窗内分页显示。 */
 internal class NodeNotePopup(
     project: Project,
     owner: Component,
     point: Point,
     private val panel: NodeNotePanel,
+    isEdge: Boolean,
     onClosed: () -> Unit,
     canClose: () -> Boolean,
 ) : AutoCloseable {
-    private val popup = try { nativePopupBuilder(panel, panel, "节点注释", cancelOnOutside = false, canClose = canClose)
+    private val popup = try { nativePopupBuilder(panel, panel, if (isEdge) "连线注释" else "节点注释", cancelOnOutside = false, canClose = canClose)
         .setResizable(true).setMinSize(JBUI.size(360, 260))
         .setDimensionServiceKey(project, "Lessplain.NodeAnnotations", false)
         .createPopup()

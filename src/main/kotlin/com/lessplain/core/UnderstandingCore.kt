@@ -2,6 +2,7 @@ package com.lessplain.core
 
 import com.google.gson.Gson
 import com.lessplain.core.navigation.StaticExplorer
+import com.lessplain.model.EdgeQuestionSource
 import com.lessplain.model.ExpansionRef
 import com.lessplain.model.GraphBasis
 import com.lessplain.model.SourceAnchor
@@ -30,29 +31,34 @@ class UnderstandingCore(
         anchor: SourceAnchor? = null,
         staticPath: List<String> = emptyList(),
         detail: com.lessplain.model.DetailContext? = null,
-        expandFrom: ExpansionRef? = null,
+        edgeId: String? = null,
+        expectedRevision: Int? = null,
     ): UnderstandingContext {
         anchor?.validate()
         val record = recordId?.let(repository::getRecord)
-        if (expandFrom != null) {
-            expandFrom.checkParent(requireNotNull(record))
-            requireInput(nodeId == expandFrom.id.takeIf { expandFrom.kind == "node" }, "冻结节点与展开入口不一致")
+        if (expectedRevision != null) {
+            check(record?.revision == expectedRevision) { "来源记录已更新，请重新打开注释；输入已保留" }
         }
+        requireInput(nodeId == null || edgeId == null, "注释只能属于一个节点或一条连线")
         if (nodeId != null) {
             requireInput(record != null && record.graph.nodes.any { it.id == nodeId }, "所选节点不属于理解记录")
         }
-        val normalizedPath = if (expandFrom?.kind == "edge" && record != null) {
-            val edge = record.graph.edges.single { it.id == expandFrom.id }
-            val end = record.graph.edges.firstOrNull { it.id == staticPath.lastOrNull() }?.to
-            StaticExplorer(record.graph, staticPath, end ?: edge.from).path
-        } else if (record == null || nodeId == null) emptyList() else {
-            val routeEnd = staticPath.lastOrNull()?.let { edgeId ->
-                record.graph.edges.firstOrNull { it.id == edgeId }?.to
-            }
-            val explorer = StaticExplorer(record.graph, staticPath, routeEnd ?: nodeId)
-            explorer.synchronizeNode(nodeId)
+        val graph = record?.graph
+        val edge = edgeId?.let { id ->
+            requireNotNull(graph?.edges?.firstOrNull { it.id == id }) { "所选连线不属于理解记录" }
+        }
+        val normalizedPath = if (graph == null || (nodeId == null && edge == null)) emptyList() else {
+            val routeEnd = graph.edges.firstOrNull { it.id == staticPath.lastOrNull() }?.to
+            val explorer = StaticExplorer(graph, staticPath, routeEnd ?: nodeId ?: requireNotNull(edge).from)
+            nodeId?.let(explorer::synchronizeNode)
             explorer.path
         }
+        val edgeSource = if (graph == null || edge == null) null else EdgeQuestionSource(
+            edge,
+            graph.nodes.first { it.id == edge.from }.label,
+            graph.nodes.first { it.id == edge.to }.label,
+            graph.evidence.filter { it.id in edge.evidenceIds },
+        )
         val context = UnderstandingContext(
             token = newId(),
             projectId = repository.projectId,
@@ -63,7 +69,7 @@ class UnderstandingCore(
             staticPath = normalizedPath,
             createdAt = System.currentTimeMillis(),
             detail = detail,
-            expandFrom = expandFrom,
+            edgeSource = edgeSource,
         )
         repository.putContext(context)
         return context
@@ -129,7 +135,6 @@ class UnderstandingCore(
             requireInput(savedQuestion == null || placement == "child", "节点注释的回答必须作为子图保存")
             requireInput(savedQuestion == null || savedQuestion.contextToken == token, "questionId 与 contextToken 不一致")
             val context = token?.let(repository::getContext)
-            requireInput(context?.expandFrom == null || context.expandFrom == expandFrom, "与冻结展开入口不一致")
             val parent = expandFrom?.recordId ?: resolveParent(placement, parentId, context)
             requireInput(parent == null || expandFrom != null || graph.clusters.isEmpty(), "只有根理解图和普通子图可以提交 clusters")
             val preparedGraph = prepareGraph(graph).also { it.validate() }

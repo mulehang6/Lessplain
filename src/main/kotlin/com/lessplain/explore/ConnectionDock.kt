@@ -1,8 +1,9 @@
 package com.lessplain.explore
 
-import com.lessplain.diagram.controls.popup.edgeRelationship
 import com.lessplain.diagram.geometry.ClusterConnection
 import com.lessplain.diagram.viewport.moveCameraTo
+import com.lessplain.model.GraphEdge
+import com.lessplain.model.UnderstandingGraph
 import java.awt.geom.Rectangle2D
 import javax.swing.DefaultListModel
 import javax.swing.JTextField
@@ -80,4 +81,18 @@ internal fun ReadingDock.connections(scope: List<String>, back: () -> Unit) {
     refresh()
     showContent(scroller(list), buttons(button("返回") { layers.highlightedLink = null; back() }, fit, from, to),
         row(field, summary, scopeButton))
+}
+
+/** 跨组关系列表使用本地化类型和端点名称。 */
+internal fun edgeRelationship(edge: GraphEdge, graph: UnderstandingGraph): String {
+    val relation = when (edge.relation) {
+        "control_flow" -> "执行顺序"
+        "call" -> "调用"
+        "data_flow" -> "数据传递"
+        "dependency" -> "依赖"
+        "structure" -> "包含"
+        else -> "关系"
+    }
+    fun label(id: String) = graph.nodes.firstOrNull { it.id == id }?.label ?: id
+    return "$relation：${label(edge.from)} → ${label(edge.to)}"
 }

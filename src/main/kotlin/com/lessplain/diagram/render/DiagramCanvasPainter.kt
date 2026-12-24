@@ -43,7 +43,6 @@ internal data class DiagramPaintState(
     val questionClusterIds: Set<String> = emptySet(),
     val detailNodes: Set<String> = emptySet(),
     val expansionNodes: Set<String> = emptySet(),
-    val existingChildren: Set<String> = emptySet(),
     val moving: Boolean = false,
     val expanded: com.lessplain.diagram.detail.FanContent? = null,
 )
@@ -77,7 +76,7 @@ internal object DiagramCanvasPainter {
                 state.questionCounts, state.pendingNoteCounts, state.startIds, state.endIds, state.choiceTargets,
                 state.choicePhase, state.copiedNodeId, visible, state.branchIds, state.draftNoteNodes,
                 state.focusedChoiceNodeId, state.hoveredAction, state.actions, state.detailNodes, state.expanded,
-                state.expansionNodes, state.existingChildren)
+                state.expansionNodes)
             paintActionTooltip(graphics, state)
         } finally {
             g.dispose()
@@ -97,7 +96,7 @@ internal object DiagramCanvasPainter {
             DiagramNodeAction.DETAILS -> DiagramNodePainter.detailBounds(bounds)
         }
         val label = when (action) {
-            DiagramNodeAction.EXPAND -> if (id in state.existingChildren) "进入子图" else "复制展开请求"
+            DiagramNodeAction.EXPAND -> "进入子图"
             DiagramNodeAction.COPY -> "复制"
             DiagramNodeAction.QUESTIONS -> "查看 ${state.questionCounts[id] ?: 0} 个追问"
             DiagramNodeAction.DETAILS -> if (state.expanded?.node == id) "收起细节" else "展开细节"

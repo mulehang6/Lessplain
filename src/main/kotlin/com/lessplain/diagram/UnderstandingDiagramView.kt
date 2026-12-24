@@ -96,6 +96,7 @@ internal class UnderstandingDiagram(
     internal val clusterCallbacks = mutableSetOf<(String) -> Unit>()
     internal val copyCallbacks = mutableSetOf<(String) -> Unit>()
     internal val addNoteCallbacks = mutableSetOf<(String) -> Unit>()
+    internal var edgeNoteAction: ((String, java.awt.Point) -> Unit)? = null
     internal val renameNodeCallbacks = mutableSetOf<(String) -> Unit>()
     internal val edgeLabelCallbacks = mutableSetOf<(String) -> Unit>()
     internal val noteCallbacks = mutableSetOf<(String, java.awt.Component, java.awt.Point) -> Unit>()
@@ -476,6 +477,7 @@ internal class UnderstandingDiagram(
         clusterCallbacks.clear()
         copyCallbacks.clear()
         addNoteCallbacks.clear()
+        edgeNoteAction = null
         renameNodeCallbacks.clear()
         edgeLabelCallbacks.clear()
         noteCallbacks.clear()

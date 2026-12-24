@@ -27,9 +27,6 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
         val request = sha256(gson.toJson(listOf("graph_create", contextId, title, graph, parentId) + listOfNotNull(expandFrom, basis)))
         val record = graphs.repository.replayGraphRequest(request) ?: run {
             val context = try { inputs.context(contextId) } catch (_: GraphInputProblem) { importContext(inputs, graphs.core.context(contextId)) }
-            val frozen = context.graphContextToken?.let(graphs.core::context)
-            requireInputField(frozen?.expandFrom == null || frozen.expandFrom == expandFrom,
-                "INVALID_INPUT", "expandFrom", "与复制的展开来源不一致")
             val placement = when {
                 expandFrom != null -> "expand"
                 parentId != null -> "explicit"

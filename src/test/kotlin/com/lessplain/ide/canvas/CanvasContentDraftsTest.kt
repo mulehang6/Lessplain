@@ -17,13 +17,24 @@ class CanvasContentDraftsTest {
         assertEquals(setOf("record-a" to "node-a"), drafts.nodeKeys())
         assertEquals(
             listOf("" to "新注释草稿", "question-1" to "已有注释的草稿"),
-            drafts.forNode("record-a", "node-a").map { it.questionId to it.text },
+            drafts.forTarget("record-a", "node-a", false).map { it.questionId to it.text },
         )
-        assertTrue(drafts.forNode("record-b", "node-a").isEmpty())
+        assertTrue(drafts.forTarget("record-b", "node-a", false).isEmpty())
 
         assertTrue(drafts.retain(editedNote, "继续编辑"))
-        assertEquals("继续编辑", drafts.forNode("record-a", "node-a").last().text)
+        assertEquals("继续编辑", drafts.forTarget("record-a", "node-a", false).last().text)
         assertEquals(setOf("record-a" to "node-a"), drafts.nodeKeys())
+    }
+
+    @Test fun `parallel edges and a node with the same ID keep separate drafts`() {
+        val drafts = CanvasContentDrafts()
+        drafts.retain(noteKey("r", "shared", ""), "节点")
+        drafts.retain(noteKey("r", "shared", "", isEdge = true), "连线一")
+        drafts.retain(noteKey("r", "parallel", "", isEdge = true), "连线二")
+        assertEquals(setOf("r" to "shared"), drafts.nodeKeys())
+        assertEquals("节点", drafts.forTarget("r", "shared", false).single().text)
+        assertEquals("连线一", drafts.forTarget("r", "shared", true).single().text)
+        assertEquals("连线二", drafts.forTarget("r", "parallel", true).single().text)
     }
 
     @Test fun `empty note drafts disappear and only stale question drafts are pruned`() {

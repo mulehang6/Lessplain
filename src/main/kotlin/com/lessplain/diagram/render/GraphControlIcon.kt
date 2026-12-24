@@ -10,7 +10,7 @@ import javax.swing.Icon
 
 internal enum class GraphControlIconKind {
     ZOOM_IN, ZOOM_OUT, FIT, ARRANGE, CLUSTERS, HIERARCHY, COMPLETE_ROUTE, CANCEL_ROUTE, MORE, PREVIOUS, NEXT,
-    COPY, COPIED, QUESTIONS, NOTE, COMMENT, DETAILS, SUBGRAPH, REQUEST,
+    COPY, COPIED, QUESTIONS, NOTE, COMMENT, DETAILS, SUBGRAPH,
 }
 
 /** 使用简单矢量图标，使控件在 IDE 主题和预览绘制中保持可见。 */
@@ -34,18 +34,13 @@ internal class GraphControlIcon(private val kind: GraphControlIconKind) : Icon {
                     g.drawLine(4, 6, 8, 6)
                     if (kind == GraphControlIconKind.ZOOM_IN) g.drawLine(6, 4, 6, 8)
                 }
-                GraphControlIconKind.SUBGRAPH, GraphControlIconKind.REQUEST -> {
+                GraphControlIconKind.SUBGRAPH -> {
                     g.drawRoundRect(1, 1, 10, 10, 2, 2)
-                    if (kind == GraphControlIconKind.SUBGRAPH) {
-                        g.drawLine(5, 14, 14, 14)
-                        g.drawLine(14, 14, 14, 5)
-                        g.drawLine(4, 6, 8, 6)
-                        g.drawLine(6, 4, 8, 6)
-                        g.drawLine(6, 8, 8, 6)
-                    } else {
-                        g.drawLine(3, 6, 9, 6)
-                        g.drawLine(6, 3, 6, 9)
-                    }
+                    g.drawLine(5, 14, 14, 14)
+                    g.drawLine(14, 14, 14, 5)
+                    g.drawLine(4, 6, 8, 6)
+                    g.drawLine(6, 4, 8, 6)
+                    g.drawLine(6, 8, 8, 6)
                 }
                 GraphControlIconKind.FIT -> {
                     // 用四个取景角与旁边的层级整理图标区分。

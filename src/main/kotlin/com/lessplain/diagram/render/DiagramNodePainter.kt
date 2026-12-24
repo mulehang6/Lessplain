@@ -54,7 +54,6 @@ internal object DiagramNodePainter {
         detailNodes: Set<String> = emptySet(),
         expanded: com.lessplain.diagram.detail.FanContent? = null,
         expansionNodes: Set<String> = emptySet(),
-        existingChildren: Set<String> = emptySet(),
     ) {
         expanded?.paint(g)
         val defaultFont = DiagramTextMetrics.font()
@@ -130,9 +129,9 @@ internal object DiagramNodePainter {
                         hoveredAction == DiagramNodeAction.QUESTIONS)
                 }
             }
-            if (id in existingChildren || (id == hovered && id in expansionNodes)) {
+            if (id in expansionNodes) {
                 paintAction(g, expansionBounds(bounds),
-                    if (id in existingChildren) GraphControlIconKind.SUBGRAPH else GraphControlIconKind.REQUEST,
+                    GraphControlIconKind.SUBGRAPH,
                     id == hovered && hoveredAction == DiagramNodeAction.EXPAND)
             }
             val hasNote = (pendingNoteCounts[id] ?: 0) > 0 || id in draftNoteNodes

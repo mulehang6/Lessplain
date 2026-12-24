@@ -2,7 +2,6 @@ package com.lessplain.diagram.interaction
 
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
-import com.lessplain.diagram.controls.popup.showEdgeMenu
 import com.lessplain.diagram.render.DiagramNodeAction
 import com.lessplain.ide.canvas.GraphNodePosition
 import java.awt.Cursor
@@ -102,10 +101,6 @@ internal class DiagramMouseInteraction(
                 val edge = diagram.candidateEdgeAt(event.point)
                 if (edge != null) diagram.routeNavigation?.selectCandidateEdge(edge)
                 else if (node != null) diagram.selectUnderstandingNode(node, notify = true)
-                else if (diagram.routeChoice.edgeIds.isEmpty() && diagram.edgeLabelCallbacks.isEmpty()) {
-                    diagram.edgeAt(event.point)?.takeIf { diagram.expansions.edge(it.id) != null }
-                        ?.let { edgeMenu(it, event.point) }
-                }
             }
         }
         previousDragPoint = null

@@ -63,7 +63,8 @@ internal fun UnderstandingRepository.historyRows(
             (SELECT count(*) FROM descendants d
                 JOIN contexts c ON json_extract(c.data, '$.recordId') = d.id
                 JOIN questions q ON q.context_token = c.token
-                WHERE d.root_id=p.id AND q.status='pending' AND json_extract(c.data, '$.nodeId') IS NOT NULL),
+                WHERE d.root_id=p.id AND q.status='pending'
+                AND COALESCE(json_extract(c.data, '$.nodeId'), json_extract(c.data, '$.edgeSource.edge.id')) IS NOT NULL),
             p.created_at, json_extract(v.data, '$.basis')
         FROM page p JOIN record_versions v ON v.record_id=p.id AND v.revision=p.current_revision
         ORDER BY p.created_at DESC, p.id DESC

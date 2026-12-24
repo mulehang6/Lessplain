@@ -14,8 +14,8 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
         pendingNoteCounts,
         startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
-        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink ?: expansions.selectedEdge, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, detailNodes = details.nodes,
-        expansionNodes = expansions.enabled, existingChildren = expansions.available,
+        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, detailNodes = details.nodes,
+        expansionNodes = expansions.available,
         expanded = details.content(), moving = transition.frame != null || layout === manual.preview))
     if (!layoutReady || layoutFailure != null) {
         val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
