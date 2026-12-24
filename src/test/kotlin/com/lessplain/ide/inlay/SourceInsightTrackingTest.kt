@@ -14,6 +14,8 @@ import com.lessplain.ide.source.question.SOURCE_NODE_BINDING
 import com.lessplain.ide.source.question.SourceNodeBinding
 import com.lessplain.ide.uiRead
 import com.lessplain.model.SourceAnchor
+import com.lessplain.ui.components.UnderstandingUiStyle
+import javax.swing.text.StyleConstants
 import kotlin.test.*
 import org.junit.jupiter.api.Test
 
@@ -52,6 +54,19 @@ class SourceInsightTrackingTest {
                 val controls = children(editor.contentComponent)
                 val text = controls.filterIsInstance<javax.swing.JTextPane>().single()
                 assertEquals("两行调用\n${detail.context.body}", text.document.getText(0, text.document.length))
+                val titleParagraph = text.styledDocument.getParagraphElement(0).attributes
+                val titleStyle = text.styledDocument.getCharacterElement(0).attributes
+                val backWidth = controls.single { it.accessibleContext?.accessibleName == "返回节点" }.preferredSize.width
+                assertEquals(StyleConstants.ALIGN_CENTER, StyleConstants.getAlignment(titleParagraph))
+                assertEquals(backWidth.toFloat(), StyleConstants.getRightIndent(titleParagraph))
+                assertTrue(StyleConstants.isBold(titleStyle))
+                assertEquals(UnderstandingUiStyle.detailTitleForeground.rgb, StyleConstants.getForeground(titleStyle).rgb)
+                val bodyOffset = "两行调用\n".length
+                val bodyParagraph = text.styledDocument.getParagraphElement(bodyOffset).attributes
+                val bodyStyle = text.styledDocument.getCharacterElement(bodyOffset).attributes
+                assertEquals(StyleConstants.ALIGN_LEFT, StyleConstants.getAlignment(bodyParagraph))
+                assertFalse(StyleConstants.isBold(bodyStyle))
+                assertFalse(bodyStyle.isDefined(StyleConstants.Foreground))
                 assertNull(text.selectedText)
                 assertFalse(editor.selectionModel.hasSelection())
                 val button = controls.filterIsInstance<javax.swing.JButton>().single { it.text == "提问" }

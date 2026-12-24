@@ -24,6 +24,7 @@ internal object UnderstandingUiStyle {
         .firstNotNullOfOrNull { key -> colorOr(key)?.takeIf { it.alpha == 255 } }
         ?: JBColor(Color(0x3574F0), Color(0x548AF7))
     val graphSelection: Color get() = JBColor.namedColor("Lessplain.Graph.selection", 0x8060DB, 0x967BEF)
+    val detailTitleForeground: Color get() = JBColor.namedColor("Lessplain.Detail.titleForeground", 0x6040B7, 0xB9A8FF)
     val warning: Color get() = color(0xA86400, 0xD6AE58, "Component.warningFocusColor")
     val success: Color get() = color(0x278047, 0x5FAD65, "Lessplain.Graph.successForeground")
     val failure: Color get() = color(0xC02D3E, 0xDB5860, "Component.errorFocusColor")

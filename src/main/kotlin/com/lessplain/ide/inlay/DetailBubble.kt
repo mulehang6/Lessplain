@@ -12,6 +12,7 @@ import com.intellij.util.ui.UIUtil
 import com.lessplain.ide.uiRead
 import com.lessplain.model.NodeDetail
 import com.lessplain.ui.components.UnderstandingControlPainter
+import com.lessplain.ui.components.UnderstandingUiStyle
 import com.lessplain.ui.components.compactIconButton
 import java.awt.BorderLayout
 import java.awt.Dimension
@@ -49,6 +50,9 @@ internal class DetailBubble(
     private var measured = Dimension(1, 1)
     private var measuredViewportWidth = -1
     private val lifetime = Disposer.newDisposable("Lessplain source bubble")
+    private val back = reading.controls?.let { controls ->
+        compactIconButton(AllIcons.Actions.Back, "返回节点") { if (!closed) controls.exit() }
+    }
     private val preview = JTextPane().apply {
         isEditable = false
         font = UIUtil.getLabelFont()
@@ -57,10 +61,23 @@ internal class DetailBubble(
             override fun paint(graphics: java.awt.Graphics) = Unit
             override fun adjustVisibility(location: java.awt.Rectangle) = Unit
         }
-        val bold = SimpleAttributeSet().apply { StyleConstants.setBold(this, true) }
-        styledDocument.insertString(0, detail.title, bold)
+        styledDocument.insertString(0, detail.title, null)
         val body = detail.context.body.removePrefix(detail.title + "\n").trim()
-        if (body != detail.title) styledDocument.insertString(document.length, "\n$body", null)
+        if (body != detail.title) {
+            val regular = SimpleAttributeSet().apply { StyleConstants.setBold(this, false) }
+            styledDocument.insertString(document.length, "\n$body", regular)
+        }
+        val heading = SimpleAttributeSet().apply {
+            StyleConstants.setBold(this, true)
+            StyleConstants.setForeground(this, UnderstandingUiStyle.detailTitleForeground)
+        }
+        styledDocument.setCharacterAttributes(0, detail.title.length, heading, false)
+        val titleLayout = SimpleAttributeSet().apply {
+            StyleConstants.setAlignment(this, StyleConstants.ALIGN_CENTER)
+            // 左侧返回按钮占了一列，标题段在右侧留出同样的宽度。
+            StyleConstants.setRightIndent(this, (back?.preferredSize?.width ?: 0).toFloat())
+        }
+        styledDocument.setParagraphAttributes(0, detail.title.length, titleLayout, false)
         caretPosition = 0
     }
     private val card = object : JPanel(BorderLayout()) {
@@ -79,9 +96,6 @@ internal class DetailBubble(
                 g.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
             } finally { g.dispose() }
         }
-    }
-    private val back = reading.controls?.let { controls ->
-        compactIconButton(AllIcons.Actions.Back, "返回节点") { if (!closed) controls.exit() }
     }
     private val footer = JPanel(BorderLayout()).apply {
         isOpaque = false
