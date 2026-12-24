@@ -1,6 +1,8 @@
 package com.lessplain.mcp
 
 import com.google.gson.Gson
+import com.lessplain.storage.ExistingExpansion
+import com.lessplain.storage.expansions
 import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolCallResultContent
 import com.intellij.mcpserver.McpToolset
@@ -35,8 +37,14 @@ abstract class LessplainToolsSupport : McpToolset {
         buildJsonObject {
             put("ok", false)
             put("error", buildJsonObject {
-                put("code", (failure as? GraphInputProblem)?.code ?: "INVALID_STATE")
-                put("field", (failure as? GraphInputProblem)?.field ?: "")
+                if (failure is ExistingExpansion) {
+                    put("code", "ALREADY_EXISTS")
+                    put("field", "expandFrom")
+                    put("childId", failure.childId)
+                } else {
+                    put("code", (failure as? GraphInputProblem)?.code ?: "INVALID_STATE")
+                    put("field", (failure as? GraphInputProblem)?.field ?: "")
+                }
                 put("message", failure.message ?: "操作失败")
                 (failure as? GraphInputProblem)?.currentRevision?.let { put("currentRevision", it) }
             })
@@ -72,7 +80,8 @@ abstract class LessplainToolsSupport : McpToolset {
             anchors.mapValues { (_, anchor) -> sourceEvidenceMessage(resolveSourceInReadAction(service.project, anchor).located) }
         } else emptyMap()
         return mapOf("id" to record.id, "revision" to record.revision, "title" to (record.displayTitle ?: record.question),
-            "parentId" to record.parentId, "graph" to graph,
+            "parentId" to record.parentId, "graph" to graph, "expandFrom" to record.expandFrom,
+            "basis" to record.basis, "expansions" to service.expansions(record.id),
             "sources" to anchors.keys.map { id -> sourceResult(service.source(id), issues[id]) })
     }
 

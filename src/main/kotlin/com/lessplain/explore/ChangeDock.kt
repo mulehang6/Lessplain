@@ -11,6 +11,9 @@ import javax.swing.*
 
 /** 范围来自当前问题的证据集合。文件内其他改动可以检查，不能自动归属于某个图节点。 */
 internal fun ReadingDock.revisions(edit: Boolean = false) {
+    if (record.graph.evidenceByNode().values.all { it.isEmpty() }) {
+        return showContent(label("这张图没有可比较的源码依据。可进入源码子图核对，或让 Agent 比较两个版本。"))
+    }
     val last = comparison
     if (!edit && !last.isNullOrEmpty()) return changes(last)
     val root = project.basePath ?: return showContent(label("当前项目没有可用的 Git 工作目录"))

@@ -155,7 +155,7 @@ internal class DiagramRouteNavigation(
         if (pendingDirection == StepDirection.NEXT) edge.to else edge.from
 
     /** 外部源码反馈恢复前缀和后缀，不再次触发源码选择回调。 */
-    fun synchronize(nodeId: String, state: BrowseState?): Boolean {
+    fun synchronize(nodeId: String, state: BrowseState?, centerNode: Boolean = true): Boolean {
         if (!ready(nodeId)) return false
         if (nodeId == explorer.currentNodeId && state?.nodeId == nodeId &&
             (state.navigationState?.let { it == explorer.navigationState } ?: (state.staticPath == explorer.path))
@@ -167,7 +167,7 @@ internal class DiagramRouteNavigation(
         if (state?.nodeId == nodeId) explorer.restorePath(state.staticPath, nodeId, state.navigationState)
         else explorer.jumpTo(nodeId)
         if (previous == explorer.navigationState) return false
-        render(centerNode = true)
+        render(centerNode)
         return true
     }
 
@@ -224,7 +224,8 @@ internal class DiagramRouteNavigation(
         clearChoice()
         explorer.cancelIncoming()
         if (choosing) diagram.queueViewportSave()
-        if (!closed) render(centerNode = false)
+        // 切换到另一张图也会取消候选。没有待选项时不要重选节点或展开已折叠的分组。
+        if (choosing && !closed) render(centerNode = false)
     }
 
     fun cancel() = cancelChoice()

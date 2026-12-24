@@ -45,6 +45,10 @@ internal class RevisionDiff(private val root: Path) {
             .forEach { add(RevisionChoice(it.substringBefore('\t'), it.substringAfter('\t').take(96))) }
     }
 
+    /** 排除插件自身的数据库，避免首次建图就把工作区误判为有修改。 */
+    fun dirty(): Boolean = git("status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".")
+        .splitToSequence(0.toChar()).any { it.length > 3 && !it.substring(3).startsWith(prefix + ".idea/lessplain/") }
+
     fun resolve(ref: String): String {
         require(ref.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_./~^-]{0,199}")) ||
             ref.matches(Regex("""refs/(heads|remotes|tags)/[^\s:@^~?*\[\\]+"""))) { "请输入本地提交、分支或标签" }

@@ -38,9 +38,13 @@ internal class UnderstandingSelection(
         isSelected = { recordId, nodeId -> activeRecordId == recordId && activeNodeId == nodeId },
         selectNode = { record, nodeId -> select(record, nodeId) },
         showGraph = { record, ready ->
-            service.showRoot(record)
-            ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.show {
-                if (!project.isDisposed) ready()
+            if (record.expandFrom != null) {
+                service.openGraphReference(com.lessplain.storage.GraphReferenceTarget(record.id, activeNodeId), ready)
+            } else {
+                service.showRoot(record)
+                ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.show {
+                    if (!project.isDisposed) ready()
+                }
             }
         },
     )
@@ -203,6 +207,10 @@ internal class UnderstandingSelection(
         if (!readingChanged && selectionUnchanged && sourceLocationMessage == null && !(activateSource && navigateSource)) return
         if (validNode != null) {
             val node = record.graph.nodes.first { it.id == validNode }
+            if (node.kind == "concept") {
+                clear()
+                return
+            }
             val anchor = detail?.anchor ?: record.graph.sourceAnchor(node)
             if (anchor == null) {
                 sourceLocationMessage = "当前节点没有源码证据"

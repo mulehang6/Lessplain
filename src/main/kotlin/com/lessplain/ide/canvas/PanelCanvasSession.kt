@@ -49,13 +49,51 @@ internal fun loadPanelCanvas(repository: UnderstandingRepository, route: PanelCa
     }
     val root = lookup(route.rootId)
     if (root.parentId != null) throw ExpiredCanvasRoute()
-    var parent = root.id
-    return listOf(root) + route.layers.mapIndexed { index, layer ->
-        val record = lookup(layer.recordId)
-        val linked = if (index == 0) record.id == root.id else record.parentId == parent
-        if (!linked || record.graph.nodes.none { it.id == layer.nodeId }) throw ExpiredCanvasRoute()
-        parent = record.id
-        record
+    val path = mutableListOf(root)
+    var owner = root
+    var questionNode: String? = null
+    for (layer in route.layers) {
+        val parentId = layer.origin?.recordId ?: layer.recordId
+        val parent = if (questionNode == null) {
+            if (parentId != owner.id) throw ExpiredCanvasRoute()
+            owner
+        } else {
+            val answer = lookup(parentId)
+            if (answer.parentId != owner.id || answer.questionId == null ||
+                answer.contextToken?.let { repository.getContext(it).nodeId } != questionNode) throw ExpiredCanvasRoute()
+            answer
+        }
+        questionNode = layer.nodeId
+        owner = if (layer.origin != null) {
+            val child = lookup(layer.recordId)
+            val origin = layer.origin
+            val exists = when (origin.kind) {
+                "node" -> parent.graph.nodes.any { it.id == origin.id }
+                "edge" -> parent.graph.edges.any { it.id == origin.id }
+                else -> false
+            }
+            if (!exists || questionNode != null || child.expandFrom != origin || child.parentId != parent.id ||
+                parent.revision < origin.revision) throw ExpiredCanvasRoute()
+            child
+        } else {
+            if (parent.graph.nodes.none { it.id == questionNode }) throw ExpiredCanvasRoute()
+            parent
+        }
+        path += owner
+    }
+    return path
+}
+
+/** 只对失效的链接逐级回退。数据库故障交由原有错误处理流程报告。 */
+internal fun recoverPanelCanvas(repository: UnderstandingRepository, route: PanelCanvasRoute): List<UnderstandingRecord> {
+    var current = route
+    while (true) {
+        try {
+            return loadPanelCanvas(repository, current)
+        } catch (expired: ExpiredCanvasRoute) {
+            if (current.layers.isEmpty()) throw expired
+            current = current.copy(layers = current.layers.dropLast(1))
+        }
     }
 }
 

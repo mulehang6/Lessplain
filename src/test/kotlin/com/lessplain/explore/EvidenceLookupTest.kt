@@ -96,7 +96,7 @@ class EvidenceLookupTest {
             assertEquals("新标题", repo.recordHeaders("", 0, 1).items.single().title)
             repo.connect().use { db -> db.createStatement().use { stmt ->
                 stmt.executeQuery("SELECT data FROM review_notes").use { assertTrue(it.next()); assertEquals("review", it.getString(1)) }
-                stmt.executeQuery("PRAGMA user_version").use { assertTrue(it.next()); assertEquals(8, it.getInt(1)) }
+                stmt.executeQuery("PRAGMA user_version").use { assertTrue(it.next()); assertEquals(9, it.getInt(1)) }
             } }
             assertEquals(1, repo.databasePath.parent.listDirectoryEntries("*.before-v6-*.bak").size)
         }

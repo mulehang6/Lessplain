@@ -76,7 +76,7 @@ internal fun openRecordInEditor(
     val file = project.getService(UnderstandingService::class.java).editorFile(record, questionNodeId)
     if (file == replace) return
     val service = project.getService(UnderstandingService::class.java)
-    val hierarchyParent = if (replace == null && questionNodeId != null) {
+    val hierarchyParent = if (replace == null && (questionNodeId != null || record.expandFrom != null)) {
         val chain = mutableListOf<UnderstandingVirtualFile>()
         service.panelRootRecordId?.let { id ->
             service.storage.record(id)?.let { chain += service.editorFile(it) }

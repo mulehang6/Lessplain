@@ -83,6 +83,61 @@ class UnderstandingPanelTest {
         }
     }
 
+    @Test fun `ordinary edge expansion and back restore the previous diagram and its selected edge`() {
+        GraphMcpFixture("LessplainExpansionNavigation").use { fixture ->
+            val service = fixture.graphs
+            val graph = UnderstandingGraph(
+                listOf(GraphNode("a", "发布", "concept"), GraphNode("b", "同步", "concept")),
+                listOf(com.lessplain.model.GraphEdge("send", "a", "b", "data_flow")),
+            )
+            val root = service.core.present(4, "root", "概览", graph, "root")
+            val origin = com.lessplain.model.ExpansionRef(root.id, 1, "edge", "send")
+            val child = service.core.present(4, "child", "消息", graph, "expand", expandFrom = origin)
+            lateinit var panel: UnderstandingPanel
+            fixture.onEdt { uiRead { service.showRoot(root); panel = UnderstandingPanel(service) } }
+            try {
+                await(fixture) { panel.canvas?.diagram?.expansions?.edge("send")?.label == "进入连线子图" }
+                fixture.onEdt { uiRead {
+                    val diagram = panel.canvas!!.diagram
+                    diagram.setSize(640, 480)
+                    diagram.requestLayout()
+                } }
+                await(fixture) { panel.canvas?.diagram?.layoutReady == true }
+                fixture.onEdt { uiRead {
+                    val diagram = panel.canvas!!.diagram
+                    diagram.zoom = 1.15
+                    diagram.centerX = 234.0
+                    diagram.centerY = 345.0
+                    diagram.expansions.edge("send")!!.perform()
+                } }
+                await(fixture) { panel.canvas?.diagram?.record?.id == child.id }
+                fixture.onEdt { uiRead {
+                    assertEquals(origin, service.panelSession.load()?.layers?.single()?.origin)
+                    assertTrue(panel.canvas!!.back.isEnabled)
+                    panel.canvas!!.back.doClick(0)
+                } }
+                await(fixture) { panel.canvas?.diagram?.record?.id == root.id }
+                fixture.onEdt { uiRead {
+                    val diagram = panel.canvas!!.diagram
+                    diagram.setSize(640, 480)
+                    diagram.requestLayout()
+                } }
+                await(fixture) { panel.canvas?.diagram?.layoutReady == true }
+                fixture.onEdt {
+                    assertTrue(service.panelLayers.isEmpty())
+                    assertEquals(1.15, panel.canvas!!.diagram.zoom)
+                    assertEquals(234.0, panel.canvas!!.diagram.centerX)
+                    assertEquals(345.0, panel.canvas!!.diagram.centerY)
+                    assertEquals("send", panel.canvas!!.diagram.expansions.selectedEdge)
+                    val state = service.graphStates.get(com.lessplain.ide.canvas.GraphLayerKey(root.id))
+                    assertEquals(1.15, state.browse?.zoom)
+                    assertEquals(234.0, state.browse?.panX)
+                    assertEquals(345.0, state.browse?.panY)
+                }
+            } finally { fixture.onEdt { Disposer.dispose(panel) } }
+        }
+    }
+
     private fun sourceGraph(fixture: GraphMcpFixture): UnderstandingGraph {
         val code = "fun run(): Flow<Event> = TODO()"
         fixture.source(code)

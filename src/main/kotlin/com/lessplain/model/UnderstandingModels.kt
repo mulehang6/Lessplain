@@ -68,6 +68,7 @@ data class UnderstandingContext(
     val staticPath: List<String>,
     val createdAt: Long,
     val detail: DetailContext? = null,
+    val expandFrom: ExpansionRef? = null,
 )
 
 data class UnderstandingQuestion(
@@ -90,6 +91,8 @@ data class UnderstandingRecord(
     val graph: UnderstandingGraph,
     val createdAt: Long,
     val displayTitle: String? = null,
+    val expandFrom: ExpansionRef? = null,
+    val basis: GraphBasis? = null,
 )
 
 data class UnderstandingAnswer(

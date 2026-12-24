@@ -46,6 +46,10 @@ private fun UnderstandingDiagram.applyGraphState(state: GraphViewState, sharedNa
     setLayoutPreference(state.layoutPreference, persist = false)
 }
 
+/** 编辑器允许首帧之前显式设置缩放和中心位置。默认的空几何则没有可保存的视口。 */
+internal val UnderstandingDiagram.hasViewport: Boolean
+    get() = layoutReady || zoom != 1.0 || centerX != layout.bounds.centerX || centerY != layout.bounds.centerY
+
 internal fun saveGraphViewState(
     store: GraphViewStateStore,
     key: GraphLayerKey,
@@ -54,11 +58,31 @@ internal fun saveGraphViewState(
     nodeId: String?,
     navigationState: RouteNavigationState? = null,
 ) {
-    if (diagram.layers.perspective != null || diagram.layers.compactIds.isNotEmpty()) return
+    if (!diagram.hasViewport) {
+        // 切层可能早于首帧。保留已选路径，但不要用尚未排版的空画布覆盖视口或拖动位置。
+        store.update(key) { previous ->
+            val browse = (previous.browse ?: BrowseState(key.canvasId)).copy(
+                nodeId = nodeId, staticPath = path, navigationState = navigationState,
+            )
+            val state = if (diagram.nodePositions.isEmpty()) previous
+                else previous.withPositions(diagram.activeDirection, diagram.nodePositions)
+            state.copy(browse = browse, selectedEdge = diagram.expansions.selectedEdge)
+        }
+        return
+    }
     val center = diagram.details.originalCenter ?: diagram.center
     store.update(key) { previous ->
         val browse = BrowseState(key.canvasId, nodeId, path, diagram.details.originalZoom ?: diagram.zoom, center.x, center.y, true, navigationState)
-        previous.withPositions(diagram.activeDirection, diagram.nodePositions)
-            .withViewport(diagram.activeDirection, browse).copy(browse = browse)
+        val ordinary = diagram.layers.perspective == null && diagram.layers.compactIds.isEmpty()
+        val state = if (ordinary && (diagram.layoutReady || diagram.nodePositions.isNotEmpty())) {
+            previous.withPositions(diagram.activeDirection, diagram.nodePositions)
+        } else previous
+        state.withViewport(diagram.activeDirection, browse).copy(
+            browse = browse,
+            folded = diagram.layers.folded.toSet(),
+            selectedEdge = diagram.expansions.selectedEdge,
+            perspective = diagram.layers.mode.takeUnless { it == com.lessplain.diagram.CanvasLayers.DEFAULT_MODE },
+            semanticZoom = diagram.layers.semanticZoom,
+        )
     }
 }

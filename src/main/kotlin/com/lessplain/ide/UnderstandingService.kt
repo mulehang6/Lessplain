@@ -26,7 +26,6 @@ import com.lessplain.ide.canvas.PanelCanvasSession
 import com.lessplain.ide.canvas.PanelPage
 import com.lessplain.ide.canvas.UnderstandingContentActions
 import com.lessplain.ide.canvas.UnderstandingStorage
-import com.lessplain.ide.canvas.loadPanelCanvas
 import com.lessplain.ide.results.PendingResult
 import com.lessplain.ide.results.ResultInbox
 import com.lessplain.ide.results.ResultNotifications
@@ -133,14 +132,18 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         notifyChanged()
     }
 
-    internal fun showRoot(record: UnderstandingRecord, nodeId: String? = null) {
+    internal fun showRoot(record: UnderstandingRecord, nodeId: String? = null) =
+        showLocation(com.lessplain.ide.results.ResultLocation(record), nodeId)
+
+    private fun showLocation(location: com.lessplain.ide.results.ResultLocation, nodeId: String?) {
+        val record = location.record
         storage.remember(record)
         if (storage.record(record.id) == null) return
         panelSession.beginNavigation()
         panelRecordId = record.id
-        panelSession.remember(PanelCanvasRoute(record.id))
-        panelLayers = emptyList()
-        panelRootRecordId = null
+        panelSession.remember(PanelCanvasRoute(location.rootRecordId ?: record.id, location.layers))
+        panelLayers = location.layers
+        panelRootRecordId = location.rootRecordId
         panelFocusQuestionId = null
         panelAnswer = null
         previousLocation = null
@@ -151,16 +154,17 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         notifyChanged()
     }
 
-    internal fun openGraphReference(target: GraphReferenceTarget) {
+    internal fun openGraphReference(target: GraphReferenceTarget, ready: (() -> Unit)? = null) {
         val request = panelSession.beginNavigation()
         readBackground({
-            repository.getRecord(target.recordId).also { record ->
-                require(target.nodeId == null || record.graph.nodes.any { it.id == target.nodeId }) { "图节点已不存在" }
-            }
+            val record = repository.getRecord(target.recordId)
+            require(target.nodeId == null || record.graph.nodes.any { it.id == target.nodeId }) { "图节点已不存在" }
+            com.lessplain.ide.results.recordLocation(repository, record)
         }) { result ->
-            if (request == panelSession.navigationGeneration) result.onSuccess { record ->
-                showRoot(record, target.nodeId)
-                ToolWindowManager.getInstance(project).getToolWindow("Understanding")?.activate(null)
+            if (request == panelSession.navigationGeneration) result.onSuccess { location ->
+                showLocation(location, target.nodeId)
+                val window = ToolWindowManager.getInstance(project).getToolWindow("Understanding")
+                if (ready == null) window?.activate(null) else window?.show { ready() }
             }.onFailure { contentActions.notifyQuestionCopy(it.message ?: "无法打开图", true) }
         }
     }
@@ -311,7 +315,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         val target = selection.captureTarget
         val record = target?.let { repository.getRecord(it.recordId) }
         val node = record?.graph?.nodes?.firstOrNull { it.id == target.nodeId }
-        val source = node?.let { selectedAnchor(record, it, target) } ?: captureEditorAnchor(project)
+        val source = if (node != null) selectedAnchor(record, node, target) else captureEditorAnchor(project)
         val staticPath = record?.let {
             val browse = graphStates.get(GraphLayerKey(it.id)).browse ?: repository.getBrowseState(it.id)
             StaticExplorer(it.graph, browse?.staticPath.orEmpty(), browse?.nodeId, browse?.navigationState)
@@ -384,7 +388,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         val route = panelSession.load() ?: return
         if (panelRecordId != null || disposed) return
         val request = panelSession.navigationGeneration
-        readBackground({ loadPanelCanvas(repository, route).onEach { record ->
+        readBackground({ com.lessplain.ide.canvas.recoverPanelCanvas(repository, route).onEach { record ->
             storage.remember(record); storage.rememberBrowse(record.id, storage.loadBrowse(record.id))
         } }) { result ->
             if (request != panelSession.navigationGeneration || disposed || panelRecordId != null) return@readBackground
@@ -392,8 +396,12 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 if (records.any { storage.record(it.id) == null }) return@onSuccess
                 val displayed = records.last()
                 panelRecordId = displayed.id
-                panelLayers = route.layers
-                panelRootRecordId = route.rootId.takeIf { route.layers.isNotEmpty() }
+                panelLayers = route.layers.take(records.size - 1)
+                if (panelLayers != route.layers) {
+                    panelSession.remember(route.copy(layers = panelLayers))
+                    contentActions.notifyQuestionCopy("部分下层已失效，已返回上一级可用画布", true)
+                }
+                panelRootRecordId = route.rootId.takeIf { panelLayers.isNotEmpty() }
                 panelPage = PanelPage.CANVAS
                 select(displayed, navigateSource = false)
                 notifyChanged()

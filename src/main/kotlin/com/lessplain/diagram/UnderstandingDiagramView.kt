@@ -100,6 +100,7 @@ internal class UnderstandingDiagram(
     internal val endIds = record.graph.nodes.filter { "end" in it.flowRoles }.mapTo(hashSetOf()) { it.id }
     internal var hoveredNodeId: String? = null
     internal var hoveredAction: DiagramNodeAction? = null
+    internal val expansions = com.lessplain.diagram.binding.DiagramExpansions(this)
     internal val overlays = DiagramOverlayInteraction(this)
     internal var selectedNodeId = initialState?.nodeId ?: record.graph.nodes.firstOrNull()?.id
     internal var currentNodeId = selectedNodeId
@@ -126,7 +127,7 @@ internal class UnderstandingDiagram(
     private var viewportChanged: (() -> Unit)? = null
     private var stateSubscription: AutoCloseable? = null
 
-    internal val header = DiagramHeader(if (record.parentId == null || clusterSpecs.isEmpty()) record.displayTitle ?: record.question
+    internal val header = DiagramHeader(if (record.parentId == null || record.expandFrom != null || clusterSpecs.isEmpty()) record.displayTitle ?: record.question
         else "节点追问 · ${record.question}")
     internal val sourceStatus = DiagramSourceStatus()
     val jComponent: JComponent get() = this
@@ -281,10 +282,11 @@ internal class UnderstandingDiagram(
             if (details.place()) {
                 reframing = layoutBusy
                 initializedViewport = true
-            } else if (reframing) {
+            } else if (reframing && initializedViewport) {
                 reframing = false
                 if (!layers.restoreHeader(before)) currentNodeId?.let(::centerOnNode)
             } else if (!initializedViewport) {
+                reframing = false
                 if (width > 0 && height > 0) initializeViewport()
             } else {
                 directionViewports[activeDirection]?.let { restoreViewport(it, persist = false) }

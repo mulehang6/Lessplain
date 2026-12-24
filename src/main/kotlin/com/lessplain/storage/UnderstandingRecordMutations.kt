@@ -30,15 +30,24 @@ internal fun UnderstandingRepository.reviseRecordGraph(
     question: String,
     graph: UnderstandingGraph,
     clusterUpdate: ClusterUpdate,
+    basis: com.lessplain.model.GraphBasis? = null,
+    appendRegion: Boolean = false,
 ): UnderstandingRecord {
     val current = currentRecord(db, recordId)
     if (current.revision != expectedRevision) throw UnderstandingRevisionConflict(current.revision)
     requireInput(current.question == question, "修订不能更改原问题")
+    if (appendRegion) {
+        val merged = current.appendRegion(graph)
+        validateCitations(db, graph)
+        val revised = current.copy(revision = current.revision + 1, graph = merged, basis = basis ?: current.basis)
+        saveVersion(db, revised, current)
+        return revised
+    }
     val merged = graph.copy(clusters = when (clusterUpdate) {
         ClusterUpdate.Keep -> current.graph.clusters
         is ClusterUpdate.Replace -> clusterUpdate.clusters
     })
-    requireInput(current.parentId == null || merged.clusters.isEmpty(), "只有根理解图可以提交 clusters")
+    requireInput(current.parentId == null || current.expandFrom != null || merged.clusters.isEmpty(), "只有根理解图和普通子图可以提交 clusters")
     merged.validate()
     validateCitations(db, merged, current.graph)
     requireInput(graph.nodes.map { it.id } == current.graph.nodes.map { it.id }, "修订须保留节点 ID 与顺序")
@@ -46,7 +55,7 @@ internal fun UnderstandingRepository.reviseRecordGraph(
     requireInput(graph.edges.map { Triple(it.from, it.to, it.relation) } ==
         current.graph.edges.map { Triple(it.from, it.to, it.relation) }, "修订须保留节点关系")
     val revised = current.copy(revision = current.revision + 1,
-        graph = merged)
+        graph = merged, basis = basis ?: current.basis)
     saveVersion(db, revised, current)
     return revised
 }

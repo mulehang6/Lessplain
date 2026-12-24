@@ -9,6 +9,7 @@ import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.historyRows
 import com.lessplain.storage.questionRoots
+import com.lessplain.storage.recordRoots
 import com.lessplain.ide.results.PendingResult
 import com.lessplain.ui.history.HISTORY_PAGE_SIZE
 import com.lessplain.ui.history.HistoryPage
@@ -62,7 +63,7 @@ internal fun readUnderstandingPanelData(
         request.rootRecordId ?: if (request.layers.isEmpty()) displayed?.id else null
     val hierarchy = if (displayed != null && request.page != PanelPage.HISTORY)
         graphHierarchyEntries(repository, rootId, remember) else emptyList()
-    val initialBrowse = if (displayed != null && request.page == PanelPage.CANVAS && layer == null)
+    val initialBrowse = if (displayed != null && request.page == PanelPage.CANVAS && layer?.nodeId == null)
         repository.getBrowseState(displayed.id) else null
     val unread = if (request.page == PanelPage.HISTORY) historyUnreadResults(repository, history.map { it.id }.toSet(), pending) else emptyMap()
     val preview = if (request.page == PanelPage.HISTORY && request.historyPage == 0 &&
@@ -80,10 +81,11 @@ internal fun historyUnreadResults(
     repository: UnderstandingRepository, roots: Set<String>, pending: List<PendingResult>,
 ): Map<String, PendingResult> {
     if (pending.isEmpty() || roots.isEmpty()) return emptyMap()
+    val records = repository.recordRoots(pending.mapNotNullTo(hashSetOf()) { it.recordId })
     val parents = repository.questionRoots(pending.mapNotNullTo(hashSetOf()) { it.questionId })
     return buildMap {
         for (result in pending) {
-            val root = parents[result.questionId] ?: result.recordId ?: continue
+            val root = parents[result.questionId] ?: records[result.recordId] ?: result.recordId ?: continue
             if (root in roots && (get(root)?.createdAt ?: Long.MIN_VALUE) < result.createdAt) put(root, result)
         }
     }

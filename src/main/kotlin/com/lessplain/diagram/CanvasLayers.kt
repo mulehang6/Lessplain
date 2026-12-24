@@ -94,6 +94,16 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
         diagram.repaint()
     }
 
+    /** 首次排版前恢复语义分组和手动折叠，过滤已消失的分组。 */
+    fun restore(state: com.lessplain.ide.canvas.GraphViewState) {
+        state.perspective?.takeIf { it in modes }?.let(::regroup)
+        val groups = perspective ?: diagram.clusterSpecs
+        folded += groups.map { it.id }.filter { it in state.folded }
+        semanticZoom = state.semanticZoom
+        compactIds = folded.toSet()
+        if (compactIds.isNotEmpty()) diagram.requestLayout()
+    }
+
     fun reset() {
         clearFolds()
         updateLayout()

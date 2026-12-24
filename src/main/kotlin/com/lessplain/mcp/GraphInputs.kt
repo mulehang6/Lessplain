@@ -7,6 +7,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.model.SourceAnchor
 import com.lessplain.storage.sha256
+import com.lessplain.storage.expansions
 import java.nio.file.Path
 import javax.swing.SwingUtilities
 
@@ -42,6 +43,8 @@ class GraphInputs internal constructor(private val graph: UnderstandingService) 
             }
         }
     }
+
+    internal fun expansions(id: String) = graph.repository.expansions(id)
 
     fun context(id: String) = read(id, FrozenContext::class.java, "contextId")
     fun source(id: String) = sources.getOrPut(id) { read(id, FrozenSource::class.java, "sourceId") }

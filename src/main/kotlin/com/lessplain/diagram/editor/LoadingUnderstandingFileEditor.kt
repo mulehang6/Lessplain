@@ -194,20 +194,19 @@ private class UnderstandingEditorContent(
     init {
         val lineage = generateSequence(virtualFile) { it.parentFile }.toList().asReversed()
         val rootRecordId = lineage.first().recordId
-        val currentLayers = lineage.drop(1).mapNotNull { file ->
-            file.questionNodeId?.let { FollowUpLayer(file.recordId, it) }
+        val currentLayers = lineage.drop(1).map { file ->
+            FollowUpLayer(file.recordId, file.questionNodeId,
+                if (file.questionNodeId == null) service.storage.record(file.recordId)?.expandFrom else null)
         }
         hierarchyLoader = LatestBackgroundRead(service::readBackground) { loaded ->
             loaded.onSuccess { hierarchyEntries ->
-                builder.setHierarchy(hierarchyEntries.mapIndexed { index, entry ->
-                    DiagramHierarchyItem(entry.title, entry.depth, index, entry.layers == currentLayers)
-                }) { index ->
+                fun navigate(index: Int) {
                     hierarchyEntries.getOrNull(index)?.takeIf { it.layers != currentLayers }?.let { destination ->
                         val root = service.storage.record(rootRecordId) ?: return@let
                         var destinationFile = service.editorFile(root).apply { parentFile = null }
                         destination.layers.forEach { layer ->
                             val child = service.editorFile(
-                                service.storage.record(layer.recordId) ?: return@forEach,
+                                service.storage.record(layer.recordId) ?: return,
                                 layer.nodeId
                             )
                             child.parentFile = destinationFile
@@ -219,7 +218,10 @@ private class UnderstandingEditorContent(
                         }
                     }
                 }
-
+                builder.setHierarchy(hierarchyEntries.mapIndexed { index, entry ->
+                    DiagramHierarchyItem(entry.title, entry.depth, index, entry.layers == currentLayers)
+                }, ::navigate)
+                builder.expansions.bind(service, questionCanvas, hierarchyEntries, ::navigate)
             }
         }
         fun refreshHierarchy() = hierarchyLoader.request {

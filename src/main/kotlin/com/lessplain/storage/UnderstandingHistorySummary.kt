@@ -1,6 +1,9 @@
 package com.lessplain.storage
 
-internal data class UnderstandingHistorySummary(val pending: Int)
+import com.lessplain.model.GraphBasis
+import com.lessplain.model.summary
+
+internal data class UnderstandingHistorySummary(val pending: Int, val basisLabel: String? = null)
 internal data class UnderstandingHistoryRow(val record: RecordHeader, val summary: UnderstandingHistorySummary)
 
 /** 文件夹分页只读取根标题，按选出的 ID 递归统计本页。筛选时直接按匹配的根图分页。 */
@@ -57,7 +60,8 @@ internal fun UnderstandingRepository.historyRows(
             (SELECT count(*) FROM descendants d
                 JOIN contexts c ON json_extract(c.data, '$.recordId') = d.id
                 JOIN questions q ON q.context_token = c.token
-                WHERE d.root_id=p.id AND q.status='pending' AND json_extract(c.data, '$.nodeId') IS NOT NULL)
+                WHERE d.root_id=p.id AND q.status='pending' AND json_extract(c.data, '$.nodeId') IS NOT NULL),
+            p.created_at, json_extract(v.data, '$.basis')
         FROM page p JOIN record_versions v ON v.record_id=p.id AND v.revision=p.current_revision
         ORDER BY p.created_at DESC, p.id DESC
         """.trimIndent(),
@@ -74,7 +78,7 @@ internal fun UnderstandingRepository.historyRows(
         statement.executeQuery().use { rows -> buildList {
             while (rows.next()) add(UnderstandingHistoryRow(
                 RecordHeader(rows.getString(1), rows.getString(2), rows.getInt(3), null),
-                UnderstandingHistorySummary(rows.getInt(4)),
+                UnderstandingHistorySummary(rows.getInt(4), gson.fromJson(rows.getString(6), GraphBasis::class.java).summary(rows.getLong(5))),
             ))
         } }
     }
@@ -106,6 +110,20 @@ internal fun UnderstandingRepository.questionRoots(ids: Set<String>): Map<String
             SELECT p.id, r.id FROM path p JOIN records r ON r.id=p.record_id WHERE r.parent_id IS NULL
             """.trimIndent(),
         ).use { statement ->
+            statement.setString(1, gson.toJson(ids))
+            statement.executeQuery().use { rows -> buildMap { while (rows.next()) put(rows.getString(1), rows.getString(2)) } }
+        }
+    }
+}
+
+/** 普通子图没有问题 ID，按真实父链将未读结果归到根历史。 */
+internal fun UnderstandingRepository.recordRoots(ids: Set<String>): Map<String, String> {
+    if (ids.isEmpty()) return emptyMap()
+    return connect().use { db ->
+        db.prepareStatement("""WITH RECURSIVE path(id, ancestor) AS (
+            SELECT value,value FROM json_each(?)
+            UNION SELECT p.id, r.parent_id FROM path p JOIN records r ON r.id=p.ancestor WHERE r.parent_id IS NOT NULL
+        ) SELECT p.id, r.id FROM path p JOIN records r ON r.id=p.ancestor WHERE r.parent_id IS NULL""").use { statement ->
             statement.setString(1, gson.toJson(ids))
             statement.executeQuery().use { rows -> buildMap { while (rows.next()) put(rows.getString(1), rows.getString(2)) } }
         }

@@ -8,7 +8,12 @@ import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository
 
-internal data class FollowUpLayer(val recordId: String, val nodeId: String)
+/** recordId 始终指向展示记录。旧路由有 nodeId，普通子图直接展示记录本身。 */
+internal data class FollowUpLayer(
+    val recordId: String,
+    val nodeId: String?,
+    val origin: com.lessplain.model.ExpansionRef? = null,
+)
 
 internal data class SourceNode(val record: UnderstandingRecord, val nodeId: String)
 

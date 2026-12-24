@@ -14,7 +14,8 @@ internal fun UnderstandingDiagram.paintDiagram(graphics: Graphics, choicePhase: 
         pendingNoteCounts,
         startIds, endIds, highlightedEdgeIds, choiceTargets, choicePhase, copiedNodeId,
         animateFlow, flowPhase, overlays.titles, branchIds, draftNoteNodes,
-        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, detailNodes = details.nodes,
+        routeChoice.edgeIds, routeChoice.focusedEdgeId ?: layers.activeLink ?: expansions.selectedEdge, routeChoice.focusedNodeId, actionAvailability(), questionClusterIds = questionClusterIds, detailNodes = details.nodes,
+        expansionNodes = expansions.enabled, existingChildren = expansions.available,
         expanded = details.content(), moving = transition.frame != null || layout === manual.preview))
     if (!layoutReady || layoutFailure != null) {
         val message = layoutFailure?.let { "布局失败：$it（点击重试）" } ?: "正在排版…"
@@ -30,6 +31,7 @@ internal fun UnderstandingDiagram.diagramTooltip(event: java.awt.event.MouseEven
     clusterFoldAt(event.point)?.let { return "收起分组" }
     clusterQuestionAt(event.point)?.let { return "查看这个回答的原始提问" }
     clusterEditAt(event.point)?.let { return "编辑标题" }
+    expansionActionAt(event.point)?.let { return expansions.node(it)?.label }
     copyActionAt(event.point)?.let { return "复制" }
     questionActionAt(event.point)?.let { return "查看 ${questionCounts.getValue(it)} 个追问" }
     val id = hoveredNodeId ?: return null

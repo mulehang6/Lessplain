@@ -8,7 +8,7 @@ import java.awt.Graphics2D
 import java.awt.RenderingHints
 import javax.swing.UIManager
 
-internal enum class DiagramNodeAction { COPY, QUESTIONS, NOTE, DETAILS }
+internal enum class DiagramNodeAction { COPY, QUESTIONS, NOTE, DETAILS, EXPAND }
 
 internal data class DiagramActionAvailability(val copy: Boolean = true, val questions: Boolean = true, val openNote: Boolean = true, val addNote: Boolean = true)
 
@@ -42,6 +42,8 @@ internal data class DiagramPaintState(
     val actions: DiagramActionAvailability = DiagramActionAvailability(),
     val questionClusterIds: Set<String> = emptySet(),
     val detailNodes: Set<String> = emptySet(),
+    val expansionNodes: Set<String> = emptySet(),
+    val existingChildren: Set<String> = emptySet(),
     val moving: Boolean = false,
     val expanded: com.lessplain.diagram.detail.FanContent? = null,
 )
@@ -74,7 +76,8 @@ internal object DiagramCanvasPainter {
             DiagramNodePainter.paint(g, state.layout, state.currentNodeId, state.hoveredNodeId,
                 state.questionCounts, state.pendingNoteCounts, state.startIds, state.endIds, state.choiceTargets,
                 state.choicePhase, state.copiedNodeId, visible, state.branchIds, state.draftNoteNodes,
-                state.focusedChoiceNodeId, state.hoveredAction, state.actions, state.detailNodes, state.expanded)
+                state.focusedChoiceNodeId, state.hoveredAction, state.actions, state.detailNodes, state.expanded,
+                state.expansionNodes, state.existingChildren)
             paintActionTooltip(graphics, state)
         } finally {
             g.dispose()
@@ -87,12 +90,14 @@ internal object DiagramCanvasPainter {
         if (action == DiagramNodeAction.NOTE && (state.pendingNoteCounts[id] ?: 0) > 0) return
         val bounds = state.layout.nodes[id]?.bounds ?: return
         val actionBounds = when (action) {
+            DiagramNodeAction.EXPAND -> DiagramNodePainter.expansionBounds(bounds)
             DiagramNodeAction.COPY -> DiagramNodePainter.copyBounds(bounds)
             DiagramNodeAction.QUESTIONS -> DiagramNodePainter.questionBounds(bounds)
             DiagramNodeAction.NOTE -> DiagramNodePainter.noteBounds(bounds)
             DiagramNodeAction.DETAILS -> DiagramNodePainter.detailBounds(bounds)
         }
         val label = when (action) {
+            DiagramNodeAction.EXPAND -> if (id in state.existingChildren) "进入子图" else "复制展开请求"
             DiagramNodeAction.COPY -> "复制"
             DiagramNodeAction.QUESTIONS -> "查看 ${state.questionCounts[id] ?: 0} 个追问"
             DiagramNodeAction.DETAILS -> if (state.expanded?.node == id) "收起细节" else "展开细节"

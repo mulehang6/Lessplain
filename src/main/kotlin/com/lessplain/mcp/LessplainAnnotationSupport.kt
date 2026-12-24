@@ -24,7 +24,7 @@ abstract class LessplainAnnotationSupport : LessplainToolsSupport() {
                 val frozen = graphs.core.context(question.contextToken)
                 val context = importContext(inputs, frozen, question.text)
                 mapOf("id" to question.id, "questionId" to question.id, "kind" to "question", "feedbackEligible" to (frozen.nodeId != null),
-                    "status" to question.status, "text" to question.text, "materialId" to question.ownerRecordId, "context" to context,
+                    "status" to question.status, "text" to question.text, "materialId" to question.ownerRecordId, "context" to context, "graphContext" to frozen,
                     "answers" to graphs.repository.answersForQuestion(question.id))
             }
             page(items, questions.total, start) + ("sources" to annotationSources(items).map(inputs::source))

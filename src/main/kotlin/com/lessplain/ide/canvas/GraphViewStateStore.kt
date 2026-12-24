@@ -35,6 +35,10 @@ internal data class GraphViewState(
     val verticalPositions: Map<String, GraphNodePosition> = emptyMap(),
     val horizontalPositions: Map<String, GraphNodePosition> = emptyMap(),
     val stateVersion: Int = 2,
+    val folded: Set<String> = emptySet(),
+    val selectedEdge: String? = null,
+    val perspective: String? = null,
+    val semanticZoom: Boolean = false,
 ) {
     fun viewport(direction: LayoutDirection): BrowseState? =
         if (direction == LayoutDirection.VERTICAL) verticalViewport else horizontalViewport
@@ -78,6 +82,10 @@ internal class GraphViewStateStore(
             val legacy = !source.has("stateVersion")
             GraphViewState(
                 navigationPinned = state.navigationPinned,
+                folded = orDefault(state.folded, emptySet()),
+                selectedEdge = state.selectedEdge,
+                perspective = state.perspective,
+                semanticZoom = state.semanticZoom,
                 autoFollowNode = source.get("autoFollowNode")?.asBoolean ?: true,
                 flowEnabled = source.get("flowEnabled")?.asBoolean ?: true,
                 browse = browse,

@@ -36,8 +36,14 @@ internal fun bindDiagramSourceNavigation(
     fun sourceAt(nodeId: String): SourceNode? = canvas?.sources?.get(nodeId)
         ?: if (canvas == null) SourceNode(record, nodeId) else null
 
+    fun restoreLayer() {
+        val state = service.graphStates.get(key)
+        diagram.layers.restore(state)
+        diagram.expansions.selectedEdge = state.selectedEdge?.takeIf { id -> diagram.record.graph.edges.any { it.id == id } }
+    }
     val sourceFeedback = diagram.bindSourceLocationFeedback(service, ::sourceAt)
     if (explorer == null) {
+        restoreLayer()
         diagram.onViewportChanged { saveViewport() }
         return AutoCloseable {
             if (!closed) {
@@ -65,10 +71,10 @@ internal fun bindDiagramSourceNavigation(
                     nodeId = explorer.currentNodeId,
                     staticPath = explorer.path,
                     navigationState = explorer.navigationState,
-                    zoom = diagram.details.originalZoom ?: diagram.zoom,
-                    panX = center.x,
-                    panY = center.y,
-                    hasPan = true,
+                    zoom = if (diagram.hasViewport) diagram.details.originalZoom ?: diagram.zoom else previous.zoom,
+                    panX = if (diagram.hasViewport) center.x else previous.panX,
+                    panY = if (diagram.hasViewport) center.y else previous.panY,
+                    hasPan = diagram.hasViewport || previous.hasPan,
                 ),
             )
         }
@@ -88,6 +94,7 @@ internal fun bindDiagramSourceNavigation(
             )
         }
     }, isCurrent = ::isCurrentSource)
+    restoreLayer()
     val sourceSession = diagram.bindSourceNavigation(service, navigation, ::sourceAt)
     diagram.onViewportChanged { persist(saveRepository = false) }
     val sourceSelection = service.onSelectionChanged { recordId, nodeId ->

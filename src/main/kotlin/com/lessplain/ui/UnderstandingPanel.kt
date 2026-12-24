@@ -81,9 +81,9 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
             val data = readUnderstandingPanelData(service.repository, next, pending, service.storage::remember)
             listOfNotNull(data.history.preview, data.selected, data.displayed).forEach(service.storage::remember)
             data.displayed?.let { service.storage.rememberBrowse(it.id, data.initialBrowse ?: service.storage.loadBrowse(it.id)) }
-            val questionCanvas = next.layers.lastOrNull()?.let { layer ->
+            val questionCanvas = next.layers.lastOrNull()?.nodeId?.let { nodeId ->
                 data.displayed?.let { record ->
-                    buildQuestionCanvas(service.repository, record, layer.nodeId).also { canvas ->
+                    buildQuestionCanvas(service.repository, record, nodeId).also { canvas ->
                         canvas.sources.values.forEach { service.storage.remember(it.record) }
                     }
                 }
@@ -180,8 +180,12 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
 
     private fun selectTarget(record: UnderstandingRecord, nodeId: String?) {
         service.panelRecordId = record.id
-        service.select(record, nodeId,
-            navigateSource = !service.graphStates.get(GraphLayerKey(record.id, nodeId)).navigationPinned)
+        if (nodeId == null) service.resultInbox.pending().filter { it.recordId == record.id && it.questionId == null }
+            .forEach { service.resultInbox.markViewed(it.key) }
+        val saved = service.graphStates.get(GraphLayerKey(record.id, nodeId)).browse
+        service.select(record, nodeId ?: saved?.nodeId, navigateSource = false,
+            staticPath = saved?.staticPath.takeIf { nodeId == null },
+            navigationState = saved?.navigationState.takeIf { nodeId == null })
         service.notifyChanged()
     }
 

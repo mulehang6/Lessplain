@@ -12,19 +12,47 @@ import com.lessplain.storage.sha256
 
 class LessplainGraphTools : LessplainAnnotationSupport() {
     @McpTool(name = "lessplain_graph_create")
-    @McpDescription("创建理解图，省略 parentId 为根图。函数节点的 sourceId 只关注函数签名；调用与逻辑块节点关注完整片段。使用 source_resolve 取引用，同文件重名时扩大 context 消歧，focus 保持签名。")
+    @McpDescription("创建理解图，根图省略 parentId 和 expandFrom。仅 kind=concept 的概念节点无需源码，不可带定位或细讲。函数节点的 sourceId 只关注函数签名；调用与逻辑块节点关注完整片段。使用 source_resolve 取引用，同文件重名时扩大 context 消歧，focus 保持签名。")
     suspend fun graphCreate(
         @McpDescription("冻结上下文的 contextId。") contextId: String,
         @McpDescription("显示在图和历史记录中的标题。") title: String,
         @McpDescription("完整的节点、关系及可选证据和分组。节点的 detailFiles 是有序讲解文件，steps 为文件内的分支，body 在源码气泡显示。可用 evidenceId 指向本节点的证据。") graph: GraphInput,
-        @McpDescription("父理解图 ID，省略时创建根图。") parentId: String? = null,
+        @McpDescription("旧版父记录归属，不与普通展开同时使用。") parentId: String? = null,
+        @McpDescription("普通子图的父记录 recordId、revision、kind(node 或 edge) 和入口 id。") expandFrom: ExpansionRef? = null,
+        @McpDescription("指定 commit 或 comparison，省略时记录保存时的工作区。") basis: BasisInput? = null,
     ): McpToolCallResult = result {
         val inputs = inputs(); val graphs = graph()
-        val request = sha256(gson.toJson(listOf("graph_create", contextId, title, graph, parentId)))
+        requireInputField(parentId == null || expandFrom == null, "INVALID_INPUT", "expandFrom", "不能同时指定 parentId")
+        val request = sha256(gson.toJson(listOf("graph_create", contextId, title, graph, parentId) + listOfNotNull(expandFrom, basis)))
         val record = graphs.repository.replayGraphRequest(request) ?: run {
             val context = try { inputs.context(contextId) } catch (_: GraphInputProblem) { importContext(inputs, graphs.core.context(contextId)) }
-            graphs.core.present(UNDERSTANDING_SCHEMA_REVISION, request, context.question.ifBlank { title }, graph.toUnderstanding(inputs::anchor),
-                if (parentId == null) "root" else "explicit", context.graphContextToken, parentId = parentId, displayTitle = title)
+            val frozen = context.graphContextToken?.let(graphs.core::context)
+            requireInputField(frozen?.expandFrom == null || frozen.expandFrom == expandFrom,
+                "INVALID_INPUT", "expandFrom", "与复制的展开来源不一致")
+            val placement = when {
+                expandFrom != null -> "expand"
+                parentId != null -> "explicit"
+                else -> "root"
+            }
+            try {
+                if (expandFrom != null) {
+                    requireInputField(expandFrom.kind in setOf("node", "edge"), "INVALID_INPUT",
+                        "expandFrom.kind", "入口类型必须为 node 或 edge")
+                    requireInputField(graphs.repository.recordExists(expandFrom.recordId), "NOT_FOUND",
+                        "expandFrom.recordId", "父记录不存在")
+                    val parent = graphs.repository.getRecord(expandFrom.recordId)
+                    try {
+                        expandFrom.checkParent(parent)
+                    } catch (failure: UnderstandingInputException) {
+                        throw GraphInputProblem("NOT_FOUND", "expandFrom.id", failure.message ?: "展开入口不存在")
+                    }
+                }
+                graphs.core.present(UNDERSTANDING_SCHEMA_REVISION, request, context.question.ifBlank { title },
+                    graph.toUnderstanding(inputs::anchor), placement, context.graphContextToken, parentId = parentId,
+                    displayTitle = title, expandFrom = expandFrom, basis = sampleBasis(inputs.project, basis))
+            } catch (conflict: UnderstandingRevisionConflict) {
+                throw GraphInputProblem("REVISION_CONFLICT", "expandFrom.revision", "父图已更新", conflict.currentRevision)
+            }
         }
         graphs.resultSaved(recordId = record.id, questionId = record.questionId, revision = record.revision)
         graphResult(inputs, record)
@@ -43,6 +71,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
         "evidence" -> result {
             val record = graph().repository.getRecord(requireNotNull(id))
             val node = record.graph.nodes.single { it.id == query }
+            requireInputField(node.kind != "concept", "NO_EVIDENCE", "query", "概念节点没有源码依据")
             val material = requireNotNull(com.lessplain.explore.inspectMaterial(project(), record, node))
             require(material.reason == null) { material.state }
             val sources = inputs()
@@ -63,21 +92,24 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     }
 
     @McpTool(name = "lessplain_graph_update")
-    @McpDescription("每次提交一项：修订图、回答图侧问题，或消费明确指定的反馈。修订保留节点和连线身份。")
+    @McpDescription("每次提交一项：修订图、在普通子图追加独立分组、回答图侧问题，或消费明确指定的反馈。修订保留节点和连线身份。")
     suspend fun update(
         @McpDescription("修订图的 ID。") id: String? = null,
         @McpDescription("修订图使用的当前版本。") expectedRevision: Int? = null,
         @McpDescription("修订后的完整图。函数节点只锚定签名，调用或逻辑块节点锚定完整片段。") graph: GraphInput? = null,
+        @McpDescription("只传普通子图新增的独立区域，必须有 clusters，不能连接旧节点。与 graph 互斥。") appendRegion: GraphInput? = null,
         @McpDescription("回答图侧问题，包含 questionId 和 markdown，可附 materialId。") answer: LessplainAnswerInput? = null,
         @McpDescription("明确指定要消费的缺陷反馈 ID。") feedbackIds: List<String>? = null,
+        @McpDescription("仅修订图时指定分析版本，省略时记录当前工作区。") basis: BasisInput? = null,
     ): McpToolCallResult {
-        if (listOf(graph, answer, feedbackIds).count { it != null } != 1) {
-            return invalid("update", "每次指定 graph、answer 或 feedbackIds 之一")
+        if (listOf(graph, appendRegion, answer, feedbackIds).count { it != null } != 1) {
+            return invalid("update", "每次指定 graph、appendRegion、answer 或 feedbackIds 之一")
         }
-        if (graph != null) {
+        if (graph != null || appendRegion != null) {
             if (id.isNullOrBlank() || expectedRevision == null) return invalid("id", "修订图需要 id 和 expectedRevision")
-            return revise(id, expectedRevision, graph)
+            return revise(id, expectedRevision, graph ?: requireNotNull(appendRegion), basis, appendRegion != null)
         }
+        if (basis != null) return invalid("basis", "只有修订图可指定版本")
         if (id != null || expectedRevision != null) return invalid("id", "答复和反馈只使用问题或反馈 ID")
         if (answer != null) return answerGraph(answer)
         if (feedbackIds.isNullOrEmpty()) return invalid("feedbackIds", "至少指定一条反馈")
@@ -96,16 +128,21 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
         mapOf("id" to id, "deleted" to true)
     }
 
-    private suspend fun revise(id: String, expectedRevision: Int, graph: GraphInput): McpToolCallResult =
+    private suspend fun revise(id: String, expectedRevision: Int, graph: GraphInput, basis: BasisInput?, append: Boolean): McpToolCallResult =
         result {
         val inputs = inputs(); val graphs = graph()
         val repository = graphs.repository
-        val request = sha256(gson.toJson(listOf("graph_revise", id, expectedRevision, graph)))
+        val request = sha256(gson.toJson(listOf(if (append) "graph_append" else "graph_revise", id, expectedRevision, graph) + listOfNotNull(basis)))
         val record = repository.replayGraphRequest(request) ?: run {
             val baseline = repository.getRecordVersion(id, expectedRevision) ?: repository.getRecord(id)
+            if (append) {
+                requireInputField(baseline.expandFrom != null && graph.clusters.isNotEmpty(), "INVALID_INPUT",
+                    "appendRegion", "请选择普通子图，并为新增内容提供独立分组")
+            }
             val value = graph.toUnderstanding(inputs::anchor)
             try {
-                graphs.core.revise(UNDERSTANDING_SCHEMA_REVISION, request, baseline.question, value, id, expectedRevision, ClusterUpdate.Replace(value.clusters))
+                graphs.core.revise(UNDERSTANDING_SCHEMA_REVISION, request, baseline.question, value, id, expectedRevision, ClusterUpdate.Replace(value.clusters),
+                    sampleBasis(inputs.project, basis), appendRegion = append)
             } catch (conflict: UnderstandingRevisionConflict) {
                 throw GraphInputProblem("REVISION_CONFLICT", "expectedRevision", "图已更新", conflict.currentRevision)
             }

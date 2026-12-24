@@ -56,7 +56,7 @@ internal class PanelCanvasView(
         { canvas?.clusterSources?.get(it) }, titleRecord = record.takeIf { canvas == null },
         draftHost = CanvasDraftHost(graphKey, editor = false))
     private val questions = diagram.onQuestionBadgeClicked { id -> source(id)?.let { onQuestions(it.record, it.nodeId) } }
-    private val back = JButton("‹ 返回")
+    internal val back = JButton("‹ 返回")
     private val previous = JButton()
     private val controls = JPanel().apply {
         isOpaque = false
@@ -126,6 +126,7 @@ internal class PanelCanvasView(
         canReturn: Boolean, returnLabel: String, navigate: (Int) -> Unit, returnPrevious: () -> Unit) {
         this.navigate = navigate
         this.returnPrevious = returnPrevious
+        diagram.expansions.bind(service, canvas, entries, navigate)
         diagram.setHierarchy(entries.mapIndexed { index, entry ->
             DiagramHierarchyItem(entry.title, entry.depth, index, entry.layers == layers)
         }, onNavigate = navigate)

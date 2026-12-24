@@ -27,6 +27,9 @@ internal object DiagramNodePainter {
     fun noteBounds(node: Rectangle2D.Double): Rectangle2D.Double =
         Rectangle2D.Double(node.maxX - 20, node.y - 14, 28.0, 28.0)
 
+    fun expansionBounds(node: Rectangle2D.Double): Rectangle2D.Double =
+        Rectangle2D.Double(node.maxX - 20, node.maxY - 14, 28.0, 28.0)
+
     fun detailBounds(node: Rectangle2D.Double): Rectangle2D.Double =
         Rectangle2D.Double(node.x + 8, node.y - 14, 28.0, 28.0)
 
@@ -50,6 +53,8 @@ internal object DiagramNodePainter {
         actions: DiagramActionAvailability = DiagramActionAvailability(),
         detailNodes: Set<String> = emptySet(),
         expanded: com.lessplain.diagram.detail.FanContent? = null,
+        expansionNodes: Set<String> = emptySet(),
+        existingChildren: Set<String> = emptySet(),
     ) {
         expanded?.paint(g)
         val defaultFont = DiagramTextMetrics.font()
@@ -124,6 +129,11 @@ internal object DiagramNodePainter {
                     paintAction(g, questionBounds(bounds), GraphControlIconKind.QUESTIONS,
                         hoveredAction == DiagramNodeAction.QUESTIONS)
                 }
+            }
+            if (id in existingChildren || (id == hovered && id in expansionNodes)) {
+                paintAction(g, expansionBounds(bounds),
+                    if (id in existingChildren) GraphControlIconKind.SUBGRAPH else GraphControlIconKind.REQUEST,
+                    id == hovered && hoveredAction == DiagramNodeAction.EXPAND)
             }
             val hasNote = (pendingNoteCounts[id] ?: 0) > 0 || id in draftNoteNodes
             if (hasNote && actions.openNote || !hasNote && id == hovered && actions.addNote) {

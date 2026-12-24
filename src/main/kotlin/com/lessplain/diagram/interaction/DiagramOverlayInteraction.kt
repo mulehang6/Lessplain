@@ -64,7 +64,7 @@ internal fun UnderstandingDiagram.showNodeMenu(nodeId: String, point: Point) {
         NativeMenuItem(if (details.node == nodeId) "收起细节" else "展开细节", nodeId in details.nodes) {
             details.open(nodeId)
         },
-        NativeMenuItem("查证据", layers.openEvidence != null) { layers.openEvidence?.invoke(nodeId) },
+        NativeMenuItem("查证据", layers.openEvidence != null && record.graph.nodes.none { it.id == nodeId && it.kind == "concept" }) { layers.openEvidence?.invoke(nodeId) },
         NativeMenuItem("重命名节点", renameNodeCallbacks.isNotEmpty()) { renameNodeCallbacks.toList().forEach { it(nodeId) } },
-    ).filter { it.enabled }, point)
+    ).filter { it.enabled } + listOfNotNull(expansions.node(nodeId)), point)
 }

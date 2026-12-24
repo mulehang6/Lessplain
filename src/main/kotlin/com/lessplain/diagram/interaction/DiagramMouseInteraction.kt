@@ -37,7 +37,7 @@ internal class DiagramMouseInteraction(
         }
         diagram.requestFocusInWindow()
         diagram.overlays.pressed(event.point)
-        if (diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
+        if (diagram.expansionActionAt(event.point) == null && diagram.copyActionAt(event.point) == null && diagram.questionActionAt(event.point) == null &&
             diagram.noteActionAt(event.point) == null && diagram.detailActionAt(event.point) == null) {
             if (diagram.layers.perspective == null && diagram.details.node == null && diagram.layers.compactIds.isEmpty())
                 draggedNodeId = diagram.draggableNodeAt(event.point)
@@ -75,6 +75,7 @@ internal class DiagramMouseInteraction(
         }
         if (event.button == MouseEvent.BUTTON1 && diagram.retryFailedLayout()) return
         if (event.button == MouseEvent.BUTTON1 && !panning && !dragged) {
+            val expansion = diagram.expansionActionAt(event.point)
             val copyNode = diagram.copyActionAt(event.point)
             val questionNode = diagram.questionActionAt(event.point)
             val noteNode = diagram.noteActionAt(event.point)
@@ -85,6 +86,7 @@ internal class DiagramMouseInteraction(
             if (fold != null) diagram.layers.fold(fold)
             else if (origin != null) diagram.originCallbacks.toList().forEach { it(origin) }
             else if (titleEdit != null) diagram.titleCallbacks.toList().forEach { it(titleEdit) }
+            else if (expansion != null) diagram.expansions.node(expansion)?.perform?.invoke()
             else if (noteNode != null) {
                 if (diagram.hasNodeNote(noteNode)) {
                     diagram.noteCallbacks.toList().forEach { it(noteNode, diagram, event.point) }
@@ -100,6 +102,10 @@ internal class DiagramMouseInteraction(
                 val edge = diagram.candidateEdgeAt(event.point)
                 if (edge != null) diagram.routeNavigation?.selectCandidateEdge(edge)
                 else if (node != null) diagram.selectUnderstandingNode(node, notify = true)
+                else if (diagram.routeChoice.edgeIds.isEmpty() && diagram.edgeLabelCallbacks.isEmpty()) {
+                    diagram.edgeAt(event.point)?.takeIf { diagram.expansions.edge(it.id) != null }
+                        ?.let { edgeMenu(it, event.point) }
+                }
             }
         }
         previousDragPoint = null
@@ -142,6 +148,7 @@ internal class DiagramMouseInteraction(
             else null
         diagram.hoveredNodeId = hover
         diagram.hoveredAction = when {
+            diagram.expansionActionAt(event.point) != null -> DiagramNodeAction.EXPAND
             diagram.copyActionAt(event.point) != null -> DiagramNodeAction.COPY
             diagram.questionActionAt(event.point) != null -> DiagramNodeAction.QUESTIONS
             diagram.noteActionAt(event.point) != null -> DiagramNodeAction.NOTE

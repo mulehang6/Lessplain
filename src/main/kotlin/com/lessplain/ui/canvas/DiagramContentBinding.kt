@@ -11,6 +11,7 @@ import com.lessplain.ide.canvas.CanvasDraftHost
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.inlay.DetailControls
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.model.summary
 
 internal fun UnderstandingDiagram.bindContentActions(
     service: UnderstandingService,
@@ -21,6 +22,11 @@ internal fun UnderstandingDiagram.bindContentActions(
     onStaleSource: () -> Unit = {},
     draftHost: CanvasDraftHost = CanvasDraftHost(GraphLayerKey(recordId), editor = false),
 ): AutoCloseable {
+    titleRecord?.let {
+        val title = it.displayTitle ?: it.question
+        val info = it.basis.summary(it.createdAt)
+        header.label.toolTipText = com.intellij.openapi.util.text.HtmlChunk.text("$title · $info").toString()
+    }
     val actions = service.contentActions
     actions.attachCanvas(this, draftHost)
     val subscriptions = listOf(

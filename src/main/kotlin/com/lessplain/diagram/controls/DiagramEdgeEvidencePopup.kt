@@ -14,7 +14,12 @@ import java.awt.Point
 
 /** 右键查看只读依据，不触发节点选择和阅读路径变更。 */
 internal fun UnderstandingDiagram.showEdgeMenu(edge: GraphEdge, point: Point) {
-    showNativeMenu(this, listOf(NativeMenuItem("查看依据") { showEdgeEvidence(edge, point) }), point)
+    expansions.selectedEdge = edge.id
+    repaint()
+    showNativeMenu(this, listOfNotNull(
+        NativeMenuItem("查看依据") { showEdgeEvidence(edge, point) },
+        expansions.edge(edge.id),
+    ), point)
 }
 
 internal fun UnderstandingDiagram.showEdgeEvidence(edge: GraphEdge, point: Point) {

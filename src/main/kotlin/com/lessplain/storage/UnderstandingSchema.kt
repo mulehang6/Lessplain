@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
 
-private const val DATABASE_SCHEMA_VERSION = 8
+private const val DATABASE_SCHEMA_VERSION = 9
 
 /** 在独占写锁内备份并升级旧数据库，再提交已校验的表结构。 */
 internal fun initializeUnderstandingSchema(databasePath: Path, connect: () -> Connection) {
@@ -29,6 +29,10 @@ internal fun initializeUnderstandingSchema(databasePath: Path, connect: () -> Co
                 statement.execute("DROP TABLE IF EXISTS source_lookup")
                 understandingTables.forEach { statement.execute(it) }
                 verifySchema(db)
+                // 每张图的首版不可变。直接约束版本数据，免去额外映射表和删除同步。
+                statement.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_expansion_entry ON record_versions(
+                    json_extract(data,'$.parentId'), json_extract(data,'$.expandFrom.kind'), json_extract(data,'$.expandFrom.id')
+                ) WHERE revision=1 AND json_extract(data,'$.expandFrom') IS NOT NULL""")
                 for (index in understandingIndexes) statement.execute("CREATE INDEX IF NOT EXISTS $index")
                 if (existing) backfillSources(db)
                 statement.execute("PRAGMA user_version=$DATABASE_SCHEMA_VERSION")

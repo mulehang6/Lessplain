@@ -45,7 +45,10 @@ class RevisionDiffTest {
         assertEquals(setOf(git.resolve("HEAD~1"), git.resolve("HEAD")), sameName.map { git.resolve(it.ref) }.toSet())
         assertTrue(options.any { it.description == "after" && it.ref == git.resolve("HEAD") })
         assertFailsWith<IllegalArgumentException> { git.resolve("--help") }
-        val changes = git.compare(graph, "HEAD~1", "HEAD")
+        val overview = UnderstandingGraph(listOf(GraphNode("concept", "调整费率", "concept")), emptyList())
+        assertTrue(git.compare(overview, "HEAD~1", "HEAD").isEmpty())
+        val mixed = graph.copy(nodes = overview.nodes + graph.nodes)
+        val changes = git.compare(mixed, "HEAD~1", "HEAD")
         assertEquals(listOf(newPath, oldPath), changes.map { it.file.path })
         assertEquals(listOf(listOf(newPath), listOf(oldPath)), changes.map { it.nodes })
         assertEquals("", changes.first().file.before)

@@ -16,7 +16,7 @@ internal class MaterialDeletionConfirmation(
 
     val isOpen: Boolean get() = session.isOpen
 
-    fun show(id: String, title: String, kind: String = "理解图", description: String = "永久删除这张理解图及其全部追问和回答？此操作无法撤销。") {
+    fun show(id: String, title: String, kind: String = "理解图", description: String = "永久删除这张理解图、全部子图和相关问答？此操作无法撤销。") {
         if (!project.isDisposed && WindowManager.getInstance().getFrame(project) != null)
             session.show(id, title, kind, description)
     }
@@ -39,7 +39,7 @@ internal class DeleteRecordSession(
     private var disposed = false
     val isOpen: Boolean get() = state != null
 
-    fun show(recordId: String, title: String, kind: String = "理解图", description: String = "永久删除这张理解图及其全部追问和回答？此操作无法撤销。") {
+    fun show(recordId: String, title: String, kind: String = "理解图", description: String = "永久删除这张理解图、全部子图和相关问答？此操作无法撤销。") {
         if (disposed) return
         dismiss()
         val current = DeleteRecordState(recordId, title, kind, description)

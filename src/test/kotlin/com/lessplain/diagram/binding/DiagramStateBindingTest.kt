@@ -23,6 +23,25 @@ class DiagramStateBindingTest {
         UnderstandingGraph(listOf(GraphNode("a", "A")), emptyList()), 0)
 
     @Test
+    fun `closing before layout preserves the viewport and saves the selected node`() {
+        SwingUtilities.invokeAndWait {
+            val values = mutableMapOf<String, String>()
+            val store = GraphViewStateStore(values::get) { key, value -> values[key] = value }
+            val key = GraphLayerKey(record.id)
+            val prior = BrowseState(record.id, zoom = 1.2, panX = 240.0, panY = 110.0, hasPan = true)
+            store.update(key) { it.copy(browse = prior, verticalViewport = prior) }
+            val diagram = createUnderstandingDiagram(record)
+            try {
+                diagram.requestLayout()
+                assertFalse(diagram.layoutReady)
+                saveGraphViewState(store, key, diagram, emptyList(), "a")
+                assertEquals(prior.copy(nodeId = "a"), store.get(key).browse)
+                assertEquals(prior, store.get(key).verticalViewport)
+            } finally { diagram.dispose() }
+        }
+    }
+
+    @Test
     fun `two live canvases apply zoom and pan in both directions without writing feedback`() {
         SwingUtilities.invokeAndWait {
             val values = mutableMapOf<String, String>()

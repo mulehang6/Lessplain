@@ -33,7 +33,7 @@ internal fun loadResultLocation(repository: UnderstandingRepository, result: Pen
                 val parentQuestion = owner.questionId?.let(repository::getQuestion)
                 parentQuestion?.let { repository.getContext(it.contextToken).nodeId }?.let { FollowUpLayer(parentId, it) }
             }
-            val path = parent?.let { layer -> graphHierarchyEntries(repository, root.id).firstOrNull { it.layers.lastOrNull() == layer }?.layers }
+            val path = if (owner.expandFrom != null) recordLocation(repository, owner).layers else parent?.let { layer -> graphHierarchyEntries(repository, root.id).firstOrNull { it.layers.lastOrNull() == layer }?.layers }
                 .orEmpty()
             val answer = if (openAnswer) repository.answersForQuestion(question.id)
                 .let { answers -> answers.firstOrNull { "answer:${it.id}" == result.key } ?: answers.lastOrNull() }
@@ -44,5 +44,17 @@ internal fun loadResultLocation(repository: UnderstandingRepository, result: Pen
         val entry = graphHierarchyEntries(repository, root.id).firstOrNull { it.layers.lastOrNull() == layer }
         return ResultLocation(owner, root.id, entry?.layers ?: listOf(layer), question.id)
     }
-    return result.recordId?.let { ResultLocation(repository.getRecord(it)) }
+    return result.recordId?.let { recordLocation(repository, repository.getRecord(it)) }
+}
+
+/** 由历史、原生 Diff 或通知直达下层时仍保留返回路径。 */
+internal fun recordLocation(repository: UnderstandingRepository, record: UnderstandingRecord): ResultLocation {
+    if (record.expandFrom == null) return ResultLocation(record)
+    var root = record
+    val seen = hashSetOf<String>()
+    while (root.parentId != null && seen.add(root.id)) root = repository.getRecord(requireNotNull(root.parentId))
+    val path = graphHierarchyEntries(repository, root.id).single {
+        it.layers.lastOrNull() == FollowUpLayer(record.id, null, record.expandFrom)
+    }
+    return ResultLocation(record, root.id, path.layers)
 }

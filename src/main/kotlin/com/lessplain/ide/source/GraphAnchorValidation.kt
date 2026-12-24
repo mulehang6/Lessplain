@@ -23,7 +23,7 @@ internal fun validateGraphAnchors(
     val errors = mutableListOf<String>()
     val snapshots = mutableMapOf<String, AnchorSourceSnapshot?>()
     val evidenceIds = graph.evidence.mapTo(hashSetOf()) { it.id }
-    graph.nodes.filter { it.kind != "placeholder" && it.anchor == null &&
+    graph.nodes.filter { it.kind != "placeholder" && it.kind != "concept" && it.anchor == null &&
         it.evidenceIds.none(evidenceIds::contains) }.forEach {
         errors += "nodes[" + it.id + "]：缺少可定位的锚点或证据"
     }

@@ -38,6 +38,10 @@ fun UnderstandingGraph.validate(validateAnchors: Boolean = true) {
         requireInput(node.flowRoles.all { it in flowRoles }, "节点 ${node.id} 起止角色无效")
         requireInput(node.endOutcome == null || node.endOutcome in outcomes, "节点 ${node.id} 结束结果无效")
         requireInput(node.endOutcome == null || "end" in node.flowRoles, "节点 ${node.id} 结束结果需要 end 角色")
+        if (node.kind == "concept") {
+            requireInput(node.anchor == null && node.citation == null && node.evidenceIds.isEmpty() &&
+                node.detailFiles.isNullOrEmpty(), "概念节点 ${node.id} 不能带源码、证据、引用或细讲")
+        }
         node.validateDetailFiles()
         requireInput(node.label.isNotBlank(), "节点 ${node.id} 缺少标签")
         if (validateAnchors) node.anchor?.validate()

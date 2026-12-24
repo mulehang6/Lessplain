@@ -18,7 +18,7 @@ internal fun GraphLayoutPreference.directionFor(width: Int): LayoutDirection = w
 }
 
 internal fun UnderstandingRecord.rootClusters(): List<DiagramCluster> =
-    if (parentId != null) emptyList() else graph.clusters.map {
+    if (parentId != null && expandFrom == null) emptyList() else graph.clusters.map {
         DiagramCluster(it.id, (it.parents.orEmpty() + it.title).joinToString("  ›  "), it.nodeIds.toSet())
     }
 

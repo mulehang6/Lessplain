@@ -50,6 +50,7 @@ internal fun UnderstandingDiagram.hoverNodeAt(point: Point): String? {
     val padding = 9.0 / zoom
     val actionEnd = 40.0
     val actionTop = 20.0
+    expansionActionAt(point)?.let { return it }
     detailActionAt(point)?.let { return it }
     hoveredNodeId?.let { id ->
         (transition.frame ?: layout).nodes[id]?.bounds?.takeUnless { it.isEmpty }?.let { bounds ->
@@ -63,6 +64,17 @@ internal fun UnderstandingDiagram.hoverNodeAt(point: Point): String? {
         world.x >= bounds.x - padding && world.x <= bounds.maxX + padding &&
             world.y >= bounds.y - padding && world.y <= bounds.maxY + padding
     }?.node?.id
+}
+
+/** 已生成的入口无需先悬停。空入口只在实际显示时接受点击。 */
+internal fun UnderstandingDiagram.expansionActionAt(point: Point): String? {
+    val world = screenToWorld(point)
+    fun matches(id: String): Boolean {
+        val box = (transition.frame ?: layout).nodes[id]?.bounds ?: return false
+        return !box.isEmpty && DiagramNodePainter.expansionBounds(box).contains(world)
+    }
+    return hoveredNodeId?.takeIf { it in expansions.enabled && matches(it) }
+        ?: expansions.available.firstOrNull(::matches)
 }
 
 internal fun UnderstandingDiagram.copyActionAt(point: Point): String? {

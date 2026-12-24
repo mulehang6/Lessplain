@@ -37,6 +37,7 @@ internal data class RecordListItem(
     val folder: String? = null,
     val childCount: Int = 0,
     val label: String = title,
+    val basisLabel: String? = null,
 )
 
 /** 历史和最近共用准确命中的原生列表；右键菜单是唯一删除入口。 */
@@ -54,7 +55,10 @@ internal class RecordListPanel(private val service: UnderstandingService, allowD
             val index = super.locationToIndex(location)
             return index.takeIf { it >= 0 && getCellBounds(it, it)?.contains(location) == true } ?: -1
         }
-        override fun getToolTipText(event: MouseEvent): String? = locationToIndex(event.point).takeIf { it >= 0 }?.let { model.getElementAt(it).title }
+        override fun getToolTipText(event: MouseEvent): String? = locationToIndex(event.point).takeIf { it >= 0 }?.let {
+            val row = model.getElementAt(it)
+            listOfNotNull(row.title, row.basisLabel).joinToString(" · ")
+        }
     }
     private val fonts = CanvasUiFonts(listOf(list)) { list.fixedCellHeight = UIUtil.getLabelFont().size + JBUI.scale(22); list.revalidate(); list.repaint() }
     init {
@@ -132,7 +136,7 @@ internal class RecordListPanel(private val service: UnderstandingService, allowD
         page: HistoryFolderPage = HistoryFolderPage(),
     ) {
         folders = page
-        rows = values.map { RecordListItem(it.id, it.title, it.id, unread[it.id], summaries[it.id]?.pending ?: 0) }
+        rows = values.map { RecordListItem(it.id, it.title, it.id, unread[it.id], summaries[it.id]?.pending ?: 0, basisLabel = summaries[it.id]?.basisLabel) }
         refresh()
     }
 

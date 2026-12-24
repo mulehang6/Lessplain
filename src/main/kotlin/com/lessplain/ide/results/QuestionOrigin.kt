@@ -17,6 +17,6 @@ internal fun readQuestionOrigin(repository: UnderstandingRepository, target: Que
         require(context.recordId == question.ownerRecordId) { "问题与冻结来源的归属不一致" }
         return QuestionOrigin(question.id, question.text, context.anchor, record.id)
     }
-    require(record.parentId == null) { "该回答缺少原始问题" }
+    require(record.parentId == null || record.expandFrom != null) { "该回答缺少原始问题" }
     return QuestionOrigin("root:${record.id}", record.question, record.contextToken?.let(repository::getContext)?.anchor, record.id)
 }

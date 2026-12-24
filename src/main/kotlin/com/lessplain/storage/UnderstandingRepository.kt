@@ -191,6 +191,7 @@ class UnderstandingRepository(
             }
     fun insertRecord(db: Connection, record: UnderstandingRecord) {
         validateRecordOrigin(db, record)
+        validateExpansion(db, record)
         validateCitations(db, record.graph)
         record.questionId?.let { id ->
             db.prepareStatement("SELECT text, status FROM questions WHERE id=?").use { statement ->
