@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class ResultInboxTest {
     @Test
     fun `existing graph targets remain readable`() {
-        var saved = """{"pending":[{"key":"record:old","recordId":"old","createdAt":1,"notified":true}],"seenKeys":["record:old"]}"""
+        var saved = """{"pending":[{"key":"record:old","recordId":"old","createdAt":1,"notified":true},{"key":"answer:old","recordId":"old","questionId":"old-question","createdAt":2}],"seenKeys":["record:old","answer:old"]}"""
         val inbox = ResultInbox({ saved }, { saved = it })
         assertEquals(listOf("record:old"), inbox.pending().map { it.key })
     }
@@ -18,7 +18,7 @@ class ResultInboxTest {
         var saved: String? = null
         fun inbox() = ResultInbox({ saved }, { saved = it })
         val first = PendingResult("record:one", "one", null, 1)
-        val second = PendingResult("answer:two", null, "question-two", 2)
+        val second = PendingResult("record:two", "two", "question-two", 2)
 
         assertTrue(inbox().register(first))
         assertTrue(inbox().register(second))

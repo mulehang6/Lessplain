@@ -4,7 +4,6 @@ import com.google.gson.Gson
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.project.Project
 import com.lessplain.core.graph.FollowUpLayer
-import com.lessplain.ide.results.GraphAnswerResult
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.UnderstandingRepository
 
@@ -21,7 +20,6 @@ internal class PanelCanvasSession(private val read: () -> String?, private val w
     var rootRecordId: String? = null
     var layers: List<FollowUpLayer> = emptyList()
     var focusQuestionId: String? = null
-    var answer: GraphAnswerResult? = null
     var previousLocation: PanelLocation? = null
 
     var navigationGeneration = 0L

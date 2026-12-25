@@ -141,7 +141,6 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
                     return@onSuccess
                 }
             }
-            canvas?.showAnswer(service.panelAnswer)
             canvas?.update(data.hierarchy, prepared.request.layers, service.panelFocusQuestionId,
                 service.canReturnToPrevious, service.returnLabel, ::navigateTo, service::returnToPrevious)
             cards.show(content, "canvas")
@@ -166,7 +165,6 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         service.panelLayers = destination.layers
         service.panelRootRecordId = prepared.data.hierarchyRootId.takeIf { destination.layers.isNotEmpty() }
         service.panelFocusQuestionId = null
-        service.panelAnswer = null
         selectTarget(target, layer?.nodeId)
     }
 
@@ -174,7 +172,6 @@ internal class UnderstandingPanel(private val service: UnderstandingService) : J
         if (service.panelLayers.isEmpty()) service.panelRootRecordId = record.id
         service.panelLayers = service.panelLayers + FollowUpLayer(record.id, nodeId)
         service.panelFocusQuestionId = null
-        service.panelAnswer = null
         selectTarget(record, nodeId)
     }
 

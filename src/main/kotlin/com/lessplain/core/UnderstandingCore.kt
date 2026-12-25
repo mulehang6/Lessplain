@@ -17,6 +17,8 @@ import com.lessplain.model.requireInput
 import com.lessplain.model.validate
 import com.lessplain.storage.UnderstandingRepository
 import com.lessplain.storage.newId
+import com.lessplain.storage.questions.resolveGraphQuestion
+import com.lessplain.storage.records.currentRecord
 import com.lessplain.storage.records.readUnderstandingRecord
 import com.lessplain.storage.records.reviseRecordGraph
 
@@ -115,6 +117,7 @@ class UnderstandingCore(
         displayTitle: String? = null,
         expandFrom: ExpansionRef? = null,
         basis: GraphBasis? = null,
+        resolvesQuestionId: String? = null,
     ): UnderstandingRecord {
         validateVersion(schemaVersion)
         requireInput(question.isNotBlank(), "问题不能为空")
@@ -126,10 +129,14 @@ class UnderstandingCore(
         }
         requireInput((placement == "expand") == (expandFrom != null), "普通展开必须明确入口")
         requireInput(expandFrom == null || (parentId == null && questionId == null), "展开不能同时指定父图或问题")
+        requireInput(resolvesQuestionId == null || (questionId == null && token != null && placement in setOf("root", "expand")),
+            "回答问题需要其冻结上下文，图内问题需指定原入口")
         val payload = gson.toJson(listOf(schemaVersion, question.trim(), gson.toJsonTree(graph),
-            placement, token, questionId, parentId, displayTitle?.trim()) + listOfNotNull(expandFrom, basis?.fixedInput()))
+            placement, token, questionId, parentId, displayTitle?.trim()) +
+            listOfNotNull(expandFrom, basis?.fixedInput(), resolvesQuestionId))
         val json = repository.requestPrepared(requestId, "present_understanding", payload, {
             val savedQuestion = questionId?.let(repository::getQuestion)
+            val resolved = resolvesQuestionId?.let(repository::getQuestion)
             requireInput(savedQuestion?.status != "cancelled", "注释已取消，不能继续回答")
             requireInput(savedQuestion == null || savedQuestion.text == question.trim(), "questionId 与原问题不一致")
             requireInput(savedQuestion == null || placement == "child", "节点注释的回答必须作为子图保存")
@@ -138,9 +145,9 @@ class UnderstandingCore(
             val parent = expandFrom?.recordId ?: resolveParent(placement, parentId, context)
             requireInput(parent == null || expandFrom != null || graph.clusters.isEmpty(), "只有根理解图和普通子图可以提交 clusters")
             val preparedGraph = prepareGraph(graph).also { it.validate() }
-            PresentPreparation(preparedGraph, savedQuestion, context, parent)
+            PresentPreparation(preparedGraph, savedQuestion, context, parent, resolved)
         }) { db, prepared ->
-            val (preparedGraph, savedQuestion, context, parent) = prepared
+            val (preparedGraph, savedQuestion, context, parent, resolved) = prepared
             val effectiveQuestion = savedQuestion ?: if (placement == "child" && context?.recordId != null) {
                 UnderstandingQuestion(
                     id = newId(),
@@ -156,7 +163,7 @@ class UnderstandingCore(
                 revision = 1,
                 parentId = parent,
                 questionId = effectiveQuestion?.id,
-                question = question.trim(),
+                question = resolved?.text ?: question.trim(),
                 answer = "",
                 contextToken = token,
                 graph = preparedGraph,
@@ -166,6 +173,7 @@ class UnderstandingCore(
                 basis = basis,
             )
             repository.insertRecord(db, record)
+            resolved?.let { repository.resolveGraphQuestion(db, it, record, token) }
             gson.toJson(record)
         }
         return gson.readUnderstandingRecord(json)
@@ -181,16 +189,25 @@ class UnderstandingCore(
         clusterUpdate: ClusterUpdate = if (graph.clusters.isEmpty()) ClusterUpdate.Keep else ClusterUpdate.Replace(graph.clusters),
         basis: GraphBasis? = null,
         appendRegion: Boolean = false,
+        resolvesQuestionId: String? = null,
     ): UnderstandingRecord {
         validateVersion(schemaVersion)
         requireInput(question.isNotBlank(), "问题不能为空")
         requireInput(recordId.isNotBlank() && expectedRevision > 0, "修订需要记录 ID 和预期版本")
         graph.validate(validateAnchors = false)
         requireInput(graph.nodes.any { it.kind != "placeholder" }, "回答必须包含实际图节点")
-        val payload = gson.toJson(listOf(schemaVersion, question.trim(), gson.toJsonTree(graph), if (appendRegion) "append" else "revise", recordId, expectedRevision, clusterUpdate) + listOfNotNull(basis?.fixedInput()))
-        val json = repository.requestPrepared(requestId, "present_understanding", payload,
-            { prepareGraph(graph).also { it.validate() } }) { db, preparedGraph ->
-            gson.toJson(repository.reviseRecordGraph(db, recordId, expectedRevision, question.trim(), preparedGraph, clusterUpdate, basis, appendRegion))
+        val payload = gson.toJson(listOf(schemaVersion, question.trim(), gson.toJsonTree(graph), if (appendRegion) "append" else "revise",
+            recordId, expectedRevision, clusterUpdate) + listOfNotNull(basis?.fixedInput(), resolvesQuestionId))
+        val json = repository.requestPrepared(requestId, "present_understanding", payload, {
+            resolvesQuestionId?.let(repository::getQuestion) to prepareGraph(graph).also { it.validate() }
+        }) { db, (resolved, preparedGraph) ->
+            val previous = resolved?.let { repository.currentRecord(db, recordId) }
+            val revised = repository.reviseRecordGraph(db, recordId, expectedRevision, question.trim(), preparedGraph, clusterUpdate, basis, appendRegion)
+            if (resolved != null) {
+                requireInput(previous?.graph != revised.graph, "答复需要实际改动图内容")
+                repository.resolveGraphQuestion(db, resolved, revised)
+            }
+            gson.toJson(revised)
         }
         return gson.readUnderstandingRecord(json)
     }
@@ -231,4 +248,5 @@ private data class PresentPreparation(
     val question: UnderstandingQuestion?,
     val context: UnderstandingContext?,
     val parent: String?,
+    val resolvedQuestion: UnderstandingQuestion?,
 )

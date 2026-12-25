@@ -33,9 +33,9 @@
 
 | 工具 | 参数 |
 | --- | --- |
-| `lessplain_graph_create` | `contextId`、`title`、完整 `graph`。普通展开加 `expandFrom`。根图省略它和旧版 `parentId`。可指定 `basis` |
+| `lessplain_graph_create` | `contextId`、`title`、完整 `graph`。普通展开加 `expandFrom`。根图省略它和旧版 `parentId`。答复问题时加 `questionId`。可指定 `basis` |
 | `lessplain_graph_read` | 省略 `id` 搜索列表，可传 `query`。传图 `id` 读取当前版本、图、`sources`、`expansions` 及可用的 `basis`、`expandFrom` |
-| `lessplain_graph_update` | `{id,expectedRevision,graph}`。保留节点与边 ID、顺序、端点和关系类型。向普通子图追加独立区域时以 `appendRegion` 替代 `graph`。两者均可传 `basis` |
+| `lessplain_graph_update` | `{id,expectedRevision,graph}`。保留节点与边 ID、顺序、端点和关系类型。向普通子图追加独立区域时以 `appendRegion` 替代 `graph`。答复问题时加 `questionId`。两者均可传 `basis` |
 | `lessplain_graph_delete` | `{id,expectedRevision}`，ID 必须属于根图。删除根图及其专属子图和问答 |
 
 用户带入已有证据时，先调 `lessplain_graph_read`，参数为 `{"view":"evidence","id":"原图 ID","query":"原节点 ID"}`。该视图只返回这个节点、`citation`、主 `sourceId` 和所用源码。确认返回的 `citation` 等于用户选择的 `{recordId,revision,nodeId}`，再把 `citation` 和 `sourceId` 一起放在新图的复用节点上。原版本已变化、上游失效或目标片段不同则重新核验，不能改写 citation 来绕过校验。更新时原样保留仍有效的引用。
@@ -74,7 +74,7 @@
 
 读回父图，`expansions` 每项包含 `origin`（与创建时的 expandFrom 同形）和 `childId`。子图详情有 `expandFrom`。按父图、入口类型和 ID 查找，父图修改文字后仍能打开旧下层。重复创建同一入口得到 ALREADY_EXISTS 时用 error.childId 读回。父版本已变化时收到 REVISION_CONFLICT 和 currentRevision，先核对改动，不能只换版本号重试。入口不存在时检查 NOT_FOUND 的 field。普通展开不占用追问。
 
-同一入口后来有完全独立的问题时，按子图 ID 调用 lessplain_graph_update。一次只传 graph、appendRegion、answer、feedbackIds 之一。appendRegion 只写新区域，要求新节点、连线、证据、分组使用各自未占用的 ID。新增分组必须覆盖新节点，不能引用旧区域的节点或证据。旧区未分组时插件按原图标题将其归成一组。成功后仍是同一张子图，revision 增加。原图和原有下层保留。
+同一入口后来有完全独立的问题时，按子图 ID 调用 lessplain_graph_update。一次只传 graph、appendRegion、feedbackIds 之一。appendRegion 只写新区域，要求新节点、连线、证据、分组使用各自未占用的 ID。新增分组必须覆盖新节点，不能引用旧区域的节点或证据。旧区未分组时插件按原图标题将其归成一组。成功后仍是同一张子图，revision 增加。原图和原有下层保留。
 
 ~~~json
 {"id":"child_sync","expectedRevision":1,"appendRegion":{
@@ -173,7 +173,9 @@
 
 - 用 `lessplain_graph_read` 的 `view:"questions"` 查问题，`view:"feedback"` 查反馈候选。传 `id` 限定图，传 `status:"pending"` 只查待答。
 - 连线注释的 `graphContext.edgeSource` 冻结 `edge`、`fromLabel`、`toLabel` 和 `evidence`，同一上下文还包含 `recordId`、`recordRevision` 和 `staticPath`。用注释的 `questionId` 回答。
-- 用 `lessplain_graph_update` 传 `{answer:{questionId,markdown,materialId?}}`。回答跟随冻结来源，`materialId` 可引用已有图。
+- 用 `lessplain_graph_update` 传 `{id,expectedRevision,graph,questionId}` 修订原图或原入口已有的子图。向普通子图补独立区域时可用 `appendRegion` 替代 `graph`。
+- 需要新建下层时，向 `lessplain_graph_create` 传 `{contextId,questionId,title,graph,expandFrom}`。使用原注释的冻结 `contextId`。`expandFrom` 指定原节点或连线及父图当前版本。独立源码问题创建根图时省略 `expandFrom`。
+- 图与问题在同一个事务中保存。成功后原问题返回 `status:"answered"`，`resolution:{recordId,revision}` 记录答复所在图和版本。保存失败可以重新读回再提交。已用旧文字方式答复的问题可以使用原 ID 补成图答复。
 - 图节点注释由用户明确指定为缺陷反馈时，向 `lessplain_graph_update` 提交 `{feedbackIds:[…]}`。提交会返回全文并移除这些反馈。普通读取保留内容。
 
 ## 版本冲突和重试

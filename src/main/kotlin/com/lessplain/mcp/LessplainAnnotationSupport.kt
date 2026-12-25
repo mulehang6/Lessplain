@@ -2,15 +2,10 @@ package com.lessplain.mcp
 
 import com.intellij.mcpserver.McpToolCallResult
 import com.lessplain.storage.questions.PendingNoteItem
-import com.lessplain.storage.questions.answerMaterialQuestion
 import com.lessplain.storage.questions.consumeReadFeedback
 import com.lessplain.storage.questions.readQuestion
 import com.lessplain.storage.questionsPage
 import com.lessplain.storage.sha256
-import kotlinx.serialization.Serializable
-
-@Serializable
-data class LessplainAnswerInput(val questionId: String, val markdown: String, val materialId: String? = null)
 
 /** 图问题的来源、答复与反馈回执。 */
 abstract class LessplainAnnotationSupport : LessplainToolsSupport() {
@@ -25,30 +20,13 @@ abstract class LessplainAnnotationSupport : LessplainToolsSupport() {
                 val context = importContext(inputs, frozen, question.text)
                 mapOf("id" to question.id, "questionId" to question.id, "kind" to "question", "feedbackEligible" to (frozen.nodeId != null),
                     "status" to question.status, "text" to question.text, "materialId" to question.ownerRecordId, "context" to context, "graphContext" to frozen,
-                    "answers" to graphs.repository.answersForQuestion(question.id))
+                    "resolution" to question.resolution)
             }
             page(items, questions.total, start) + ("sources" to annotationSources(items).map(inputs::source))
         }
 
     private fun annotationSources(items: List<Map<String, Any?>>) =
         items.mapNotNull { it["context"] as? FrozenContext }.flatMap { it.sourceIds }.distinct()
-
-    protected suspend fun answerGraph(value: LessplainAnswerInput): McpToolCallResult = result {
-        val (questionId, markdown, materialId) = value
-        validateAnswer(value)
-        val graphs = graph()
-        val question = graphs.repository.getQuestion(questionId)
-        val owner = question.ownerRecordId ?: graphs.repository.getContext(question.contextToken).recordId
-        graphs.repository.answerMaterialQuestion(questionId, markdown, materialId).also {
-            graphs.resultSaved(recordId = owner, questionId = questionId, answerId = it.id)
-        }
-    }
-
-    private suspend fun validateAnswer(value: LessplainAnswerInput) {
-        requireInputField(value.markdown.isNotBlank(), "EMPTY_ANSWER", "markdown", "回答不能为空")
-        val materialId = value.materialId ?: return
-        graph().repository.getRecord(materialId)
-    }
 
     protected suspend fun consumeFeedback(ids: List<String>): McpToolCallResult = result {
         val service = graph()

@@ -2,7 +2,6 @@ package com.lessplain.storage
 
 import com.google.gson.Gson
 import com.lessplain.model.*
-import com.lessplain.storage.questions.readActiveAnswers
 import com.lessplain.storage.questions.readQuestion
 import com.lessplain.storage.questions.readRecordQuestions
 import com.lessplain.storage.records.currentRecord
@@ -232,21 +231,6 @@ class UnderstandingRepository(
         }
     }
 
-    fun insertAnswer(db: Connection, answer: UnderstandingAnswer) {
-        db.prepareStatement("INSERT INTO answers(id, question_id, answer_text, data) VALUES(?, ?, ?, ?)")
-            .use { statement ->
-                statement.setString(1, answer.id)
-                statement.setString(2, answer.questionId)
-                statement.setString(3, answer.answer)
-                statement.setString(4, gson.toJson(answer))
-                statement.executeUpdate()
-            }
-        db.prepareStatement("UPDATE questions SET status='answered', data=json_set(data, '$.status', 'answered') WHERE id=?").use { statement ->
-            statement.setString(1, answer.questionId)
-            statement.executeUpdate()
-        }
-    }
-
     fun recordExists(id: String): Boolean = connect().use { db ->
         db.prepareStatement("SELECT 1 FROM records WHERE id=?").use { statement ->
             statement.setString(1, id)
@@ -268,9 +252,6 @@ class UnderstandingRepository(
             }
         }
     }
-
-    fun answersForQuestion(questionId: String): List<UnderstandingAnswer> =
-        connect().use { readActiveAnswers(it, questionId) }
 
     fun questionsForRecord(recordId: String): List<UnderstandingQuestion> =
         connect().use { readRecordQuestions(it, recordId) }

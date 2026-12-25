@@ -145,6 +145,9 @@ private fun UnderstandingRepository.deleteRootRecord(db: Connection, rootId: Str
     val contexts = db.selectIds("SELECT token FROM contexts WHERE json_extract(data, '$.recordId') IN (${marks(records)})", records)
     val questions = linkedSetOf<String>()
     questions += db.selectIds("SELECT id FROM questions WHERE owner_record_id IN (${marks(records)})", records)
+    questions += db.selectIds(
+        "SELECT id FROM questions WHERE json_extract(data, '$.resolution.recordId') IN (${marks(records)})", records,
+    )
     if (contexts.isNotEmpty()) questions += db.selectIds(
         "SELECT id FROM questions WHERE context_token IN (${marks(contexts)})", contexts,
     )

@@ -30,6 +30,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 
@@ -81,7 +83,7 @@ class WorkflowCohesionTest {
     @Test fun `queued graph answers reach the inbox`() {
         GraphMcpFixture("LessplainUnifiedPending").use { fixture ->
             val code = "fun run(): Flow<Event> = TODO()"
-            fixture.source(code)
+            val source = fixture.source(code).getValue("sourceId")
             val graph = graph(fixture, code)
             val graphQuestion = fixture.graphs.core.prepareQuestion("图里的问题", fixture.graphs.core.captureContext(graph.id, "node").token).question
             lateinit var handoff: UnifiedPendingHandoff
@@ -94,12 +96,23 @@ class WorkflowCohesionTest {
                 listOf(graph.id, graphQuestion.id, graphQuestion.contextToken,
                     "lessplain_graph_read", "lessplain_context").forEach { assertContains(text, it) }
             }
-            fixture.call("lessplain_graph_update", answer(graphQuestion.id))
+            fixture.call("lessplain_graph_update", buildJsonObject {
+                put("id", graph.id)
+                put("expectedRevision", graph.revision)
+                put("questionId", graphQuestion.id)
+                put("graph", buildJsonObject {
+                    put("nodes", buildJsonArray {
+                        add(buildJsonObject { put("id", "node"); put("label", "说明已补入原图"); put("sourceId", source) })
+                    })
+                    put("edges", JsonArray(emptyList()))
+                })
+            })
             val results = fixture.graphs.resultInbox.pending()
             val graphResult = results.single { it.questionId == graphQuestion.id }
-            val location = assertNotNull(loadResultLocation(fixture.graphs.repository, graphResult, openAnswer = true))
+            val location = assertNotNull(loadResultLocation(fixture.graphs.repository, graphResult))
             assertEquals("node", location.nodeId)
-            assertEquals("完整答复", location.answer?.answer)
+            assertEquals("说明已补入原图", location.record.graph.nodes.single().label)
+            assertEquals(graph.revision + 1, location.record.revision)
             await(fixture) { handoff.items.isEmpty() }
         }
     }
@@ -127,10 +140,6 @@ class WorkflowCohesionTest {
         4, "graph", "理解图", UnderstandingGraph(listOf(GraphNode("node", "步骤",
             anchor = SourceAnchor("Flow.txt", null, code, sha256(code)))), emptyList()), "root",
     )
-
-    private fun answer(id: String) = buildJsonObject {
-        put("answer", buildJsonObject { put("questionId", id); put("markdown", "完整答复") })
-    }
 
     private fun await(fixture: GraphMcpFixture, condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)

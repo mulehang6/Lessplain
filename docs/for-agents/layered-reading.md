@@ -10,7 +10,7 @@
 flowchart TD
     A["右键单击概览里的连线"] -->|打开已有子图| C["从本地读取对应子图"]
     A -->|注释| D["写注释，保存连线与证据快照"]
-    D -->|交给 Agent| E["读回待答问题，回答并按需引用图"]
+    D -->|交给 Agent| E["修订原图或在原入口创建子图"]
     C --> G["在独立画布里查看分组与细节"]
     G -->|返回| H["恢复原图视口和阅读路径"]
 ```
@@ -23,7 +23,7 @@ flowchart TD
 
 [旧实现第 115 至 130 行](https://github.com/mulehang6/Lessplain/blob/d5226f0c403e89ac3f2b64554fc0501351f62b2e/src/main/kotlin/com/lessplain/core/UnderstandingCore.kt#L115-L130)在 child 路径没有问题 ID 时会构造一条问题，子记录也不能自定义分组。单独指定 parentId 只能表示属于哪张图，不能指出从哪条边进入。
 
-当前的 [UnderstandingCore.present](../../src/main/kotlin/com/lessplain/core/UnderstandingCore.kt) 在普通展开时直接取 expandFrom 的父记录，questionId 为空。原问题的答复仍按问题 ID 提交。两者可以同时存在。问答的文字答复沿用已有机制，带问题 ID 的回答图才进入按问题分组的追问画布。该画布的临时 ID 在操作前还原到具体回答的记录和节点或边。
+[UnderstandingCore](../../src/main/kotlin/com/lessplain/core/UnderstandingCore.kt) 在图的写入事务中确认问题、冻结来源和答复所在图。Agent 可修订原图，也可在原节点或连线保存普通子图，问题记录随图保存而更新。结果通知直接打开该图。旧追问画布的临时 ID 仍映射到原记录和入口。
 
 一个入口只能有一张普通子图。后来又要讨论另一个独立问题时，用 [appendRegion](../../skills/lessplain/references/protocol.md#普通展开) 只交新增分组。新增区域单独通过校验才能合并，旧节点、边、证据和回复不变。新区域不能连到旧答案。合并后还要通过整图 ID 唯一性和容量检查。原来未分组的内容会以原图标题收进一组。布局由现有引擎计算，区域彼此独立，不保证每个像素的位置不变。
 

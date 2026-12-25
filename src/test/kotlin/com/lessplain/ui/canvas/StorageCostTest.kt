@@ -57,7 +57,7 @@ class StorageCostTest {
             val q = core.prepareQuestion("追问", core.captureContext(root.id, "n").token).question
             val child = core.present(4, "child", q.text, graph, "child", questionId = q.id)
             val next = core.prepareQuestion("细节", core.captureContext(child.id, "n").token).question
-            val deep = PendingResult("answer:deep", child.id, next.id, 3)
+            val deep = PendingResult("record:${child.id}:revision:2", child.id, next.id, 3)
             val first = PendingResult("record:child", child.id, q.id, 2)
             val unread = listOf(first, deep, PendingResult("root", root.id, null, 1))
             decoded = 0

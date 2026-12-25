@@ -16,7 +16,6 @@ internal data class PendingResult(
 )
 
 internal fun resultNotificationTitle(results: List<PendingResult>): String = when {
-    results.all { it.key.startsWith("answer:") } -> "问题已答复"
     results.all { it.isUpdate } -> "理解图已更新"
     results.none { it.isUpdate } -> "新增理解图"
     else -> "理解图有新增和更新"
@@ -41,7 +40,7 @@ internal class ResultInbox(
 
     private fun state(): InboxState = runCatching {
         gson.fromJson<InboxState>(read(), stateType)?.let { stored ->
-            stored.copy(pending = stored.pending.filter { it.recordId != null || it.questionId != null })
+            stored.copy(pending = stored.pending.filter { (it.recordId != null || it.questionId != null) && !it.key.startsWith("answer:") })
         } ?: InboxState()
     }.getOrDefault(InboxState())
 

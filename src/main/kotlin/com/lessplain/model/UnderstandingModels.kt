@@ -88,7 +88,11 @@ data class UnderstandingQuestion(
     val ownerRecordId: String?,
     val status: String,
     val createdAt: Long,
+    val resolution: GraphQuestionResolution? = null,
 )
+
+/** 待答由一个已经保存的图版本解决。 */
+data class GraphQuestionResolution(val recordId: String, val revision: Int)
 
 data class UnderstandingRecord(
     val id: String,
@@ -103,15 +107,6 @@ data class UnderstandingRecord(
     val displayTitle: String? = null,
     val expandFrom: ExpansionRef? = null,
     val basis: GraphBasis? = null,
-)
-
-data class UnderstandingAnswer(
-    val id: String,
-    val questionId: String,
-    val answer: String,
-    val evidence: List<Evidence>,
-    val createdAt: Long,
-    val supersedesId: String? = null,
 )
 
 data class BrowseState(

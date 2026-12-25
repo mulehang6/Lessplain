@@ -86,7 +86,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     internal val historyFolders = com.lessplain.ide.canvas.HistoryFolderSettings(project)
     internal var panelRecordId by panelSession::recordId
     internal var panelFocusQuestionId by panelSession::focusQuestionId
-    internal var panelAnswer by panelSession::answer
     private var previousLocation by panelSession::previousLocation
     internal val contentActions = UnderstandingContentActions(this, project)
     private val panelOrigins = lazy { QuestionOriginWindow(this, project) }
@@ -127,7 +126,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         panelSession.beginNavigation()
         if (panelPage == PanelPage.HISTORY) return
         panelPage = PanelPage.HISTORY
-        panelAnswer = null
         previousLocation = null
         notifyChanged()
     }
@@ -145,7 +143,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         panelLayers = location.layers
         panelRootRecordId = location.rootRecordId
         panelFocusQuestionId = null
-        panelAnswer = null
         previousLocation = null
         panelPage = PanelPage.CANVAS
         select(record, nodeId, navigateSource = false)
@@ -173,7 +170,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
         panelSession.beginNavigation()
         val previous = previousLocation ?: return
         previousLocation = null
-        panelAnswer = null
         panelRecordId = previous.recordId
         val page = previous.page
         panelPage = page
@@ -204,23 +200,19 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
 
     /** 仅在工具提交结果后调用，重放请求 ID 保持同一结果键。 */
     fun resultSaved(
-        recordId: String? = null,
+        recordId: String,
         questionId: String? = null,
-        answerId: String? = null,
         revision: Int? = null,
     ) {
         if (disposed || project.isDisposed) return
-        val key = answerId?.let { "answer:$it" } ?: recordId?.let {
-            if (revision != null && revision > 1) "record:$it:revision:$revision" else "record:$it"
-        } ?: return
+        val key = if (revision != null && revision > 1) "record:$recordId:revision:$revision" else "record:$recordId"
         // 结果已经提交，预热快照失败也必须保留待查看入口。
-        recordId?.let { id -> com.lessplain.core.background.cancellationAwareResult { storage.loadRecord(id) }.onFailure(::storageFailed) }
-        if (recordId != null && answerId == null) prepareLayout(storage.record(recordId))
-        if (recordId != null && revision != null && revision > 1) {
+        com.lessplain.core.background.cancellationAwareResult { storage.loadRecord(recordId) }.onFailure(::storageFailed)
+        prepareLayout(storage.record(recordId))
+        if (revision != null && revision > 1) {
             com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater { if (!disposed) refreshOpenDiagrams(recordId) }
         }
-        val isUpdate = (revision != null && revision > 1) || questionId != null || answerId != null ||
-                recordId?.let { storage.record(it)?.parentId != null } == true
+        val isUpdate = (revision != null && revision > 1) || questionId != null || storage.record(recordId)?.parentId != null
         registerResult(PendingResult(key, recordId, questionId, System.currentTimeMillis(), isUpdate = isUpdate))
     }
 
@@ -237,7 +229,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 panelRootRecordId, panelFocusQuestionId
             )
         val request = panelSession.beginNavigation()
-        readBackground({ loadResultLocation(repository, result, openAnswer = true)?.also { storage.remember(it.record) } }) { loaded ->
+        readBackground({ loadResultLocation(repository, result)?.also { storage.remember(it.record) } }) { loaded ->
             if (request != panelSession.navigationGeneration) return@readBackground
             loaded.onFailure { storageFailed(it, "结果无法打开") }.onSuccess { destination ->
                 if (destination == null || storage.record(destination.record.id) == null) { contentActions.notifyQuestionCopy("该结果已失效，无法定位", true); return@onSuccess }
@@ -245,7 +237,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                 panelLayers = destination.layers
                 panelRootRecordId = destination.rootRecordId
                 panelFocusQuestionId = destination.questionId
-                panelAnswer = destination.answer
                 panelPage = PanelPage.CANVAS
                 panelSession.remember(PanelCanvasRoute(destination.rootRecordId ?: destination.record.id, destination.layers))
                 select(destination.record, destination.nodeId, navigateSource = false)

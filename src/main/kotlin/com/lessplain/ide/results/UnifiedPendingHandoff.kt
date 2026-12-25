@@ -73,7 +73,7 @@ internal class UnifiedPendingHandoff(private val project: Project) : Disposable 
 }
 
 internal fun formatUnifiedPending(items: List<UnifiedPendingItem>): String = buildString {
-    appendLine("请逐条读取 Lessplain 待答问题及冻结上下文，并将答复写回原问题 ID。")
+    appendLine("请逐条读取 Lessplain 待答问题及冻结上下文。用原问题 ID 修订所属图，或在原提问节点或连线创建子图。")
     items.forEachIndexed { index, item ->
         appendLine()
         appendLine("${index + 1}. ${item.title}${item.locationLabel.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()}")

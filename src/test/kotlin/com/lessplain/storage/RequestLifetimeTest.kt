@@ -2,7 +2,6 @@ package com.lessplain.storage
 
 import com.lessplain.core.UnderstandingCore
 import com.lessplain.model.*
-import com.lessplain.storage.questions.answerMaterialQuestion
 import com.lessplain.storage.records.deleteRootRecord
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -55,7 +54,7 @@ class RequestLifetimeTest {
         }
     }
 
-    @Test fun `question owner must match frozen source and answer retries never reactivate old answers`() {
+    @Test fun `question owner must match frozen source and graph answer retry cannot revive a deleted graph`() {
         UnderstandingRepository(root).use { repository ->
             val core = UnderstandingCore(repository)
             val record = core.present(4, "root", "问题", graph, "root")
@@ -64,12 +63,14 @@ class RequestLifetimeTest {
             assertFailsWith<UnderstandingInputException> {
                 repository.saveQuestion(question.copy(id = "wrong", ownerRecordId = null))
             }
-            val first = repository.answerMaterialQuestion(question.id, "最初答复", null)
-            val latest = repository.answerMaterialQuestion(question.id, "修正后的答复", null)
-            assertEquals(first, repository.answerMaterialQuestion(question.id, "最初答复", null))
-            assertEquals(listOf(latest), repository.answersForQuestion(question.id))
+            val explained = graph.copy(nodes = graph.nodes.map { it.copy(label = "原图中的答复") })
+            fun answer() = core.revise(4, "answer", record.question, explained, record.id, record.revision,
+                resolvesQuestionId = question.id)
+            val resolved = answer()
+            assertEquals(resolved, answer())
+            assertEquals(resolved.revision, repository.getQuestion(question.id).resolution?.revision)
             repository.deleteRootRecord(record.id)
-            assertFailsWith<UnderstandingInputException> { repository.answerMaterialQuestion(question.id, "最初答复", null) }
+            assertFailsWith<UnderstandingInputException> { answer() }
         }
     }
 }
