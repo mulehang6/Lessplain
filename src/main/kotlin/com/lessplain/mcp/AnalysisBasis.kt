@@ -27,11 +27,6 @@ internal fun sampleBasis(project: Project, input: BasisInput?): GraphBasis {
 
 internal fun sampleBasis(root: Path, input: BasisInput?, edited: () -> Boolean = { false }): GraphBasis {
     val git = RevisionDiff(root)
-    fun commit(id: String?): String {
-        requireInputField(id != null && id.matches(Regex("[0-9a-f]{40}([0-9a-f]{24})?")) &&
-            cancellationAwareResult { git.resolve(id) }.getOrNull() == id, "INVALID_INPUT", "basis", "请使用本仓库的完整提交 ID")
-        return requireNotNull(id)
-    }
     if (input == null) {
         val head = cancellationAwareResult { git.resolve("HEAD") }.getOrNull()
         val dirty = head?.let { cancellationAwareResult { edited() || git.dirty() }.getOrNull() }
@@ -39,9 +34,15 @@ internal fun sampleBasis(root: Path, input: BasisInput?, edited: () -> Boolean =
     }
     return when {
         input.kind == "commit" && input.base == null && input.head == null ->
-            GraphBasis(input.kind, System.currentTimeMillis(), commit(input.commit))
+            GraphBasis(input.kind, System.currentTimeMillis(), git.requireCommit(input.commit, "basis"))
         input.kind == "comparison" && input.commit == null ->
-            GraphBasis(input.kind, System.currentTimeMillis(), base = commit(input.base), head = commit(input.head))
+            GraphBasis(input.kind, System.currentTimeMillis(),
+                base = git.requireCommit(input.base, "basis"), head = git.requireCommit(input.head, "basis"))
         else -> throw GraphInputProblem("INVALID_INPUT", "basis", "指定 commit 或 comparison 的完整版本")
     }
 }
+
+/** 图的版本依据和单次取证使用相同的提交校验，保留各自的输入字段名。 */
+internal fun RevisionDiff.requireCommit(id: String?, field: String): String =
+    id?.takeIf { cancellationAwareResult { isFullCommit(it) }.getOrDefault(false) }
+        ?: throw GraphInputProblem("INVALID_INPUT", field, "请使用本仓库的完整提交 ID")

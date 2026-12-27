@@ -236,7 +236,7 @@ internal class UnderstandingSelection(
                 val pages = if (detail == null) record.graph.nodeDetails(validNode)[validNode] else null
                 val navigation = SourceInlayNavigation(
                     enterDetail = pages?.let { topics -> {
-                        if (!disposed && service.isCurrent(record) && activeRecordId == record.id && activeNodeId == validNode) {
+                        if (valid()) {
                             sourceNavigation.cancelChoices(record.id, validNode)
                             if (!graphStates.navigationSessions.enterDetail(record.id, validNode)) {
                                 readInEditor(record, validNode, topics)
@@ -249,7 +249,7 @@ internal class UnderstandingSelection(
                     next = { sourceNavigation.next(record.id, validNode) },
                     cancelChoices = { sourceNavigation.cancelChoices(record.id, validNode) },
                     evidenceChanged = {
-                        if (activeRecordId == record.id && activeNodeId == validNode && activeRecordRevision == record.revision) {
+                        if (valid()) {
                             sourceHints.clear()
                             sourceLocationMessage = "原片段已变化"
                             service.notifyChanged()
@@ -272,18 +272,18 @@ internal class UnderstandingSelection(
                     return
                 }
                 sourceSelection.request(anchor, valid = ::valid) { result ->
-                    val applied = result.fold(onSuccess = { resolution -> cancellationAwareResult {
+                    completed(cancellationAwareResult {
+                        val resolution = result.getOrThrow()
                         val located = sourceHints.show(
                             anchor, resolution, detail?.title ?: node.label, navigation,
                             binding, reading,
                         )
                         if (navigate && located?.offset != null) {
-                            navigateToSource(project, anchor, sourceScrollAnimation, located, resolution.file, requestFocus = detail == null)
+                            navigateToSource(project, resolution, sourceScrollAnimation, requestFocus = detail == null)
                             sourceHints.refreshOpenEditors()
                         }
                         sourceEvidenceMessage(located)
-                    } }, onFailure = { Result.failure(it) })
-                    completed(applied)
+                    })
                 }
             }
         } else {
@@ -315,8 +315,6 @@ internal class UnderstandingSelection(
         }
         read(0, 0)
     }
-
-    fun refreshSourceMarkers() = sourceHints.refreshOpenEditors()
 
     fun clear() {
         sourceSelection.cancel()

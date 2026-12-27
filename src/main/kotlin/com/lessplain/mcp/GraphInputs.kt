@@ -64,9 +64,7 @@ class GraphInputs internal constructor(private val graph: UnderstandingService) 
         val relative = path.replace('\\', '/')
         val text = if (commit != null) {
             val git = com.lessplain.explore.changes.RevisionDiff(Path.of(requireNotNull(project.basePath)))
-            requireInputField(commit.matches(Regex("[a-f0-9]{40}([a-f0-9]{24})?")) && git.resolve(commit) == commit,
-                "INVALID_INPUT", "commit", "请使用本仓库的完整提交 ID")
-            git.contents(commit, relative)
+            git.contents(git.requireCommit(commit, "commit"), relative)
                 ?: throw GraphInputProblem("SOURCE_NOT_FOUND", "path", "指定提交中没有该文件")
         } else ApplicationManager.getApplication().runReadAction<String> {
             val file = file(path) ?: throw GraphInputProblem("SOURCE_NOT_FOUND", "path", "项目内文件不存在")

@@ -119,10 +119,6 @@ internal class DiagramMouseInteraction(
         if (event.button == MouseEvent.BUTTON1 && event.clickCount == 2) {
             if (diagram.clusterFoldAt(event.point) != null || diagram.clusterQuestionAt(event.point) != null ||
                 diagram.clusterEditAt(event.point) != null) return
-            val edge = diagram.edgeAt(event.point)
-            if (edge != null && diagram.edgeLabelCallbacks.isNotEmpty()) {
-                diagram.edgeLabelCallbacks.toList().forEach { it(edge.id) }; event.consume(); return
-            }
             diagram.clusterTitleAt(event.point)?.let { id ->
                 diagram.titleCallbacks.toList().forEach { it(id) }
                 event.consume()

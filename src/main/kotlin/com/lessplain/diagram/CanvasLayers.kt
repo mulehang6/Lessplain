@@ -55,7 +55,7 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     var layoutChanged: (() -> Unit)? = null
     var mode = DEFAULT_MODE
         private set
-    var openConnections: (() -> Unit)? = null
+    var showConnections: ((Boolean) -> Unit)? = null
     var connectionsOpen = false
     var openEvidence: ((String) -> Unit)? = null
     var closeDock: (() -> Unit)? = null
@@ -65,6 +65,7 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
 
     fun regroup(mode: String) {
         if (this.mode == mode) return
+        if (connectionsOpen) showConnections?.invoke(false)
         this.mode = mode
         val graph = diagram.record.graph
         perspective = if (mode == DEFAULT_MODE) null else graph.nodes.groupBy { node ->

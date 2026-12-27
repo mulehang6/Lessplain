@@ -5,6 +5,7 @@ import com.intellij.mcpserver.McpToolCallResult
 import com.intellij.mcpserver.McpToolCallResultContent
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.projectOrNull
+import com.lessplain.explore.changes.ComparisonSources
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.source.anchor.commitSourceDocuments
 import com.lessplain.ide.source.resolveSourceInReadAction
@@ -78,9 +79,7 @@ abstract class LessplainToolsSupport : McpToolset {
         )
         val issues = if (!checkSources || anchors.isEmpty()) emptyMap()
         else if (record.basis?.kind == "comparison") {
-            val comparison = com.lessplain.explore.changes.ComparisonSources(
-                java.nio.file.Path.of(requireNotNull(service.project.basePath)), record.basis,
-            )
+            val comparison = ComparisonSources(service.project, record.basis)
             anchors.mapValues { (_, anchor) -> comparison.issue(anchor) }
         } else commitSourceDocuments(service.project) {
             anchors.mapValues { (_, anchor) -> sourceEvidenceMessage(resolveSourceInReadAction(service.project, anchor).located) }

@@ -9,7 +9,7 @@ import javax.swing.DefaultListModel
 import javax.swing.JTextField
 
 /** 同一对节点上的控制流、调用与数据流分开列出。预览不改写选路和源码位置。 */
-internal fun ReadingDock.connections(scope: List<String>, back: () -> Unit) {
+internal fun ReadingDock.connections(scope: List<String>) {
     val layout = diagram.layout
     val graph = record.graph
     val all = layout.connections.values.toList()
@@ -79,7 +79,7 @@ internal fun ReadingDock.connections(scope: List<String>, back: () -> Unit) {
     scopeButton = button("看全部") { scoped = !scoped; refresh() }
     scopeButton.isEnabled = scope.isNotEmpty()
     refresh()
-    showContent(scroller(list), buttons(button("返回") { layers.highlightedLink = null; back() }, fit, from, to),
+    showContent(scroller(list), buttons(button("返回") { clear() }, fit, from, to),
         row(field, summary, scopeButton))
 }
 

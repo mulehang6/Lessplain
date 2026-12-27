@@ -27,16 +27,19 @@ internal class CanvasTools(
     private val handle = tool(CanvasToolIcon.HANDLE, "收起工具栏") { toggle() }
     private val menu = JPopupMenu()
     private val mode = tool(CanvasToolIcon.STORY, "视角") { showMenu() }
-    private val fold = tool(CanvasToolIcon.FOLD, "全部收起", layers::foldAll)
-    private val expand = tool(CanvasToolIcon.EXPAND, "全部展开", layers::expandAll)
-    private val links = tool(CanvasToolIcon.LINKS, "跨组连线") { layers.openConnections?.invoke() }
+    private val fold = tool(CanvasToolIcon.FOLD, "全部收起") { changeView(layers::foldAll) }
+    private val expand = tool(CanvasToolIcon.EXPAND, "全部展开") { changeView(layers::expandAll) }
+    private val links = tool(CanvasToolIcon.LINKS, "跨组连线") { layers.showConnections?.invoke(!layers.connectionsOpen) }
     private val map = tool(CanvasToolIcon.MAP, "小地图") {
         val minimap = diagram.minimap
         minimap.enabledByReader = !minimap.enabledByReader
         minimap.arrange()
+        refresh()
         diagram.repaint()
     }
-    private val auto = tool(CanvasToolIcon.AUTO, "缩小时折叠") { layers.semanticZoom = !layers.semanticZoom }
+    private val auto = tool(CanvasToolIcon.AUTO, "缩小时折叠") {
+        changeView { layers.semanticZoom = !layers.semanticZoom }
+    }
     private val buttons = listOf(handle) + zoomTools + listOf(mode, fold, expand, links, map, auto)
 
     init {
@@ -45,9 +48,7 @@ internal class CanvasTools(
         CanvasLayers.modes.forEach { name ->
             val option = JRadioButtonMenuItem(name).apply {
                 addActionListener {
-                    layers.regroup(name)
-                    diagram.queueViewportSave()
-                    refresh()
+                    if (name != layers.mode) changeView { layers.regroup(name) }
                 }
             }
             group.add(option)
@@ -60,12 +61,14 @@ internal class CanvasTools(
     private fun tool(icon: CanvasToolIcon, title: String, action: () -> Unit) =
         DiagramIconButton(icon, quiet = true).apply {
             describe(title)
-            addActionListener {
-                action()
-                refresh()
-                diagram.queueViewportSave()
-            }
+            addActionListener { action() }
         }
+
+    private fun changeView(change: () -> Unit) {
+        change()
+        refresh()
+        diagram.queueViewportSave()
+    }
 
     private fun JButton.describe(name: String, hint: String = name) {
         accessibleContext.accessibleName = name
@@ -82,7 +85,7 @@ internal class CanvasTools(
         menu.components.filterIsInstance<JRadioButtonMenuItem>().forEach { it.isSelected = it.text == layers.mode }
         fold.isEnabled = diagram.clusters.isNotEmpty()
         expand.isEnabled = fold.isEnabled
-        links.isEnabled = diagram.layout.connections.isNotEmpty() && layers.openConnections != null
+        links.isEnabled = diagram.layout.connections.isNotEmpty() && layers.showConnections != null
         links.isSelected = layers.connectionsOpen
         map.isSelected = diagram.minimap.enabledByReader
         auto.isSelected = layers.semanticZoom

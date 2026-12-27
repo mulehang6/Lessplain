@@ -4,7 +4,7 @@ import {JSDOM} from "jsdom";
 import {act} from "react";
 import type {Root} from "react-dom/client";
 import Reading from "./Reading";
-import {compare,flow,refs,sources} from "./model";
+import {compare,refs} from "./model";
 
 const dom=new JSDOM('<div id="root"></div>',{url:"https://prototype.test"});
 Object.defineProperties(globalThis,{

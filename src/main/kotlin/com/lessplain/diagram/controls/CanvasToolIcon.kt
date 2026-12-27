@@ -41,7 +41,7 @@ internal enum class CanvasToolIcon : Icon {
                     g.drawOval(1, 10, 4, 4)
                     path(5, 3, 10, 3, 10, 8, 3, 8, 3, 10)
                 }
-                DIRECTORY -> path(1, 13, 1, 3, 5, 3, 7, 5, 14, 5, 14, 9)
+                DIRECTORY -> path(8, 13, 1, 13, 1, 3, 5, 3, 7, 5, 14, 5, 14, 9)
                 FILE -> {
                     path(9, 14, 2, 14, 2, 1, 9, 1, 13, 5, 13, 9)
                     path(9, 1, 9, 5, 13, 5)
@@ -77,7 +77,6 @@ internal enum class CanvasToolIcon : Icon {
                     path(4, 9, 6, 7, 8, 9)
                 }
             }
-            if (this == DIRECTORY) path(1, 13, 8, 13)
             if (this in STORY..ROLE) path(11, 12, 13, 14, 15, 12)
         } finally {
             g.dispose()

@@ -3,7 +3,6 @@ package com.lessplain.explore.materials
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.explore.changes.ComparisonSources
-import java.nio.file.Path
 import com.lessplain.ide.source.*
 import com.lessplain.ide.source.anchor.commitSourceDocuments
 import com.lessplain.model.*
@@ -38,7 +37,7 @@ internal fun inspectMaterial(project: Project, record: UnderstandingRecord, node
         checkCitation(node.citation, { ref -> repo.getRecordVersion(ref.recordId, ref.revision) }) { r, n ->
             val dependencies = r.graph.evidenceFor(n)
             if (r.basis?.kind == "comparison") {
-                val sources = ComparisonSources(Path.of(requireNotNull(project.basePath)), r.basis)
+                val sources = ComparisonSources(project, r.basis)
                 dependencies.any { sources.issue(it) != null }
             } else commitSourceDocuments(project) {
                 dependencies.any { a ->
@@ -50,7 +49,7 @@ internal fun inspectMaterial(project: Project, record: UnderstandingRecord, node
         }
     }
     if (record.basis?.kind == "comparison") {
-        val sources = ComparisonSources(Path.of(requireNotNull(project.basePath)), record.basis)
+        val sources = ComparisonSources(project, record.basis)
         val reason = graph.evidenceFor(node).firstNotNullOfOrNull(sources::issue)
         return Material(record, node, anchor, "提交对比", reason ?: sourceIssue, origin)
     }

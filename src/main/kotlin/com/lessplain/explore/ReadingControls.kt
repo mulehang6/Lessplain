@@ -20,10 +20,8 @@ internal fun JTextField.onText(change: () -> Unit) {
     })
 }
 
-internal enum class DockStyle { ACTION, TAB }
-
 internal fun button(
-    text: String, icon: Icon? = null, style: DockStyle = DockStyle.ACTION, action: () -> Unit,
+    text: String, icon: Icon? = null, action: () -> Unit,
 ) = object : JButton(text, icon) {
     private var rollover = 0f
     private val fade = Timer(16) { event ->
@@ -72,7 +70,7 @@ internal fun button(
             val arc = Theme.CONTROL_ARC
             gg.fillRoundRect(inset, inset, width - 2 * inset, height - 2 * inset, arc, arc)
             gg.composite = AlphaComposite.SrcOver
-            if (isSelected && style == DockStyle.TAB) {
+            if (isSelected) {
                 gg.color = Theme.accent
                 gg.fillRoundRect(2 * inset, height - inset, width - 4 * inset, inset, inset, inset)
             }

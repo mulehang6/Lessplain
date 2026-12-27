@@ -22,7 +22,7 @@ internal class DiagramRouteNavigation(
     val hasChoice: Boolean get() = pendingEdges.isNotEmpty()
     val isClosed: Boolean get() = closed
     var onActivated: () -> Unit = {}
-    private val selection = diagram.onNodeSelected(::focus)
+    private val selection = diagram.onNodeSelected(::select)
     private val clusterSelection = diagram.onClusterSelected { select(it, centerNode = false) }
 
     init {
@@ -32,10 +32,8 @@ internal class DiagramRouteNavigation(
         render(centerNode = false)
     }
 
-    fun focus(nodeId: String) = select(nodeId, centerNode = true)
-
     /** 直接聚焦展开上游视图；候选点击在进入此流程前处理。 */
-    fun select(nodeId: String) = focus(nodeId)
+    fun select(nodeId: String) = select(nodeId, centerNode = true)
 
     private fun select(nodeId: String, centerNode: Boolean) {
         if (!ready(nodeId)) return
@@ -196,8 +194,6 @@ internal class DiagramRouteNavigation(
         onActivated()
         onMoved(explorer)
     }
-
-    fun refresh(center: Boolean = false) = render(center)
 
     private fun render(centerNode: Boolean) {
         diagram.pathHighlights.showNavigation(explorer.navigationState, explorer.currentNodeId, centerNode)

@@ -9,6 +9,23 @@ import kotlin.io.path.*
 import kotlin.test.*
 
 class ComparisonGraphTest {
+    @Test fun invalidCommitReportsTheSourceField() {
+        GraphMcpFixture("MissingCommit").use { fixture ->
+            for (commit in listOf("HEAD", "0".repeat(40))) {
+                val result = fixture.invoke("lessplain_source_resolve", buildJsonObject {
+                    put("commit", commit)
+                    put("path", "fee.txt")
+                    put("context", "rate=20")
+                    put("focus", "20")
+                })
+                assertTrue(result.isError)
+                val error = assertNotNull(result.structuredContent).getValue("error").jsonObject
+                assertEquals("INVALID_INPUT", error.getValue("code").jsonPrimitive.content)
+                assertEquals("commit", error.getValue("field").jsonPrimitive.content)
+            }
+        }
+    }
+
     @Test fun comparisonReadsBothSidesAfterDeletionAndKeepsBasisOnRevision() {
         GraphMcpFixture("ComparisonGraph").use { fixture ->
             val root = Path.of(requireNotNull(fixture.project.basePath))

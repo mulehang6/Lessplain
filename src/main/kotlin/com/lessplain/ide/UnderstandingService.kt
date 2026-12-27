@@ -17,6 +17,7 @@ import com.lessplain.diagram.geometry.DiagramTextMetrics
 import com.lessplain.diagram.layout.cache.ClusterLayoutSnapshots
 import com.lessplain.diagram.layout.cache.PreparedClusterLayout
 import com.lessplain.diagram.layout.cache.directionFor
+import com.lessplain.explore.changes.ComparisonSources
 import com.lessplain.ide.canvas.GraphLayerKey
 import com.lessplain.ide.canvas.GraphViewStateStore
 import com.lessplain.ide.canvas.MaterialDeletionConfirmation
@@ -63,7 +64,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
             repository,
             prepareGraph = { prepareGraphAnchors(project, it) },
             prepareComparison = { graph, basis ->
-                com.lessplain.explore.changes.ComparisonSources(Path.of(requireNotNull(project.basePath)), basis).prepare(graph)
+                ComparisonSources(project, basis).prepare(graph)
             },
         )
     }
@@ -250,8 +251,6 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
             }
         }
     }
-
-    internal fun refreshSourceMarkers() = selection.refreshSourceMarkers()
 
     val activeRecordId: String? get() = selection.activeRecordId
     val activeNodeId: String? get() = selection.activeNodeId

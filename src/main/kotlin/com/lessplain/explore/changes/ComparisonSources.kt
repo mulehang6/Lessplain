@@ -1,5 +1,6 @@
 package com.lessplain.explore.changes
 
+import com.intellij.openapi.project.Project
 import com.lessplain.core.background.cancellationAwareResult
 import com.lessplain.ide.source.anchor.AnchorSourceSnapshot
 import com.lessplain.ide.source.anchor.validateResolvedAnchors
@@ -12,6 +13,8 @@ internal data class ComparisonFocus(val file: Snapshot, val location: DiffLocati
 
 /** 一次后台请求按路径复用 Git 快照。版本不符时绝不改用工作区同名文件。 */
 internal class ComparisonSources(root: Path, basis: GraphBasis) {
+    constructor(project: Project, basis: GraphBasis) : this(Path.of(requireNotNull(project.basePath)), basis)
+
     private val git = RevisionDiff(root)
     private val versions = Versions(requireNotNull(basis.base), requireNotNull(basis.head))
     private val files = mutableMapOf<String, Snapshot>()

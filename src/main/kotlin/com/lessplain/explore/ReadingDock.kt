@@ -18,31 +18,32 @@ import javax.swing.*
 internal class ReadingDock(
     val diagram: UnderstandingDiagram,
     val service: UnderstandingService,
-    private val combined: Boolean,
+    combined: Boolean,
 ) : JPanel(BorderLayout()) {
     val project get() = service.project
     val record get() = diagram.record
     val layers get() = diagram.layers
     private var job: AutoCloseable? = null
-    private var page = ""
+    private enum class Page { CHANGES, EVIDENCE, CONNECTIONS }
+    private var page: Page? = null
     private var generation = 0
     private val body = JPanel(BorderLayout(0, JBUI.scale(4))).apply {
         border = JBUI.Borders.empty(6, 6, 6, 6)
         isVisible = false
     }
-    private val changesButton = button("变更", AllIcons.Actions.Diff, DockStyle.TAB) {
-        val open = page != "变更"
+    private val changesButton = if (combined) null else button("变更", AllIcons.Actions.Diff) {
+        val open = page != Page.CHANGES
         clear()
         if (open) {
-            page = "变更"
+            page = Page.CHANGES
             revisions()
         }
     }
-    private val closeButton = button("收起", AllIcons.Actions.Collapseall) { clear() }
+    private val closeButton = if (combined) null else button("收起", AllIcons.Actions.Collapseall) { clear() }
     var comparison: List<Change>? = null
 
     init {
-        if (!combined) add(JPanel(BorderLayout()).apply {
+        if (changesButton != null && closeButton != null) add(JPanel(BorderLayout()).apply {
             changesButton.toolTipText = "比较两个 Git 版本，追到调用方与测试"
             add(changesButton, BorderLayout.WEST)
             closeButton.isVisible = false
@@ -59,38 +60,32 @@ internal class ReadingDock(
         if (!combined) layers.openEvidence = { id ->
             clear()
             diagram.selectUnderstandingNode(id)
-            page = "查证据"
+            page = Page.EVIDENCE
             materials(false)
         }
-        val evidence = diagram.onNodeSelected { if (page == "查证据") materials(false) }
-        layers.openConnections = {
-            val open = page != "跨组连线"
+        val evidence = if (combined) null else diagram.onNodeSelected { if (page == Page.EVIDENCE) materials(false) }
+        layers.showConnections = { open ->
             clear()
             if (open) {
-                page = "跨组连线"
+                page = Page.CONNECTIONS
                 val current = diagram.clusters.firstOrNull { diagram.currentNodeId in it.nodeIds }
-                connections(listOfNotNull(current?.id), ::clear)
+                connections(listOfNotNull(current?.id))
             }
         }
         diagram.controls.refreshTools()
-        var lastMode = layers.mode
-        layers.layoutChanged = {
-            if (page == "跨组连线" && lastMode != layers.mode) clear()
-            lastMode = layers.mode
-        }
         layers.closeDock = {
-            layers.layoutChanged = null
             layers.openEvidence = null
-            layers.openConnections = null
-            evidence.close()
+            layers.showConnections = null
+            evidence?.close()
             job?.close()
             generation++
         }
     }
 
-    private fun clear() {
-        page = ""
+    fun clear() {
+        page = null
         job?.close()
+        job = null
         generation++
         layers.changes = emptySet()
         layers.highlightedLink = null
@@ -100,9 +95,9 @@ internal class ReadingDock(
     }
 
     private fun refresh() {
-        changesButton.isSelected = page == "变更"
-        closeButton.isVisible = page == "查证据"
-        layers.connectionsOpen = page == "跨组连线"
+        changesButton?.isSelected = page == Page.CHANGES
+        closeButton?.isVisible = page == Page.EVIDENCE
+        layers.connectionsOpen = page == Page.CONNECTIONS
         diagram.controls.refreshTools()
         revalidate()
         repaint()

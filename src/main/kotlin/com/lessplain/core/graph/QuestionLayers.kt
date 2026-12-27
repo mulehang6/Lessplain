@@ -26,7 +26,6 @@ internal data class QuestionCanvas(
     val record: UnderstandingRecord,
     val clusters: List<DiagramCluster>,
     val sources: Map<String, SourceNode>,
-    val questionCounts: Map<String, Int>,
     val clusterSources: Map<String, SourceCluster> = emptyMap(),
     val edgeSources: Map<String, CanvasSourceEdge> = emptyMap(),
 )
@@ -42,40 +41,33 @@ internal fun buildQuestionCanvas(
     val evidence = mutableListOf<com.lessplain.model.Evidence>()
     val clusters = mutableListOf<DiagramCluster>()
     val sources = linkedMapOf<String, SourceNode>()
-    val counts = linkedMapOf<String, Int>()
     val clusterSources = linkedMapOf<String, SourceCluster>()
     val edgeSources = linkedMapOf<String, CanvasSourceEdge>()
     repository.questionsForRecord(owner.id).forEach { question ->
         if (repository.getContext(question.contextToken).nodeId != ownerNodeId) return@forEach
         val child = repository.recordForQuestion(question.id) ?: return@forEach
         val prefix = "q${question.id}_"
-        run {
-            child.graph.nodes.forEach { node ->
-                val id = prefix + node.id
-                nodes += node.withMappedEvidence(id) { prefix + it }
-                sources[id] = SourceNode(child, node.id)
-            }
-            child.graph.edges.forEach { edge ->
-                val canvasEdgeId = prefix + edge.id
-                edges += edge.copy(id = canvasEdgeId, from = prefix + edge.from, to = prefix + edge.to,
-                    evidenceIds = edge.evidenceIds.map { prefix + it })
-                edgeSources[canvasEdgeId] = CanvasSourceEdge(child, edge.id)
-            }
-            child.graph.evidence.forEach { item -> evidence += item.copy(id = prefix + item.id) }
-            repository.questionsForRecord(child.id).forEach { nested ->
-                val target = repository.getContext(nested.contextToken).nodeId
-                if (target != null) counts[prefix + target] = (counts[prefix + target] ?: 0) + 1
-            }
-            questionClusterMapping(question, child, prefix).forEach { (cluster, source) ->
-                clusters += cluster
-                clusterSources[cluster.id] = source
-            }
+        child.graph.nodes.forEach { node ->
+            val id = prefix + node.id
+            nodes += node.withMappedEvidence(id) { prefix + it }
+            sources[id] = SourceNode(child, node.id)
+        }
+        child.graph.edges.forEach { edge ->
+            val canvasEdgeId = prefix + edge.id
+            edges += edge.copy(id = canvasEdgeId, from = prefix + edge.from, to = prefix + edge.to,
+                evidenceIds = edge.evidenceIds.map { prefix + it })
+            edgeSources[canvasEdgeId] = CanvasSourceEdge(child, edge.id)
+        }
+        child.graph.evidence.forEach { item -> evidence += item.copy(id = prefix + item.id) }
+        questionClusterMapping(question, child, prefix).forEach { (cluster, source) ->
+            clusters += cluster
+            clusterSources[cluster.id] = source
         }
     }
     return QuestionCanvas(
         UnderstandingRecord("questions:${owner.id}:$ownerNodeId", owner.revision, owner.id, null,
             owner.graph.nodes.firstOrNull { it.id == ownerNodeId }?.label ?: "追问", "", null,
             UnderstandingGraph(nodes, edges, evidence), owner.createdAt),
-        clusters, sources, counts, clusterSources, edgeSources,
+        clusters, sources, clusterSources, edgeSources,
     )
 }

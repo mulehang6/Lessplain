@@ -98,7 +98,6 @@ internal class UnderstandingDiagram(
     internal val addNoteCallbacks = mutableSetOf<(String) -> Unit>()
     internal var edgeNoteAction: ((String, java.awt.Point) -> Unit)? = null
     internal val renameNodeCallbacks = mutableSetOf<(String) -> Unit>()
-    internal val edgeLabelCallbacks = mutableSetOf<(String) -> Unit>()
     internal val noteCallbacks = mutableSetOf<(String, java.awt.Component, java.awt.Point) -> Unit>()
     internal val originCallbacks = mutableSetOf<(String) -> Unit>()
     internal var questionClusterIds = emptySet<String>()
@@ -419,7 +418,6 @@ internal class UnderstandingDiagram(
     fun onAddNodeNote(callback: (String) -> Unit): AutoCloseable = addNoteCallbacks.subscribe(callback)
     fun onNoteBadgeClicked(callback: (String, java.awt.Component, java.awt.Point) -> Unit): AutoCloseable = noteCallbacks.subscribe(callback)
     fun onRenameNode(callback: (String) -> Unit): AutoCloseable = renameNodeCallbacks.subscribe(callback)
-    fun onEdgeLabelEdit(callback: (String) -> Unit): AutoCloseable = edgeLabelCallbacks.subscribe(callback)
     fun onClusterTitleEdit(callback: (String) -> Unit): AutoCloseable = titleCallbacks.subscribe(callback)
 
     private fun <T> MutableSet<T>.subscribe(callback: T): AutoCloseable {
@@ -479,7 +477,6 @@ internal class UnderstandingDiagram(
         addNoteCallbacks.clear()
         edgeNoteAction = null
         renameNodeCallbacks.clear()
-        edgeLabelCallbacks.clear()
         noteCallbacks.clear()
         draftNoteNodes = emptySet()
         originCallbacks.clear(); questionClusterIds = emptySet()

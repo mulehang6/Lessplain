@@ -31,7 +31,6 @@ import com.lessplain.ide.source.anchor.captureSourceFocus
 import com.lessplain.ide.source.question.SourceNodeBinding
 import com.lessplain.model.GraphBasis
 import com.lessplain.model.SourceAnchor
-import java.nio.file.Path
 
 private val SESSION = Key.create<DiffSession>("lessplain.comparison")
 internal val DIFF_SELECTION = Key.create<() -> SourceAnchor?>("lessplain.comparison.selection")
@@ -78,13 +77,13 @@ internal class SemanticDiffNavigation(private val service: UnderstandingService)
         if (!navigate && snapshot == null) return
         pending = service.readBackground({
             if (snapshot != null) snapshot.focus(hint.anchor)
-            else ComparisonSources(Path.of(requireNotNull(project.basePath)), basis).focus(hint.anchor)
+            else ComparisonSources(project, basis).focus(hint.anchor)
         }) { result ->
             pending = null
-            if (valid()) completed(result.fold(onSuccess = { focus -> cancellationAwareResult {
-                show(focus, hint, navigate)
+            if (valid()) completed(cancellationAwareResult {
+                show(result.getOrThrow(), hint, navigate)
                 null
-            } }, onFailure = { Result.failure(it) }))
+            })
         }
     }
 
