@@ -40,8 +40,6 @@
 
 用户带入已有证据时，先调 `lessplain_graph_read`，参数为 `{"view":"evidence","id":"原图 ID","query":"原节点 ID"}`。该视图只返回这个节点、`citation`、主 `sourceId` 和所用源码。确认返回的 `citation` 等于用户选择的 `{recordId,revision,nodeId}`，再把 `citation` 和 `sourceId` 一起放在新图的复用节点上。原版本已变化、上游失效或目标片段不同则重新核验，不能改写 citation 来绕过校验。更新时原样保留仍有效的引用。
 
-收到「复制单条路径」提供的材料时，先核对比较版本、变更位置和所选引用的路径与偏移。可选的 `related` 是按源码位置筛出的 `{recordId,revision,nodeId}` 候选，最多 4 条。按需使用上面的 evidence 视图核对。只分析用户选中的路径，分别写清改动、静态引用、影响推断和验证依据。缺少测试结果时写明尚未验证。
-
 ### 普通展开
 
 根图从图历史进入。普通子图使用父记录的真实 ID、当前整数 revision、类型 node 或 edge 和来源 ID。旧版 parentId 表达归属，citation 表达证据复用。主动创建普通下层时可继续使用本轮提问的 contextId。无源码的来源允许 sources 为空。

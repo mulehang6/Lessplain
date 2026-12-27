@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 /** 收起分组的文字以屏幕像素测量，计数与标题独立。极小总览优先保留轮廓和计数。 */
 internal fun paintFoldedCluster(
     graphics: Graphics2D, cluster: PlacedCluster, rect: Rectangle, zoom: Double,
-    selected: Boolean, linked: Boolean, edits: Int,
+    selected: Boolean, linked: Boolean,
 ) {
     if (rect.isEmpty || !graphics.hitClip(rect.x, rect.y, rect.width, rect.height)) return
     val g = graphics.create(rect.x, rect.y, rect.width, rect.height) as Graphics2D
@@ -37,7 +37,7 @@ internal fun paintFoldedCluster(
 
         val font = DiagramClusterText.titleFont
         val size = minOf(font.size2D * zoom.toFloat().coerceIn(0.84f, 1.16f), h * 0.48f)
-        val badge = cluster.nodeIds.size.toString() + if (edits > 0) "  Δ$edits" else ""
+        val badge = cluster.nodeIds.size.toString()
         g.font = font.deriveFont(Font.PLAIN, size * 0.92f)
         val metrics = g.fontMetrics
         val textWidth = metrics.stringWidth(badge)
@@ -48,7 +48,7 @@ internal fun paintFoldedCluster(
         if (badgeX < 2) return
         g.color = if (selected || linked) Theme.alpha(accent, 38) else Theme.nodeBorder
         g.fillRoundRect(badgeX, (h - badgeHeight) / 2, badgeWidth, badgeHeight, badgeHeight, badgeHeight)
-        g.color = if (edits > 0) Theme.warning else Theme.foreground
+        g.color = Theme.foreground
         g.drawString(badge, badgeX + (badgeWidth - textWidth) / 2, (h + metrics.ascent - metrics.descent) / 2)
 
         val left = (38 * zoom).roundToInt().coerceAtLeast(21)

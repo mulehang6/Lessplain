@@ -22,17 +22,11 @@ internal data class Snapshot(val path: String, val before: String, val after: St
         oldVersion -> true
         else -> null
     }
-
-    fun overlaps(hunk: Hunk, source: SourceAnchor): Boolean = locate(source)?.overlaps(hunk) == true
 }
 
-internal data class DiffLocation(val lines: IntRange, val oldSide: Boolean, val column: Int) {
-    fun overlaps(hunk: Hunk) = if (oldSide) intersects(hunk.old, hunk.removed) else intersects(hunk.new, hunk.added)
+internal data class DiffLocation(val lines: IntRange, val oldSide: Boolean, val column: Int)
 
-    private fun intersects(start: Int, count: Int) = count > 0 && start <= lines.last && start + count > lines.first
-}
-
-/** 外围文本只用于唯一定位，只有 focus 覆盖的源码行才归入当前问题。 */
+/** 外围文本只用于唯一定位，在对应版本中计算关注区间的起始列和行范围。 */
 private fun focusLines(anchor: SourceAnchor, content: String, oldSide: Boolean): DiffLocation? {
     if (anchor.text.isEmpty()) return null
     val offset = content.indexOf(anchor.text)
@@ -46,19 +40,3 @@ private fun focusLines(anchor: SourceAnchor, content: String, oldSide: Boolean):
     for (i in begin until end - 1) if (content[i] == '\n') last++
     return DiffLocation(first..last, oldSide, begin - content.lastIndexOf('\n', begin - 1) - 1)
 }
-
-internal data class Hunk(val old: Int, val removed: Int, val new: Int, val added: Int)
-
-internal data class Change(val file: Snapshot, val hunk: Hunk, val nodes: List<String>) {
-    val location get() = "${file.path}:${if (hunk.added > 0) hunk.new else hunk.old}"
-    val delta get() = "−${hunk.removed}  +${hunk.added}"
-    val summary by lazy {
-        listOf(
-            file.before.lineSequence().drop((hunk.old - 1).coerceAtLeast(0)).take(hunk.removed),
-            file.after.lineSequence().drop((hunk.new - 1).coerceAtLeast(0)).take(hunk.added),
-        ).joinToString("  →  ") { lines -> lines.joinToString(" ") { it.trim() }.take(98).ifEmpty { "∅" } }
-    }
-}
-
-/** 仅同文件与锚点命中是互斥范围；未能核对版本的片段也留在前者中。 */
-internal fun List<Change>.inScope(other: Boolean) = filter { it.nodes.isEmpty() == other }

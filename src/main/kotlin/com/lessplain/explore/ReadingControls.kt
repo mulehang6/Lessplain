@@ -70,10 +70,6 @@ internal fun button(
             val arc = Theme.CONTROL_ARC
             gg.fillRoundRect(inset, inset, width - 2 * inset, height - 2 * inset, arc, arc)
             gg.composite = AlphaComposite.SrcOver
-            if (isSelected) {
-                gg.color = Theme.accent
-                gg.fillRoundRect(2 * inset, height - inset, width - 4 * inset, inset, inset, inset)
-            }
             if (isFocusOwner) {
                 gg.color = Theme.accent
                 gg.drawRoundRect(0, 0, width - 1, height - 1, Theme.CONTROL_ARC, Theme.CONTROL_ARC)

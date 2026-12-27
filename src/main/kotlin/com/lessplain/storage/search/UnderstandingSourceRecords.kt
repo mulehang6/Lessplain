@@ -104,18 +104,15 @@ internal fun UnderstandingRepository.sourceMatches(
 }
 
 /** 仅反序列化命中文件的图。编辑器同时打开多个文件时同一张图只解析一次。 */
-@JvmOverloads
 internal fun UnderstandingRepository.sourceRecords(
-    paths: Set<String>, versions: Set<String> = emptySet(),
+    paths: Set<String>,
 ): List<UnderstandingRecord> {
     if (paths.isEmpty()) return emptyList()
     return connect().use { db ->
-        val hashes = if (versions.isEmpty()) "" else " AND version IN (${versions.joinToString(",") { "?" }})"
         val sql = """SELECT v.data FROM records r JOIN record_versions v ON v.record_id=r.id AND v.revision=r.current_revision
-            WHERE r.id IN (SELECT record_id FROM source_lookup WHERE path IN (${paths.joinToString(",") { "?" }})$hashes) ORDER BY r.id"""
+            WHERE r.id IN (SELECT record_id FROM source_lookup WHERE path IN (${paths.joinToString(",") { "?" }})) ORDER BY r.id"""
         db.prepareStatement(sql).use { stmt ->
             paths.forEachIndexed { i, path -> stmt.setString(i + 1, path.replace('\\', '/')) }
-            versions.forEachIndexed { i, version -> stmt.setString(paths.size + i + 1, version) }
             stmt.executeQuery().use { rows -> buildList { while (rows.next()) add(gson.readUnderstandingRecord(rows.getString(1))) } }
         }
     }

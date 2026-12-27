@@ -9,8 +9,6 @@ import com.lessplain.diagram.render.GraphControlIcon
 import com.lessplain.diagram.render.GraphControlIconKind
 import com.lessplain.diagram.viewport.fitContent
 import com.lessplain.diagram.viewport.focusCluster
-import java.awt.Dimension
-import javax.swing.Icon
 import javax.swing.JButton
 import javax.swing.JComponent
 
@@ -70,7 +68,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         diagram.repaint()
     }
 
-    private val tools = CanvasTools(diagram, this, listOf(zoomIn, zoomOut, fit, arrangeNodes))
+    val tools = CanvasTools(diagram, this, listOf(zoomIn, zoomOut, fit, arrangeNodes))
 
     init {
         isOpaque = false
@@ -183,18 +181,5 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         clusterPopup.dispose()
         hierarchyPopup.dispose()
         behaviorPopup.dispose()
-    }
-
-    private fun button(icon: Icon, label: String, action: () -> Unit): JButton = DiagramIconButton(icon, quiet = true).apply {
-        toolTipText = HtmlChunk.text(label).toString()
-        getAccessibleContext().accessibleName = label
-        preferredSize = Dimension(BUTTON_SIZE, BUTTON_SIZE)
-        addActionListener { action() }
-    }
-
-    companion object {
-        private const val BUTTON_SIZE = 32
-        private const val GAP = 1
-        private const val INSET = 12
     }
 }

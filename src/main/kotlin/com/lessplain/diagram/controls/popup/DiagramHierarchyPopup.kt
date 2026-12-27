@@ -13,6 +13,7 @@ import com.lessplain.diagram.render.GraphControlIconKind
 import com.lessplain.ui.components.CanvasUiFonts
 import com.lessplain.ui.components.UnderstandingUiMetrics
 import com.lessplain.ui.components.UnderstandingUiStyle
+import com.lessplain.ui.components.popup.popupMask
 import com.lessplain.ui.components.popup.repackWithinScreen
 import java.awt.BorderLayout
 import java.awt.Component
@@ -41,10 +42,10 @@ import javax.swing.ScrollPaneConstants
 import javax.swing.SwingUtilities
 
 internal enum class NavigationMenu(val title: String) {
-    HIERARCHY("理解层级"), CLUSTERS("跳转到分组"),
+    HIERARCHY("理解层级"), CLUSTERS("跳转到分组"), PERSPECTIVES("视角"),
 }
 
-/** 层级与分组入口使用原生弹层与共用主题，只有打开时才创建列表和字体监听器。 */
+/** 层级、分组与视角入口使用原生弹层与共用主题，只有打开时才创建列表和字体监听器。 */
 internal class DiagramHierarchyPopup(
     private val anchor: JComponent,
     private val items: () -> List<DiagramHierarchyItem>,
@@ -64,16 +65,14 @@ internal class DiagramHierarchyPopup(
     fun toggle() {
         if (disposed) return
         if (popup?.isDisposed == false) { close(); return }
-        val snapshot = items().toList()
-        if (snapshot.isEmpty()) return
-        val content = DiagramHierarchyPanel(snapshot, ::resizeToContent, menu) { index ->
-            close()
-            snapshot.getOrNull(index)?.let { navigate(it.targetIndex) }
-        }
+        val content = createPanel() ?: return
         panel = content
         try {
             val created = JBPopupFactory.getInstance().createComponentPopupBuilder(content, content.list)
-                .setTitle(menu.title)
+                .apply {
+                    if (menu == NavigationMenu.PERSPECTIVES) setMaskProvider(popupMask).setShowShadow(true)
+                    else setTitle(menu.title)
+                }
                 .setFocusable(true)
                 .setRequestFocus(true)
                 .setCancelOnClickOutside(true)
@@ -98,6 +97,16 @@ internal class DiagramHierarchyPopup(
             close()
             content.close()
             throw failure
+        }
+    }
+
+    /** 每次展开都读取当前选择，行索引只在这一份快照内使用。 */
+    fun createPanel(): DiagramHierarchyPanel? {
+        val snapshot = items().toList()
+        if (snapshot.isEmpty()) return null
+        return DiagramHierarchyPanel(snapshot, ::resizeToContent, menu) { index ->
+            close()
+            snapshot.getOrNull(index)?.let { navigate(it.targetIndex) }
         }
     }
 
@@ -139,6 +148,7 @@ internal class DiagramHierarchyPanel(
     private val menu: NavigationMenu = NavigationMenu.HIERARCHY,
     private val choose: (Int) -> Unit,
 ) : JPanel(BorderLayout()), AutoCloseable {
+    private val perspectives = menu == NavigationMenu.PERSPECTIVES
     val list = object : JList<DiagramHierarchyItem>(entries.toTypedArray()) {
         override fun getToolTipText(event: MouseEvent): String? {
             val index = locationToIndex(event.point)
@@ -148,9 +158,9 @@ internal class DiagramHierarchyPanel(
     }.apply {
         isOpaque = false
         selectionMode = ListSelectionModel.SINGLE_SELECTION
-        cellRenderer = HierarchyRowRenderer(menu == NavigationMenu.CLUSTERS)
+        cellRenderer = if (perspectives) PerspectiveRowRenderer() else HierarchyRowRenderer(menu == NavigationMenu.CLUSTERS)
         selectedIndex = entries.indexOfFirst { it.current }.takeIf { it >= 0 } ?: entries.indices.firstOrNull() ?: -1
-        toolTipText = ""
+        if (!perspectives) toolTipText = ""
         accessibleContext.accessibleName = menu.title
     }
     private val scroll = JScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
@@ -163,7 +173,7 @@ internal class DiagramHierarchyPanel(
 
     init {
         background = UnderstandingUiStyle.surface
-        border = JBUI.Borders.empty(UnderstandingUiMetrics.GAP)
+        border = JBUI.Borders.empty(if (perspectives) 6 else UnderstandingUiMetrics.GAP)
         add(scroll, BorderLayout.CENTER)
         list.addMouseMotionListener(object : MouseMotionAdapter() {
             override fun mouseMoved(event: MouseEvent) {
@@ -190,6 +200,15 @@ internal class DiagramHierarchyPanel(
     private fun measure() {
         val metrics = list.getFontMetrics(list.font)
         list.fixedCellHeight = metrics.height + JBUI.scale(UnderstandingUiMetrics.ROW_VERTICAL_PADDING * 2)
+        if (perspectives) {
+            list.fixedCellHeight = maxOf(list.fixedCellHeight, JBUI.scale(34))
+            val textWidth = entries.maxOf { metrics.stringWidth(it.title) }
+            scroll.preferredSize = Dimension(maxOf(JBUI.scale(150), textWidth + JBUI.scale(84)),
+                list.fixedCellHeight * entries.size)
+            revalidate()
+            repaint()
+            return
+        }
         val contentWidth = entries.maxOfOrNull {
             metrics.stringWidth(it.title) + JBUI.scale(indent(it.depth) +
                 UnderstandingUiMetrics.ROW_HORIZONTAL_PADDING * 2 + 64)

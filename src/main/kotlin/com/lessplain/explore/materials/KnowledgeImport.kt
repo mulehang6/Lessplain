@@ -1,9 +1,11 @@
 package com.lessplain.explore.materials
 
 import com.google.gson.JsonParser
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.lessplain.explore.changes.RevisionDiff
-import com.lessplain.explore.changes.currentVersions
+import com.lessplain.ide.source.anchor.commitSourceDocuments
 import com.lessplain.model.*
 import com.lessplain.storage.sha256
 import java.nio.file.Path
@@ -42,3 +44,18 @@ internal fun importCandidates(
 
 internal fun loadUA(project: Project, text: String) =
     importCandidates(text, RevisionDiff(Path.of(requireNotNull(project.basePath)))) { currentVersions(project, it) }
+
+private fun currentVersions(project: Project, paths: Set<String>): Map<String, String?> {
+    val root = Path.of(requireNotNull(project.basePath)).toRealPath()
+    val files = paths.associateWith { relative ->
+        val path = root.resolve(relative).normalize()
+        val actual = try { path.toRealPath() } catch (_: java.io.IOException) { null }
+        actual?.takeIf { path.startsWith(root) && it.startsWith(root) }
+    }
+    return commitSourceDocuments(project) {
+        files.mapValues { (_, path) ->
+            path?.let { LocalFileSystem.getInstance().findFileByNioFile(it) }
+                ?.let { FileDocumentManager.getInstance().getDocument(it) }?.text?.let(::sha256)
+        }
+    }
+}

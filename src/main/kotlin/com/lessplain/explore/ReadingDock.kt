@@ -6,7 +6,6 @@ import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.interaction.selectUnderstandingNode
-import com.lessplain.explore.changes.Change
 import com.lessplain.ide.UnderstandingService
 import java.awt.*
 import java.awt.datatransfer.StringSelection
@@ -19,37 +18,17 @@ internal class ReadingDock(
     val diagram: UnderstandingDiagram,
     val service: UnderstandingService,
     combined: Boolean,
-) : JPanel(BorderLayout()) {
+) : JPanel(BorderLayout(0, JBUI.scale(4))) {
     val project get() = service.project
     val record get() = diagram.record
     val layers get() = diagram.layers
     private var job: AutoCloseable? = null
-    private enum class Page { CHANGES, EVIDENCE, CONNECTIONS }
-    private var page: Page? = null
     private var generation = 0
-    private val body = JPanel(BorderLayout(0, JBUI.scale(4))).apply {
-        border = JBUI.Borders.empty(6, 6, 6, 6)
-        isVisible = false
-    }
-    private val changesButton = if (combined) null else button("变更", AllIcons.Actions.Diff) {
-        val open = page != Page.CHANGES
-        clear()
-        if (open) {
-            page = Page.CHANGES
-            revisions()
-        }
-    }
-    private val closeButton = if (combined) null else button("收起", AllIcons.Actions.Collapseall) { clear() }
-    var comparison: List<Change>? = null
+    private val closeButton by lazy { button("收起", AllIcons.Actions.Collapseall) { clear() } }
 
     init {
-        if (changesButton != null && closeButton != null) add(JPanel(BorderLayout()).apply {
-            changesButton.toolTipText = "比较两个 Git 版本，追到调用方与测试"
-            add(changesButton, BorderLayout.WEST)
-            closeButton.isVisible = false
-            add(closeButton, BorderLayout.EAST)
-        }, BorderLayout.NORTH)
-        add(body, BorderLayout.CENTER)
+        isVisible = false
+        border = JBUI.Borders.empty(6)
         getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "close")
         actionMap.put("close", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) {
@@ -60,14 +39,12 @@ internal class ReadingDock(
         if (!combined) layers.openEvidence = { id ->
             clear()
             diagram.selectUnderstandingNode(id)
-            page = Page.EVIDENCE
             materials(false)
         }
-        val evidence = if (combined) null else diagram.onNodeSelected { if (page == Page.EVIDENCE) materials(false) }
+        val evidence = if (combined) null else diagram.onNodeSelected { if (isVisible && !layers.connectionsOpen) materials(false) }
         layers.showConnections = { open ->
             clear()
             if (open) {
-                page = Page.CONNECTIONS
                 val current = diagram.clusters.firstOrNull { diagram.currentNodeId in it.nodeIds }
                 connections(listOfNotNull(current?.id))
             }
@@ -83,21 +60,17 @@ internal class ReadingDock(
     }
 
     fun clear() {
-        page = null
+        layers.connectionsOpen = false
         job?.close()
         job = null
         generation++
-        layers.changes = emptySet()
         layers.highlightedLink = null
-        body.removeAll()
-        body.isVisible = false
+        removeAll()
+        isVisible = false
         refresh()
     }
 
     private fun refresh() {
-        changesButton?.isSelected = page == Page.CHANGES
-        closeButton?.isVisible = page == Page.EVIDENCE
-        layers.connectionsOpen = page == Page.CONNECTIONS
         diagram.controls.refreshTools()
         revalidate()
         repaint()
@@ -105,11 +78,18 @@ internal class ReadingDock(
     }
 
     fun showContent(center: JComponent, bottom: JComponent? = null, top: JComponent? = null) {
-        body.removeAll()
-        body.add(center, BorderLayout.CENTER)
-        if (bottom != null) body.add(bottom, BorderLayout.SOUTH)
-        if (top != null) body.add(top, BorderLayout.NORTH)
-        body.isVisible = true
+        removeAll()
+        add(center, BorderLayout.CENTER)
+        if (bottom != null) add(bottom, BorderLayout.SOUTH)
+        if (layers.connectionsOpen) {
+            if (top != null) add(top, BorderLayout.NORTH)
+        } else {
+            add(JPanel(BorderLayout()).apply {
+                if (top != null) add(top, BorderLayout.CENTER)
+                add(closeButton, BorderLayout.EAST)
+            }, BorderLayout.NORTH)
+        }
+        isVisible = true
         refresh()
     }
 
@@ -119,11 +99,11 @@ internal class ReadingDock(
         job?.close()
         val request = ++generation
         val busy = label("正在读取…")
-        if (!body.isVisible) showContent(busy)
+        if (!isVisible) showContent(busy)
         job = service.readBackground(read) { result ->
             if (request == generation && !diagram.disposed) {
                 result.onSuccess(success).onFailure {
-                    if (busy.parent == body) showContent(label(it.message ?: "读取失败"))
+                    if (busy.parent == this) showContent(label(it.message ?: "读取失败"))
                     error(it.message ?: "读取失败")
                 }
             }

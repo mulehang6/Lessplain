@@ -1,8 +1,8 @@
 package com.lessplain.explore.changes
 
-import com.lessplain.model.GraphNode
+import com.lessplain.explore.materials.importCandidates
+import com.lessplain.model.GraphBasis
 import com.lessplain.model.SourceAnchor
-import com.lessplain.model.UnderstandingGraph
 import com.lessplain.storage.sha256
 import java.nio.file.Path
 import kotlin.io.path.*
@@ -27,34 +27,32 @@ class RevisionDiffTest {
         project.resolve("unchanged.kt").writeText(content)
         git("add", ".")
         git("commit", "-qm", "before")
+        val git = RevisionDiff(project)
+        val base = git.resolve("HEAD")
         project.resolve(oldPath).moveTo(project.resolve(newPath))
         root.resolve("outside.kt").writeText(content)
         git("add", "-A")
         git("commit", "-qm", "after")
 
-        val paths = listOf(newPath, "unchanged.kt", oldPath, "missing.kt")
-        val graph = UnderstandingGraph(paths.map { path ->
-            GraphNode(path, path, anchor = SourceAnchor(path, null, "val fee = 5", sha256(content)))
-        }, emptyList())
-        git("branch", "专题/费用", "HEAD~1")
-        git("tag", "专题/费用", "HEAD")
-        val git = RevisionDiff(project)
-        val options = git.choices()
-        val sameName = options.filter { it.display == "专题/费用" }
-        assertEquals(2, sameName.size)
-        assertEquals(setOf(git.resolve("HEAD~1"), git.resolve("HEAD")), sameName.map { git.resolve(it.ref) }.toSet())
-        assertTrue(options.any { it.description == "after" && it.ref == git.resolve("HEAD") })
+        val head = git.resolve("HEAD")
+        val sources = ComparisonSources(project, GraphBasis("comparison", 0, base = base, head = head))
+        fun anchor(path: String) = SourceAnchor(path, null, "val fee = 5", sha256(content))
+        val added = sources.focus(anchor(newPath))
+        val removed = sources.focus(anchor(oldPath))
+        assertFalse(added.location.oldSide)
+        assertTrue(removed.location.oldSide)
+        assertEquals("", added.file.before)
+        assertEquals(content, added.file.after)
+        assertEquals(content, removed.file.before)
+        assertEquals("", removed.file.after)
+        assertFalse(sources.focus(anchor("unchanged.kt")).location.oldSide)
+        assertNotNull(sources.issue(anchor("missing.kt")))
         assertFailsWith<IllegalArgumentException> { git.resolve("--help") }
-        val overview = UnderstandingGraph(listOf(GraphNode("concept", "调整费率", "concept")), emptyList())
-        assertTrue(git.compare(overview, "HEAD~1", "HEAD").isEmpty())
-        val mixed = graph.copy(nodes = overview.nodes + graph.nodes)
-        val changes = git.compare(mixed, "HEAD~1", "HEAD")
-        assertEquals(listOf(newPath, oldPath), changes.map { it.file.path })
-        assertEquals(listOf(listOf(newPath), listOf(oldPath)), changes.map { it.nodes })
-        assertEquals("", changes.first().file.before)
-        assertEquals("", changes.last().file.after)
-        assertEquals(content, changes.first().file.after)
-        assertEquals(content, changes.last().file.before)
-        assertTrue(git.compare(graph, "HEAD", "HEAD").isEmpty())
+        assertFailsWith<IllegalArgumentException> { git.contents(head, "../outside.kt") }
+
+        val ua = """{"project":{"gitCommitHash":"$head"},"nodes":[
+            {"id":"rule","name":"fee","filePath":"$newPath","lineRange":[1,1]}]}"""
+        assertEquals(1, importCandidates(ua, git) { mapOf(newPath to sha256(content)) }.size)
+        assertTrue(importCandidates(ua, git) { mapOf(newPath to "drift") }.isEmpty())
     }
 }

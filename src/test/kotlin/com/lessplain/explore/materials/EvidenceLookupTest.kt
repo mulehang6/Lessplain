@@ -1,10 +1,7 @@
 package com.lessplain.explore.materials
 
-import com.lessplain.explore.changes.Caller
-import com.lessplain.explore.changes.Hunk
 import com.lessplain.explore.changes.Snapshot
 import com.lessplain.explore.changes.Versions
-import com.lessplain.explore.changes.coveredBy
 import com.lessplain.model.*
 import com.lessplain.model.graph.GraphCluster
 import com.lessplain.storage.*
@@ -14,7 +11,6 @@ import com.lessplain.storage.records.getRecordVersion
 import com.lessplain.storage.records.renameNodeLabel
 import com.lessplain.storage.records.updateDisplayTitle
 import com.lessplain.storage.search.MATCH_PAGE
-import com.lessplain.storage.search.candidatesAt
 import com.lessplain.storage.search.historyRows
 import com.lessplain.storage.search.locationsUnder
 import com.lessplain.storage.search.materialsUnder
@@ -103,6 +99,8 @@ class EvidenceLookupTest {
             repo.write { repo.insertRecord(it, sample("one", a)) }
             repo.updateDisplayTitle("one", "新标题")
             repo.write { db -> db.createStatement().use {
+                // 模拟旧版额外保存的审查表。新库不再创建，升级时保留既有数据。
+                it.execute("CREATE TABLE review_notes(record_id TEXT, comparison TEXT, data TEXT)")
                 it.execute("INSERT INTO review_notes VALUES('one','old..new','review')")
                 it.execute("UPDATE source_lookup SET path='obsolete'")
                 it.execute("PRAGMA user_version=6")
@@ -161,16 +159,9 @@ class EvidenceLookupTest {
             assertEquals(2, location.line)
             assertEquals("判断优惠", location.label)
             assertEquals(GraphCitation("cart", 2, "gate"), location.citation)
-            assertEquals(listOf(location.citation), repo.candidatesAt(a.path, sha256(text), 2))
-            assertTrue(repo.candidatesAt(a.path, sha256(text), 1).isEmpty())
-            assertTrue(repo.candidatesAt(a.path, "wrong", 2).isEmpty())
             assertTrue(repo.locationsUnder("src2").isEmpty())
             assertEquals(1, repo.getRecordVersion("cart", 1)?.revision)
             assertTrue(repo.databasePath.parent.listDirectoryEntries("*.before-v5-*.bak").isNotEmpty())
-            val first = Caller("price", a.path, 2, text.indexOf("price"), sha256(text), "")
-            assertFalse(first.coveredBy(anchor, text))
-            assertTrue(first.copy(offset = text.lastIndexOf("price")).coveredBy(anchor, text))
-            assertFalse(first.coveredBy(anchor.copy(text = "price", focusStart = null, focusEnd = null), text))
         }
     }
 
@@ -178,10 +169,9 @@ class EvidenceLookupTest {
         val text = "header\nif x:\n    ok()\nfooter"
         val anchor = a.copy(text = text, version = sha256(text), focusStart = 7, focusEnd = 13)
         val file = Snapshot(a.path, text, text + "!", Versions("old", "new"))
-        assertTrue(file.overlaps(Hunk(2, 1, 2, 1), anchor))
-        assertFalse(file.overlaps(Hunk(1, 1, 1, 1), anchor))
-        assertFalse(file.overlaps(Hunk(3, 1, 3, 1), anchor))
-        assertFalse(file.overlaps(Hunk(2, 0, 2, 1), anchor))
+        val position = assertNotNull(file.locate(anchor))
+        assertEquals(2..2, position.lines)
+        assertTrue(position.oldSide)
         assertNull(file.locate(anchor.copy(version = "stale")))
     }
 

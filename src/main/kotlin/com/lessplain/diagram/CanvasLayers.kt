@@ -13,7 +13,6 @@ import com.lessplain.diagram.viewport.centerOnNode
 import com.lessplain.diagram.viewport.moveCameraTo
 import com.lessplain.model.graph.DiagramCluster
 import com.lessplain.model.graph.sourceAnchor
-import com.lessplain.ui.components.UnderstandingUiStyle as Theme
 import java.awt.*
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -38,7 +37,6 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
             field = value
             updateLayout()
         }
-    var changes = emptySet<String>()
     var highlightedLink: String? = null
         set(value) {
             if (field == value) return
@@ -201,34 +199,21 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     }
 
     override fun paintComponent(graphics: Graphics) {
-        if (compactIds.isEmpty() && changes.isEmpty() && diagram.transition.frame == null && diagram.clusters.none { it.compact }) return
+        if (compactIds.isEmpty() && diagram.transition.frame == null && diagram.clusters.none { it.compact }) return
         val g = graphics.create() as Graphics2D
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g.font = diagram.font.deriveFont(Font.BOLD, 13f)
             val z = diagram.zoom * diagram.transition.zoomFactor
             val layout = diagram.transition.frame ?: diagram.layout
             fun x(v: Double) = (width / 2.0 + (v - diagram.centerX) * z).toInt()
             fun y(v: Double) = (height / 2.0 + (v - diagram.centerY) * z).toInt()
-            for (id in changes) {
-                val b = layout.nodes[id]?.bounds ?: continue
-                if (b.isEmpty) continue
-                val text = "Δ"
-                val w = g.fontMetrics.stringWidth(text) + 12
-                val left = x(b.maxX) - w / 2
-                val top = y(b.minY) - 9
-                g.color = Theme.warning
-                g.fillRoundRect(left, top, w, 20, 12, 12)
-                g.color = Theme.canvas
-                g.drawString(text, left + 6, top + 15)
-            }
             val hidden = layout.clusters.filter { it.compact }
             val active = layout.connections[activeLink]
             for (c in hidden) {
                 val b = c.bounds
                 val r = Rectangle(x(b.x), y(b.y), (b.width * z).toInt(), (b.height * z).toInt())
                 paintFoldedCluster(g, c, r, z, diagram.currentNodeId in c.nodeIds,
-                    active?.from == c || active?.to == c, if (changes.isEmpty()) 0 else c.nodeIds.count { it in changes })
+                    active?.from == c || active?.to == c)
             }
             if (hidden.isNotEmpty()) paintFramePorts(g, layout.connections.values,
                 hidden.mapTo(hashSetOf()) { it.id }, diagram.highlightedEdgeIds, activeLink, ::x, ::y, z)

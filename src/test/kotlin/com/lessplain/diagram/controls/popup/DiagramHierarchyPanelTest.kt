@@ -1,5 +1,8 @@
 package com.lessplain.diagram.controls.popup
 
+import com.intellij.util.ui.JBUI
+import com.lessplain.diagram.CanvasLayers
+import com.lessplain.diagram.controls.CanvasToolIcon
 import com.lessplain.diagram.controls.DiagramHierarchyItem
 import java.awt.Font
 import java.awt.event.ActionEvent
@@ -49,6 +52,42 @@ class DiagramHierarchyPanelTest {
                     1, 190, 1, false, MouseEvent.BUTTON1))
                 assertEquals(1, selected, "空白处不能猜选最后一项")
             } finally { panel.close() }
+        }
+    }
+
+    @Test fun `perspective menu keeps the check on the current row when another row is highlighted`() {
+        SwingUtilities.invokeAndWait {
+            val entries = CanvasLayers.modes.mapIndexed { i, name -> DiagramHierarchyItem(name, 0, i, i == 3) }
+            var choice = -1
+            val panel = DiagramHierarchyPanel(entries, menu = NavigationMenu.PERSPECTIVES) { choice = it }
+            panel.use {
+                val list = panel.list
+                assertEquals("视角", list.accessibleContext.accessibleName)
+                assertEquals(3, list.selectedIndex)
+                assertTrue(panel.preferredSize.width < JBUI.scale(240))
+                assertTrue(list.fixedCellHeight >= JBUI.scale(32))
+                list.setSize(panel.preferredSize.width - panel.insets.left - panel.insets.right, list.fixedCellHeight * 4)
+                list.selectedIndex = 1
+                entries.forEachIndexed { index, entry ->
+                    val row = list.cellRenderer.getListCellRendererComponent(list, entry, index, index == 1, false) as JLabel
+                    assertEquals(CanvasToolIcon.mode(entry.title), row.icon)
+                    assertEquals(entry.current, row.accessibleContext.accessibleName.endsWith("，当前"))
+                    assertTrue(row.preferredSize.width <= list.width)
+                    row.setSize(list.width, list.fixedCellHeight)
+                    val image = BufferedImage(row.width, row.height, BufferedImage.TYPE_INT_ARGB)
+                    val g = image.createGraphics()
+                    try { row.paint(g) } finally { g.dispose() }
+                    val check = (row.width - JBUI.scale(28) until row.width - JBUI.scale(10)).any { x ->
+                        (0 until row.height).any { y -> image.getRGB(x, y) == row.foreground.rgb }
+                    }
+                    assertEquals(entry.current, check)
+                }
+                assertEquals(-1, choice)
+                val cell = list.getCellBounds(1, 1)
+                list.dispatchEvent(MouseEvent(list, MouseEvent.MOUSE_CLICKED, 0, 0,
+                    cell.x + 12, cell.y + 12, 1, false, MouseEvent.BUTTON1))
+                assertEquals(1, choice)
+            }
         }
     }
 

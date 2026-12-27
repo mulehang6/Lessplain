@@ -72,14 +72,21 @@ class LayersTest {
                     diagram.layout = layout
                     diagram.setSize(640, 480)
                     val dock = ReadingDock(diagram, fixture.graphs, false)
-                    val bar = dock.components.first() as javax.swing.JPanel
-                    val changes = bar.components.filterIsInstance<javax.swing.JButton>().single { it.isVisible }
-                    assertEquals("变更", changes.text)
-                    val body = dock.components.last() as javax.swing.JPanel
-                    assertFalse(body.isVisible)
+                    assertFalse(dock.isVisible)
+                    assertEquals(0, dock.componentCount)
+                    diagram.setStepActions({}, {})
                     diagram.doLayout()
                     val all = diagram.controls.components.filterIsInstance<javax.swing.JButton>()
                         .associateBy { it.accessibleContext.accessibleName }
+                    val previous = diagram.controls.previousButton
+                    val next = diagram.controls.nextButton
+                    val side = diagram.controls.sideControls.components.first { it.isVisible }
+                    assertEquals(32, previous.width)
+                    assertEquals(previous.size, side.size)
+                    val spacing = next.x - previous.x
+                    assertEquals(33, spacing)
+                    assertTrue(all.values.all { it.size == previous.size })
+                    assertTrue(all.values.zipWithNext().all { (a, b) -> b.x - a.x == spacing })
                     assertNull(diagram.inputMap.get(javax.swing.KeyStroke.getKeyStroke("ctrl F")))
                     assertNotNull(diagram.layers.openEvidence)
                     assertTrue(all.getValue("小地图").isSelected)
@@ -87,10 +94,10 @@ class LayersTest {
                     assertFalse(diagram.minimap.enabledByReader)
                     assertFalse(all.getValue("小地图").isSelected)
                     all.getValue("跨组连线").doClick(0)
-                    assertTrue(body.isVisible)
+                    assertTrue(dock.isVisible)
                     assertTrue(all.getValue("跨组连线").isSelected)
                     all.getValue("跨组连线").doClick(0)
-                    assertFalse(body.isVisible)
+                    assertFalse(dock.isVisible)
                     assertNull(diagram.layers.highlightedLink)
                     all.getValue("缩小时折叠").doClick(0)
                     assertTrue(diagram.layers.semanticZoom)
@@ -104,18 +111,24 @@ class LayersTest {
                     assertEquals("two", diagram.currentNodeId)
                     assertEquals(layout.nodes.getValue("two").bounds.centerY, diagram.centerY)
                     assertFalse("h" in diagram.layers.folded)
-                    val modes = all.getValue("视角").componentPopupMenu
-                    val options = modes.components.filterIsInstance<javax.swing.JRadioButtonMenuItem>()
-                    assertEquals(listOf("讲解脉络", "目录", "文件", "流程角色"), options.map { it.text })
-                    assertEquals("讲解脉络", options.single { it.isSelected }.text)
+                    val menu = diagram.controls.tools.perspectives
                     all.getValue("跨组连线").doClick(0)
-                    assertTrue(body.isVisible)
-                    options.first { it.text == "目录" }.doClick(0)
+                    assertTrue(dock.isVisible)
+                    assertNotNull(menu.createPanel()).use { panel ->
+                        val list = panel.list
+                        val options = (0 until list.model.size).map { list.model.getElementAt(it) }
+                        assertEquals(listOf("讲解脉络", "目录", "文件", "流程角色"), options.map { it.title })
+                        assertEquals("讲解脉络", list.selectedValue.title)
+                        list.selectedIndex = 1
+                        assertEquals("讲解脉络", diagram.layers.mode)
+                        list.actionMap.get("choose-level").actionPerformed(java.awt.event.ActionEvent(list, 0, "ENTER"))
+                    }
                     assertFalse(all.getValue("跨组连线").isSelected)
                     assertNull(diagram.layers.highlightedLink)
                     assertEquals("目录", diagram.layers.mode)
-                    assertEquals("目录", options.single { it.isSelected }.text)
-                    assertFalse(body.isVisible)
+                    assertEquals("视角 · 目录", all.getValue("视角").toolTipText)
+                    assertNotNull(menu.createPanel()).use { assertEquals("目录", it.list.selectedValue.title) }
+                    assertFalse(dock.isVisible)
                     val header = diagram.header.bounds
                     val handle = all.getValue("收起工具栏")
                     handle.doClick(0)
@@ -125,7 +138,8 @@ class LayersTest {
                     handle.doClick(0)
                     assertTrue(all.values.all { it.isVisible })
                     assertEquals(header, diagram.header.bounds)
-                    for (width in listOf(120, 240, 360, 540)) {
+                    val singleRowWidth = 2 * diagram.controls.x + (all.size - 1) * spacing + previous.width
+                    for (width in listOf(120, 240, 360, singleRowWidth - 1, singleRowWidth, 540)) {
                         diagram.setSize(width, 480)
                         diagram.doLayout()
                         val bounds = diagram.controls.bounds
@@ -134,9 +148,17 @@ class LayersTest {
                         val positions = all.values.map { it.bounds }
                         assertTrue(positions.all { it.maxX <= bounds.width && it.maxY <= bounds.height })
                         assertTrue(positions.all { a -> positions.count { it.intersects(a) } == 1 })
-                        if (width >= 240) assertTrue(bounds.height <= 60)
+                        assertTrue(all.values.all { it.size == previous.size })
+                        if (width >= 240) {
+                            val secondRow = if (width < singleRowWidth) spacing else 0
+                            assertEquals(previous.height + secondRow, bounds.height, "画布宽度 $width")
+                        }
                     }
-                    diagram.layers.changes = setOf("two")
+                    diagram.layers.openEvidence?.invoke("one")
+                    assertTrue(dock.isVisible)
+                    dock.actionMap.get("close").actionPerformed(java.awt.event.ActionEvent(dock, 0, "close"))
+                    assertFalse(dock.isVisible)
+                    assertEquals(0, dock.componentCount)
                     diagram.layers.jump("one")
                     DiagramKeyboardActions.move(diagram, 1)
                     assertEquals("two", diagram.currentNodeId)

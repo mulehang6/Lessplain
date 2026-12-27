@@ -39,23 +39,4 @@ internal fun UnderstandingRepository.locationsUnder(scope: String): List<Materia
     }
 }
 
-/** 行号只用来缩小候选集合。返回给 Agent 前还要核对准确的引用偏移与依赖。 */
-internal fun UnderstandingRepository.candidatesAt(path: String, version: String, line: Int): List<GraphCitation> =
-    connect().use { db ->
-        db.prepareStatement("""SELECT s.record_id,r.current_revision,s.node_id
-            FROM source_lookup s JOIN records r ON r.id=s.record_id
-            WHERE s.path=? AND s.version=? AND s.node_id IS NOT NULL AND
-                (s.start_line IS NULL OR (s.start_line<=? AND s.end_line>=?))
-            GROUP BY s.record_id,s.node_id
-            ORDER BY MIN(s.start_line IS NULL),MIN(s.secondary),r.created_at DESC,s.record_id,s.node_id LIMIT 12""").use { q ->
-            q.setString(1, path)
-            q.setString(2, version)
-            q.setInt(3, line)
-            q.setInt(4, line)
-            q.executeQuery().use { rows -> buildList {
-                while (rows.next()) add(GraphCitation(rows.getString(1), rows.getInt(2), rows.getString(3)))
-            } }
-        }
-    }
-
 internal data class GraphReferenceTarget(val recordId: String, val nodeId: String? = null)

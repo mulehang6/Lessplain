@@ -1,10 +1,12 @@
 package com.lessplain.ide.source
 
+import com.intellij.diff.DiffContentFactory
 import com.intellij.diff.DiffContext
 import com.intellij.diff.DiffExtension
 import com.intellij.diff.DiffManager
 import com.intellij.diff.FrameDiffTool
 import com.intellij.diff.requests.DiffRequest
+import com.intellij.diff.requests.SimpleDiffRequest
 import com.intellij.diff.tools.fragmented.UnifiedDiffViewer
 import com.intellij.diff.tools.util.base.DiffViewerBase
 import com.intellij.diff.tools.util.base.DiffViewerListener
@@ -13,6 +15,7 @@ import com.intellij.diff.util.DiffUserDataKeys
 import com.intellij.diff.util.Side
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
+import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.Pair
@@ -22,7 +25,6 @@ import com.lessplain.explore.changes.ComparisonSources
 import com.lessplain.explore.changes.DiffLocation
 import com.lessplain.explore.changes.Snapshot
 import com.lessplain.explore.changes.focus
-import com.lessplain.explore.changes.snapshotRequest
 import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.inlay.DetailReading
 import com.lessplain.ide.inlay.EditorSourceInsightMarker
@@ -114,10 +116,21 @@ internal class DiffSession(val file: Snapshot) {
     fun accepts(other: Snapshot) = file.path == other.path && file.versions == other.versions &&
         viewer?.component?.isShowing == true
 
-    fun request(project: Project) = snapshotRequest(project, file, "${file.path} · ${file.versions.label}").apply {
-        putUserData(SESSION, this@DiffSession)
-        putUserData(DiffUserDataKeys.SCROLL_TO_LINE, Pair.create(location.side, location.lines.first - 1))
-        putUserData(DiffUserDataKeys.PREFERRED_FOCUS_SIDE, location.side)
+    /** 始终展示固定版本的完整只读文档，新增和删除文件的另一侧为空。 */
+    fun request(project: Project): SimpleDiffRequest {
+        val type = FileTypeManager.getInstance().getFileTypeByFileName(file.path)
+        val factory = DiffContentFactory.getInstance()
+        return SimpleDiffRequest(
+            "${file.path} · ${file.versions.label}",
+            factory.create(project, file.before, type),
+            factory.create(project, file.after, type),
+            file.versions.base, file.versions.head,
+        ).apply {
+            putUserData(DiffUserDataKeys.FORCE_READ_ONLY, true)
+            putUserData(SESSION, this@DiffSession)
+            putUserData(DiffUserDataKeys.SCROLL_TO_LINE, Pair.create(location.side, location.lines.first - 1))
+            putUserData(DiffUserDataKeys.PREFERRED_FOCUS_SIDE, location.side)
+        }
     }
 
     fun update(position: DiffLocation, value: SourceHint, navigate: Boolean) {

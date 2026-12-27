@@ -22,9 +22,6 @@ internal val understandingTables = listOf(
         record_id TEXT PRIMARY KEY REFERENCES records(id), data TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS graph_inputs (
         id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL)""",
-    """CREATE TABLE IF NOT EXISTS review_notes (
-        record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
-        comparison TEXT NOT NULL, data TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS source_lookup (
         record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
         node_id TEXT, label TEXT NOT NULL, path TEXT NOT NULL, symbol TEXT,
@@ -40,9 +37,7 @@ internal val understandingIndexes = listOf(
     "idx_contexts_record ON contexts(json_extract(data, '$.recordId'))",
     "idx_versions_question ON record_versions(json_extract(data, '$.questionId'))",
     "idx_answers_question ON answers(question_id)",
-    "review_scope ON review_notes(record_id,comparison)",
     "source_record ON source_lookup(record_id)",
     "source_path ON source_lookup(path,fragment)",
-    "source_location ON source_lookup(path,version,start_line,end_line)",
     "source_reference ON source_lookup(ref_record,ref_node)",
 )

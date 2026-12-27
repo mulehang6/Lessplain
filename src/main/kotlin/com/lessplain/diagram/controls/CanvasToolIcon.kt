@@ -25,6 +25,7 @@ internal enum class CanvasToolIcon : Icon {
             g.stroke = BasicStroke(1.45f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
             g.color = when {
                 c?.isEnabled == false -> Theme.disabledForeground
+                c is javax.swing.JLabel -> c.foreground
                 (c as? AbstractButton)?.isSelected == true -> Theme.detailTitleForeground
                 else -> Theme.controlForeground
             }
@@ -41,10 +42,14 @@ internal enum class CanvasToolIcon : Icon {
                     g.drawOval(1, 10, 4, 4)
                     path(5, 3, 10, 3, 10, 8, 3, 8, 3, 10)
                 }
-                DIRECTORY -> path(8, 13, 1, 13, 1, 3, 5, 3, 7, 5, 14, 5, 14, 9)
+                DIRECTORY -> {
+                    path(8, 13, 1, 13, 1, 3, 5, 3, 7, 5, 14, 5, 14, 9)
+                    if (c !is AbstractButton) path(8, 13, 14, 13, 14, 9)
+                }
                 FILE -> {
                     path(9, 14, 2, 14, 2, 1, 9, 1, 13, 5, 13, 9)
                     path(9, 1, 9, 5, 13, 5)
+                    if (c !is AbstractButton) path(13, 9, 13, 14, 9, 14)
                 }
                 ROLE -> {
                     g.drawOval(1, 6, 4, 4)
@@ -77,7 +82,7 @@ internal enum class CanvasToolIcon : Icon {
                     path(4, 9, 6, 7, 8, 9)
                 }
             }
-            if (this in STORY..ROLE) path(11, 12, 13, 14, 15, 12)
+            if (this in STORY..ROLE && c is AbstractButton) path(11, 12, 13, 14, 15, 12)
         } finally {
             g.dispose()
         }

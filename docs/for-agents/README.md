@@ -11,7 +11,7 @@
 | 修改图数据或遍历规则 | `model` 定义数据和校验规则，`model/graph` 处理图遍历、分组与锚点映射 |
 | 调整后台任务或路径选择 | `core/background` 管理异步读写和资源，`core/navigation` 解析路径，`core/graph` 处理父子图关系 |
 | 修改数据库 | `storage` 保留仓库、连接和层级查询，`schema` 管建表与迁移，`records` 管记录、修订和子图，`questions` 管提问与反馈，`search` 管来源和历史检索 |
-| 查看变更或材料 | `explore` 组织阅读面板，`explore/changes` 处理版本比较和影响分析，`explore/materials` 处理材料导入和证据索引 |
+| 查看变更或材料 | `explore` 组织阅读面板，`explore/changes` 处理 Git 快照与语义 Diff 定位，`explore/materials` 处理材料导入和证据索引 |
 | 调整布局与画布 | `diagram/layout/cluster` 计算分组布局，`diagram/layout/cache` 管理预排和快照，`diagram/viewport` 处理视口、过渡和动画 |
 | 修改编辑器跳转或提问 | `diagram/editor` 管图标签页的打开和返回，`ide/source/anchor` 管源码锚点，`ide/source/question` 管源码选区提问 |
 | 修改弹窗或列表 | `diagram/controls/popup` 放图专用弹窗，`ui/components/popup` 和 `ui/components/list` 放通用组件 |
@@ -22,7 +22,7 @@
 | --- | --- |
 | [产品背景](../context.md) | 产品方向及用户偏好，保留原文 |
 | [产品路线图](../lessplain-product-roadmap.md) | 当前能力、验收证据与需要实测的场景 |
-| [主设计](code-understanding-design-v0.5.md) | 节点细节、视角、变更审查与实现边界 |
+| [主设计](code-understanding-design-v0.5.md) | 节点细节、视角、语义 Diff 与实现边界 |
 | [分层阅读与变更核对](layered-reading.md) | 入口身份、返回、同图追加、数据库升级与验收范围 |
 | [源码锚点](anchor-validation.md) | 引用校验、旧位置回退、边依据与定位边界 |
 | [线程与生命周期](platform-integration-threading.md) | 后台读写、画布缓存、拖动预览、过期结果和释放 |

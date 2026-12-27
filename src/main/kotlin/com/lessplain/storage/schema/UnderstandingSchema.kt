@@ -64,7 +64,6 @@ private fun verifySchema(db: Connection) {
         "graph_inputs" to setOf("id", "kind", "data"),
         "source_lookup" to setOf("record_id", "node_id", "label", "path", "symbol", "fragment", "secondary",
             "ref_record", "ref_node", "role", "version", "start_line", "end_line"),
-        "review_notes" to setOf("record_id", "comparison", "data"),
         "browse_state" to setOf("record_id", "data"),
     )
     expected.forEach { (table, columns) ->

@@ -48,6 +48,8 @@ class SemanticDiffTest {
             f.onEdt {
                 step(true)
                 val request = session.request(f.project)
+                assertEquals(true, request.getUserData(DiffUserDataKeys.FORCE_READ_ONLY))
+                assertEquals(listOf("a", "b"), request.contentTitles)
                 assertEquals(Side.LEFT, request.getUserData(DiffUserDataKeys.SCROLL_TO_LINE)?.first)
                 val extension = DiffExtension.EP_NAME.extensionList.filterIsInstance<SemanticDiffExtension>().single()
                 for (unified in listOf(false, true)) {

@@ -10,6 +10,7 @@ import javax.swing.JTextField
 
 /** 同一对节点上的控制流、调用与数据流分开列出。预览不改写选路和源码位置。 */
 internal fun ReadingDock.connections(scope: List<String>) {
+    layers.connectionsOpen = true
     val layout = diagram.layout
     val graph = record.graph
     val all = layout.connections.values.toList()
