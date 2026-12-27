@@ -4,6 +4,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiDocumentManager
+import com.lessplain.model.SourceAnchor
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingInputException
 import com.lessplain.model.graph.mapAnchors
@@ -20,8 +21,19 @@ internal fun validateGraphAnchors(
     graph: UnderstandingGraph,
     snapshotFor: (String) -> AnchorSourceSnapshot?,
 ): UnderstandingGraph {
-    val errors = mutableListOf<String>()
     val snapshots = mutableMapOf<String, AnchorSourceSnapshot?>()
+    return validateResolvedAnchors(graph) { anchor ->
+        if (!snapshots.containsKey(anchor.path)) snapshots[anchor.path] = snapshotFor(anchor.path)
+        snapshots[anchor.path] ?: throw UnderstandingInputException("文件不存在或无法读取当前文档")
+    }
+}
+
+/** 比较图同一路径可同时引用两个版本，先由调用方选定版本，再统一检查上下文和焦点。 */
+internal fun validateResolvedAnchors(
+    graph: UnderstandingGraph,
+    snapshotFor: (SourceAnchor) -> AnchorSourceSnapshot,
+): UnderstandingGraph {
+    val errors = mutableListOf<String>()
     val evidenceIds = graph.evidence.mapTo(hashSetOf()) { it.id }
     graph.nodes.filter { it.kind != "placeholder" && it.kind != "concept" && it.anchor == null &&
         it.evidenceIds.none(evidenceIds::contains) }.forEach {
@@ -31,9 +43,7 @@ internal fun validateGraphAnchors(
         try {
             // 缺省版本仅用于提交草稿；先检查路径，再访问项目文件。
             anchor.copy(version = anchor.version.ifEmpty { "pending" }).validate()
-            if (!snapshots.containsKey(anchor.path)) snapshots[anchor.path] = snapshotFor(anchor.path)
-            val snapshot = snapshots[anchor.path]
-                ?: throw UnderstandingInputException("文件不存在或无法读取当前文档")
+            val snapshot = snapshotFor(anchor)
             val content = snapshot.text.content
             val text = anchor.text.replace("\r\n", "\n")
             val offset = content.indexOf(text)

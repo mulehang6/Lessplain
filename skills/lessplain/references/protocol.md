@@ -9,7 +9,7 @@
 | 工具 | 参数 | 结果 |
 | --- | --- | --- |
 | `lessplain_context` | 提供 `question` 冻结当前选区或图节点，或提供 `contextId` 读回 | `contextId`、冻结的 `context` 和 `sources`、可用的 `sourceId` |
-| `lessplain_source_resolve` | `path`、`context`、`focus` | `sourceId` 和精确原文 |
+| `lessplain_source_resolve` | `path`、`context`、`focus`，比较图可加 `commit` | `sourceId` 和精确原文 |
 
 `path` 相对于 IDE 当前的工程根目录。`context` 必须是文件中唯一出现的连续原文，`focus` 必须在其中唯一出现。图的函数节点只关注签名，截止到函数体之前；同文件重名时扩大 `context`，`focus` 仍保留签名。调用节点关注含参数的完整调用，分支和逻辑节点关注完整代码块。
 
@@ -85,7 +85,19 @@
 
 ### 版本来源
 
-分析固定提交传 `{"kind":"commit","commit":"完整提交ID"}`，比较两个提交传 `{"kind":"comparison","base":"完整基准ID","head":"完整目标ID"}` 作为 basis。使用本仓库解析出的完整小写 Git ID。省略则记录 workspace。返回的 savedAt 是毫秒时间戳，工作区可能有 commit 和 dirty。未知字段可缺省，旧图可无 basis。仅记录保存时观察到的状态。图 revision、Git 提交 ID 与锚点文件版本用途不同。固定提交也不能用已删除的旧源码伪造当前定位。
+分析固定提交传 `{"kind":"commit","commit":"完整提交ID"}`，比较两个提交传 `{"kind":"comparison","base":"完整基准ID","head":"完整目标ID"}` 作为 basis。使用本仓库解析出的完整小写 Git ID。新图省略则记录 workspace。修订比较图时省略 basis 沿用原比较区间。返回的 savedAt 是毫秒时间戳，工作区可能有 commit 和 dirty。未知字段可缺省，旧图可无 basis。图 revision、Git 提交 ID 与锚点文件版本用途不同。固定提交也不能用已删除的旧源码伪造当前定位。
+
+比较图的节点、细讲、连线依据和依赖均须匹配 base 或 head 的文件版本。解析源码时加 `commit`，可读取工作区已经没有的文件。省略时按当前 IDE 文档解析。以下两次调用分别取旧值和新值，实际提交时替换示例 ID 和原文。
+
+~~~json
+{"path":"src/Policy.kt","commit":"完整基准ID","context":"val retries = 2","focus":"2"}
+~~~
+
+~~~json
+{"path":"src/Policy.kt","commit":"完整目标ID","context":"val retries = 4","focus":"4"}
+~~~
+
+将返回的两个 sourceId 分别放进证据 `before` 和 `after`。节点可引用目标版，细讲的两条 step 分别引用 `before` 和 `after`。IDE 按文件版本选择对应一侧，两侧内容相同时默认使用目标版。版本或上下文不匹配时重新取证。
 
 ### 分组和源码细讲
 

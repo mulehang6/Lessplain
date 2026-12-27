@@ -354,7 +354,7 @@ internal class UnderstandingDiagram(
             candidates.firstOrNull()?.let(bounds::setRect)
             candidates.drop(1).forEach(bounds::add)
             val targetZoom = min((width - 64.0) / max(bounds.width, 1.0),
-                (height - controls.height - 72.0) / max(bounds.height, 1.0)).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                (height - controls.y - controls.height - 60.0) / max(bounds.height, 1.0)).coerceIn(MIN_ZOOM, MAX_ZOOM)
             if (targetZoom < zoom) zoom = targetZoom
             moveCameraTo(bounds.centerX, bounds.centerY)
         }
@@ -403,8 +403,8 @@ internal class UnderstandingDiagram(
     }
 
     override fun doLayout() {
+        header.arrange(width)
         controls.arrange(width)
-        header.arrange(width, controls.bounds, controls.components.first().height)
         controls.arrangeSide(width, height)
         controls.arrangeSteps(width, height)
         layers.setBounds(0, 0, width, height)

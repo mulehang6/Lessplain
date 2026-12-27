@@ -8,7 +8,6 @@ import com.lessplain.ui.components.UnderstandingUiStyle
 import java.awt.Cursor
 import java.awt.Font
 import java.awt.Point
-import java.awt.Rectangle
 import java.awt.event.ActionEvent
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
@@ -145,12 +144,12 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         super.paintComponent(g)
     }
 
-    /** 与首行控件共用空间，并预留编辑入口，悬停时不移动文字。 */
-    fun arrange(availableWidth: Int, controls: Rectangle, rowHeight: Int) {
+    /** 标题独占顶部一行，文字优先居中，右侧为提问及编辑预留空间。 */
+    fun arrange(availableWidth: Int) {
         val gap = JBUI.scale(8)
         val iconSize = JBUI.scale(24)
-        val start = (controls.x + controls.width + gap).coerceAtMost(availableWidth)
-        val available = (availableWidth - start - JBUI.scale(12)).coerceAtLeast(0)
+        val inset = minOf(JBUI.scale(12), availableWidth / 2)
+        val available = availableWidth - 2 * inset
         val metrics = label.getFontMetrics(label.font)
         val buttons = listOfNotNull(
             questionButton.takeIf { question != null },
@@ -160,9 +159,9 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         val reserve = if (hasIconSpace) (gap + iconSize) * buttons.size else 0
         val shown = elide(displayTitle, (available - reserve).coerceAtLeast(0))
         val textWidth = metrics.stringWidth(shown)
-        val contentHeight = maxOf(metrics.height, if (hasIconSpace) iconSize else 0)
-        val h = maxOf(rowHeight, contentHeight)
-        setBounds(start, controls.y + (rowHeight - h) / 2, textWidth + reserve, h)
+        val h = maxOf(metrics.height, iconSize)
+        val start = minOf((availableWidth - textWidth) / 2, availableWidth - inset - textWidth - reserve)
+        setBounds(start.coerceAtLeast(0), JBUI.scale(2), textWidth + reserve, h)
         label.text = shown
         label.setBounds(0, (h - metrics.height) / 2, textWidth, metrics.height)
         buttons.forEachIndexed { index, button -> button.setBounds(textWidth + gap + index * (gap + iconSize), (h - iconSize) / 2, iconSize, iconSize) }

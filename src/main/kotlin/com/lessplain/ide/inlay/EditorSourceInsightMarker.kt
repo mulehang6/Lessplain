@@ -32,6 +32,7 @@ internal class EditorSourceInsightMarker(
     private val navigation: SourceInlayNavigation,
     private val binding: SourceNodeBinding? = null,
     reading: DetailReading? = null,
+    additionalRanges: List<IntRange> = emptyList(),
 ) : Disposable {
     private var highlighter: RangeHighlighter? = null
     private val renderer = InsightInlayRenderer(label, {
@@ -66,15 +67,17 @@ internal class EditorSourceInsightMarker(
             }
         }
     }
+    private val extraHighlights: List<RangeHighlighter>
     init {
-        highlighter = if (isInstalled) {
+        fun highlight(from: Int, to: Int) =
             editor.markupModel.addRangeHighlighter(
-                start, end, HighlighterLayer.ADDITIONAL_SYNTAX,
+                from, to, HighlighterLayer.ADDITIONAL_SYNTAX,
                 TextAttributes(), HighlighterTargetArea.EXACT_RANGE,
             ).apply {
                 customRenderer = SourceSweepRenderer { if (bubble != null) 1f else animation.progress }
             }
-        } else null
+        highlighter = if (isInstalled) highlight(start, end) else null
+        extraHighlights = if (isInstalled) additionalRanges.map { highlight(it.first, it.last + 1) } else emptyList()
         inlay?.update()
     }
     private val mouse = object : MouseAdapter() {
@@ -190,6 +193,7 @@ internal class EditorSourceInsightMarker(
         bubble?.close()
         inlay?.dispose()
         highlighter?.dispose()
+        extraHighlights.forEach { it.dispose() }
         editor.contentComponent.repaint()
     }
 }

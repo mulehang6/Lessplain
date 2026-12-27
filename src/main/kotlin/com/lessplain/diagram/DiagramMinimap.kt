@@ -62,6 +62,7 @@ internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPane
             override fun mousePressed(e: MouseEvent) {
                 if (e.button == MouseEvent.BUTTON3) {
                     enabledByReader = false
+                    diagram.controls.refreshTools()
                     isVisible = false
                     return
                 }

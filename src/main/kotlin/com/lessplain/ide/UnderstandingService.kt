@@ -61,7 +61,11 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
     val core: UnderstandingCore by lazy {
         UnderstandingCore(
             repository,
-            prepareGraph = { prepareGraphAnchors(project, it) })
+            prepareGraph = { prepareGraphAnchors(project, it) },
+            prepareComparison = { graph, basis ->
+                com.lessplain.explore.changes.ComparisonSources(Path.of(requireNotNull(project.basePath)), basis).prepare(graph)
+            },
+        )
     }
     val readOnly: Boolean get() = storage.readOnly
     internal fun <T> readBackground(read: () -> T, completed: (Result<T>) -> Unit): AutoCloseable =

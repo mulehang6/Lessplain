@@ -13,24 +13,27 @@ internal data class Snapshot(val path: String, val before: String, val after: St
 
     fun locate(source: SourceAnchor): DiffLocation? {
         if (source.path.replace('\\', '/') != path) return null
-        return when (source.version.removePrefix("sha256:")) {
-            oldVersion -> focusLines(source, before)?.let { DiffLocation(it, oldSide = true) }
-            newVersion -> focusLines(source, after)?.let { DiffLocation(it, oldSide = false) }
-            else -> null
-        }
+        val old = oldSide(source) ?: return null
+        return focusLines(source, if (old) before else after, old)
+    }
+
+    fun oldSide(source: SourceAnchor): Boolean? = when (source.version.removePrefix("sha256:")) {
+        newVersion -> false
+        oldVersion -> true
+        else -> null
     }
 
     fun overlaps(hunk: Hunk, source: SourceAnchor): Boolean = locate(source)?.overlaps(hunk) == true
 }
 
-internal data class DiffLocation(val lines: IntRange, val oldSide: Boolean) {
+internal data class DiffLocation(val lines: IntRange, val oldSide: Boolean, val column: Int) {
     fun overlaps(hunk: Hunk) = if (oldSide) intersects(hunk.old, hunk.removed) else intersects(hunk.new, hunk.added)
 
     private fun intersects(start: Int, count: Int) = count > 0 && start <= lines.last && start + count > lines.first
 }
 
 /** 外围文本只用于唯一定位，只有 focus 覆盖的源码行才归入当前问题。 */
-private fun focusLines(anchor: SourceAnchor, content: String): IntRange? {
+private fun focusLines(anchor: SourceAnchor, content: String, oldSide: Boolean): DiffLocation? {
     if (anchor.text.isEmpty()) return null
     val offset = content.indexOf(anchor.text)
     if (offset < 0 || content.indexOf(anchor.text, offset + 1) >= 0) return null
@@ -41,7 +44,7 @@ private fun focusLines(anchor: SourceAnchor, content: String): IntRange? {
     for (i in 0 until begin) if (content[i] == '\n') first++
     var last = first
     for (i in begin until end - 1) if (content[i] == '\n') last++
-    return first..last
+    return DiffLocation(first..last, oldSide, begin - content.lastIndexOf('\n', begin - 1) - 1)
 }
 
 internal data class Hunk(val old: Int, val removed: Int, val new: Int, val added: Int)

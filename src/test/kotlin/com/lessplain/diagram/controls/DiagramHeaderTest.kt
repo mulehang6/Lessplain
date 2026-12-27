@@ -29,7 +29,7 @@ class DiagramHeaderTest {
     private fun mouse(component: Component, type: Int, x: Int = 2, y: Int = 2, clicks: Int = 1, button: Int = MouseEvent.BUTTON1) =
         MouseEvent(component, type, 0, 0, x, y, clicks, false, button)
 
-    @Test fun `title overlays full height canvas beside controls and stays fixed through camera changes`() = withDiagram("付费文章") { diagram ->
+    @Test fun `title overlays full height canvas above controls and stays fixed through camera changes`() = withDiagram("付费文章") { diagram ->
         val header = diagram.header
         assertSame(diagram, diagram.jComponent)
         assertSame(diagram, header.parent)
@@ -38,8 +38,9 @@ class DiagramHeaderTest {
         assertTrue(diagram.layout.clusters.isEmpty())
         assertFalse(header.isOpaque)
         val controls = diagram.components.filterIsInstance<UnderstandingDiagramControls>().single()
-        assertEquals(controls.x + controls.width + JBUI.scale(8), header.x)
-        assertEquals(controls.y + controls.components.first().height / 2, header.y + header.height / 2)
+        assertEquals((diagram.width - header.width) / 2, header.x)
+        assertTrue(header.y + header.height < controls.y)
+        assertTrue(controls.y + controls.height <= JBUI.scale(64))
         val original = header.bounds
         diagram.zoom = 2.0
         diagram.centerX += 200

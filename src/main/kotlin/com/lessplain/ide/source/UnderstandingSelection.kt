@@ -27,6 +27,7 @@ internal class UnderstandingSelection(
     private val sourceSelection = SourceSelectionController(project, service)
     private var selectionGeneration = 0L
     private var selectionRead: AutoCloseable? = null
+    private val diff = SemanticDiffNavigation(service)
     private val sourceHints = SourceInsightMarker(project, service)
     private val sourceScrollAnimation = SourceScrollAnimation()
     private val graphStates = service.graphStates
@@ -106,9 +107,7 @@ internal class UnderstandingSelection(
         if (readingChanged) clear()
         captureTarget = CaptureTarget(record.id, nodeId, record.revision, detail)
         if (storage.browse(record.id) == null) {
-            sourceSelection.cancel()
-            sourceScrollAnimation.cancel()
-            sourceHints.clear()
+            clear()
             selectionRead = service.readBackground({ storage.loadBrowse(record.id) }) { result ->
                 if (request == selectionGeneration) result.onSuccess { browse ->
                     storage.rememberBrowse(record.id, browse)
@@ -199,9 +198,7 @@ internal class UnderstandingSelection(
         if (clearMessage) sourceLocationMessage = null
         if (recordChanged || previousStaticPath != selectedPath || clearMessage) service.notifyChanged()
         if (selectionChanged) {
-            sourceSelection.cancel()
-            sourceScrollAnimation.cancel()
-            sourceHints.clear()
+            clear()
             sourceNavigation.cancelChoices()
             service.selectionChanged(record.id, validNode)
         }
@@ -223,53 +220,10 @@ internal class UnderstandingSelection(
                 }
                 service.notifyChanged()
             } else {
-                sourceSelection.request(anchor, valid = {
-                    !project.isDisposed && activeRecordId == record.id && activeNodeId == validNode &&
-                            activeRecordRevision == record.revision
-                }) { result ->
-                    val applied = result.fold(onSuccess = { resolution -> cancellationAwareResult {
-                        val explorer = sourceNavigation.explorer(record, validNode)
-                        val pages = if (detail == null) record.graph.nodeDetails(validNode)[validNode] else null
-                        val navigation = SourceInlayNavigation(
-                            enterDetail = pages?.let { topics -> {
-                                if (!disposed && service.isCurrent(record) && activeRecordId == record.id && activeNodeId == validNode) {
-                                    sourceNavigation.cancelChoices(record.id, validNode)
-                                    if (!graphStates.navigationSessions.enterDetail(record.id, validNode)) {
-                                        readInEditor(record, validNode, topics)
-                                    }
-                                }
-                            } },
-                            canPrevious = explorer.canPrevious,
-                            canNext = explorer.canNext,
-                            previous = { sourceNavigation.previous(record.id, validNode) },
-                            next = { sourceNavigation.next(record.id, validNode) },
-                            cancelChoices = { sourceNavigation.cancelChoices(record.id, validNode) },
-                            evidenceChanged = {
-                                if (activeRecordId == record.id && activeNodeId == validNode && activeRecordRevision == record.revision) {
-                                    sourceHints.clear()
-                                    sourceLocationMessage = "原片段已变化"
-                                    service.notifyChanged()
-                                }
-                            },
-                        )
-                        val binding = SourceNodeBinding(record.id, record.revision, validNode, node.label, selectedPath.toList())
-                        val reading = detail?.let { step ->
-                            com.lessplain.ide.inlay.DetailReading(step, controls, if (service.readOnly) null else { editor, button ->
-                                service.contentActions.sourceQuestions.show(
-                                    editor, binding.copy(detail = step.context), step.anchor, button,
-                                )
-                            })
-                        }
-                        val located = sourceHints.show(
-                            anchor, resolution, detail?.title ?: node.label, navigation,
-                            binding, reading,
-                        )
-                        if (navigateSource && nodeId != null && located?.offset != null) {
-                            navigateToSource(project, anchor, sourceScrollAnimation, located, resolution.file, requestFocus = detail == null)
-                            sourceHints.refreshOpenEditors()
-                        }
-                        sourceEvidenceMessage(located)
-                    } }, onFailure = { Result.failure(it) })
+                fun valid() = !disposed && !project.isDisposed && service.isCurrent(record) &&
+                    activeRecordId == record.id && activeNodeId == validNode && activeRecordRevision == record.revision &&
+                    captureTarget?.detail === detail
+                fun completed(applied: Result<String?>) {
                     val previousMessage = sourceLocationMessage
                     applied.onSuccess { sourceLocationMessage = it }
                         .onFailure { failure ->
@@ -277,6 +231,59 @@ internal class UnderstandingSelection(
                             sourceLocationMessage = "源码定位失败：${failure.message ?: "未知错误"}"
                         }
                     if (sourceLocationMessage != previousMessage) service.notifyChanged()
+                }
+                val explorer = sourceNavigation.explorer(record, validNode)
+                val pages = if (detail == null) record.graph.nodeDetails(validNode)[validNode] else null
+                val navigation = SourceInlayNavigation(
+                    enterDetail = pages?.let { topics -> {
+                        if (!disposed && service.isCurrent(record) && activeRecordId == record.id && activeNodeId == validNode) {
+                            sourceNavigation.cancelChoices(record.id, validNode)
+                            if (!graphStates.navigationSessions.enterDetail(record.id, validNode)) {
+                                readInEditor(record, validNode, topics)
+                            }
+                        }
+                    } },
+                    canPrevious = explorer.canPrevious,
+                    canNext = explorer.canNext,
+                    previous = { sourceNavigation.previous(record.id, validNode) },
+                    next = { sourceNavigation.next(record.id, validNode) },
+                    cancelChoices = { sourceNavigation.cancelChoices(record.id, validNode) },
+                    evidenceChanged = {
+                        if (activeRecordId == record.id && activeNodeId == validNode && activeRecordRevision == record.revision) {
+                            sourceHints.clear()
+                            sourceLocationMessage = "原片段已变化"
+                            service.notifyChanged()
+                        }
+                    },
+                )
+                val binding = SourceNodeBinding(record.id, record.revision, validNode, node.label, selectedPath.toList())
+                val reading = detail?.let { step ->
+                    com.lessplain.ide.inlay.DetailReading(step, controls, if (service.readOnly) null else { editor, button ->
+                        service.contentActions.sourceQuestions.show(
+                            editor, binding.copy(detail = step.context), step.anchor, button,
+                        )
+                    })
+                }
+                val navigate = navigateSource && nodeId != null
+                val basis = record.basis
+                if (basis?.kind == "comparison") {
+                    val hint = SourceHint(anchor, detail?.title ?: node.label, navigation, binding, reading)
+                    diff.request(basis, hint, navigate, ::valid, ::completed)
+                    return
+                }
+                sourceSelection.request(anchor, valid = ::valid) { result ->
+                    val applied = result.fold(onSuccess = { resolution -> cancellationAwareResult {
+                        val located = sourceHints.show(
+                            anchor, resolution, detail?.title ?: node.label, navigation,
+                            binding, reading,
+                        )
+                        if (navigate && located?.offset != null) {
+                            navigateToSource(project, anchor, sourceScrollAnimation, located, resolution.file, requestFocus = detail == null)
+                            sourceHints.refreshOpenEditors()
+                        }
+                        sourceEvidenceMessage(located)
+                    } }, onFailure = { Result.failure(it) })
+                    completed(applied)
                 }
             }
         } else {
@@ -312,7 +319,10 @@ internal class UnderstandingSelection(
     fun refreshSourceMarkers() = sourceHints.refreshOpenEditors()
 
     fun clear() {
-        sourceSelection.cancel(); sourceScrollAnimation.cancel(); sourceHints.clear()
+        sourceSelection.cancel()
+        sourceScrollAnimation.cancel()
+        sourceHints.clear()
+        diff.clear()
     }
 
     fun reset() {
@@ -334,6 +344,7 @@ internal class UnderstandingSelection(
         sourceSelection.close()
         sourceNavigation.close()
         sourceScrollAnimation.dispose()
+        diff.clear()
         sourceHints.dispose()
     }
 }

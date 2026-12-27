@@ -38,7 +38,7 @@ internal fun ReadingDock.connections(scope: List<String>, back: () -> Unit) {
         bounds.add(current.nodes.getValue(link.line.edge.to).bounds)
         val margin = if (diagram.minimap.isVisible) diagram.minimap.width + 24 else 40
         diagram.zoom = minOf(1.0, (diagram.width - 2.0 * margin).coerceAtLeast(100.0) / bounds.width,
-            (diagram.height - 2.0 * diagram.controls.height - 80).coerceAtLeast(80.0) / bounds.height)
+            (diagram.height - 2.0 * (diagram.controls.y + diagram.controls.height) - 56).coerceAtLeast(80.0) / bounds.height)
         diagram.moveCameraTo(bounds.centerX, bounds.centerY)
     }
     val from = button("到起点") { jump(false) }

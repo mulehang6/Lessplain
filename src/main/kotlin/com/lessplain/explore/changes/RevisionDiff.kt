@@ -60,6 +60,7 @@ internal class RevisionDiff(private val root: Path) {
     private val prefix by lazy { git("rev-parse", "--show-prefix").trimEnd() }
 
     fun contents(commit: String, path: String): String? {
+        require(commit.matches(OBJECT_ID)) { "需要完整提交 ID" }
         checkPath(path)
         if (git("ls-tree", "-z", commit, "--", path).isEmpty()) return null
         return blob("$commit:$prefix$path")

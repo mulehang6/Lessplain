@@ -26,7 +26,11 @@ class UnderstandingCore(
     private val repository: UnderstandingRepository,
     private val gson: Gson = Gson(),
     private val prepareGraph: (UnderstandingGraph) -> UnderstandingGraph = { it },
+    private val prepareComparison: (UnderstandingGraph, GraphBasis) -> UnderstandingGraph = { graph, _ -> prepareGraph(graph) },
 ) {
+    private fun prepare(graph: UnderstandingGraph, basis: GraphBasis?) =
+        if (basis?.kind == "comparison") prepareComparison(graph, basis) else prepareGraph(graph)
+
     fun captureContext(
         recordId: String? = null,
         nodeId: String? = null,
@@ -144,7 +148,7 @@ class UnderstandingCore(
             val context = token?.let(repository::getContext)
             val parent = expandFrom?.recordId ?: resolveParent(placement, parentId, context)
             requireInput(parent == null || expandFrom != null || graph.clusters.isEmpty(), "只有根理解图和普通子图可以提交 clusters")
-            val preparedGraph = prepareGraph(graph).also { it.validate() }
+            val preparedGraph = prepare(graph, basis).also { it.validate() }
             PresentPreparation(preparedGraph, savedQuestion, context, parent, resolved)
         }) { db, prepared ->
             val (preparedGraph, savedQuestion, context, parent, resolved) = prepared
@@ -199,7 +203,7 @@ class UnderstandingCore(
         val payload = gson.toJson(listOf(schemaVersion, question.trim(), gson.toJsonTree(graph), if (appendRegion) "append" else "revise",
             recordId, expectedRevision, clusterUpdate) + listOfNotNull(basis?.fixedInput(), resolvesQuestionId))
         val json = repository.requestPrepared(requestId, "present_understanding", payload, {
-            resolvesQuestionId?.let(repository::getQuestion) to prepareGraph(graph).also { it.validate() }
+            resolvesQuestionId?.let(repository::getQuestion) to prepare(graph, basis).also { it.validate() }
         }) { db, (resolved, preparedGraph) ->
             val previous = resolved?.let { repository.currentRecord(db, recordId) }
             val revised = repository.reviseRecordGraph(db, recordId, expectedRevision, question.trim(), preparedGraph, clusterUpdate, basis, appendRegion)

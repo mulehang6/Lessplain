@@ -2,6 +2,8 @@ package com.lessplain.explore.materials
 
 import com.intellij.openapi.project.Project
 import com.lessplain.ide.UnderstandingService
+import com.lessplain.explore.changes.ComparisonSources
+import java.nio.file.Path
 import com.lessplain.ide.source.*
 import com.lessplain.ide.source.anchor.commitSourceDocuments
 import com.lessplain.model.*
@@ -35,7 +37,10 @@ internal fun inspectMaterial(project: Project, record: UnderstandingRecord, node
         val repo = project.getService(UnderstandingService::class.java).repository
         checkCitation(node.citation, { ref -> repo.getRecordVersion(ref.recordId, ref.revision) }) { r, n ->
             val dependencies = r.graph.evidenceFor(n)
-            commitSourceDocuments(project) {
+            if (r.basis?.kind == "comparison") {
+                val sources = ComparisonSources(Path.of(requireNotNull(project.basePath)), r.basis)
+                dependencies.any { sources.issue(it) != null }
+            } else commitSourceDocuments(project) {
                 dependencies.any { a ->
                     val resolved = resolveSourceInReadAction(project, a)
                     sourceEvidenceMessage(resolved.located) != null ||
@@ -43,6 +48,11 @@ internal fun inspectMaterial(project: Project, record: UnderstandingRecord, node
                 }
             }
         }
+    }
+    if (record.basis?.kind == "comparison") {
+        val sources = ComparisonSources(Path.of(requireNotNull(project.basePath)), record.basis)
+        val reason = graph.evidenceFor(node).firstNotNullOfOrNull(sources::issue)
+        return Material(record, node, anchor, "提交对比", reason ?: sourceIssue, origin)
     }
     return commitSourceDocuments(project) {
         val sources = graph.evidenceFor(node).associateWith { resolveSourceInReadAction(project, it) }

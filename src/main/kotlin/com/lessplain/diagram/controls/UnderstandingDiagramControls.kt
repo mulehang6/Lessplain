@@ -10,7 +10,6 @@ import com.lessplain.diagram.render.GraphControlIconKind
 import com.lessplain.diagram.viewport.fitContent
 import com.lessplain.diagram.viewport.focusCluster
 import java.awt.Dimension
-import javax.swing.AbstractButton
 import javax.swing.Icon
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -71,11 +70,10 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         diagram.repaint()
     }
 
-    private val buttons: List<AbstractButton> = listOf(zoomIn, zoomOut, fit, arrangeNodes)
+    private val tools = CanvasTools(diagram, this, listOf(zoomIn, zoomOut, fit, arrangeNodes))
 
     init {
         isOpaque = false
-        buttons.forEach(::add)
         sideControls.add(pendingQuestions.button)
         sideControls.add(countsRetry)
         sideControls.add(clusterNav)
@@ -94,7 +92,10 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         diagram.repaint()
     }
 
+    fun refreshTools() = tools.refresh()
+
     fun refreshClusters() {
+        refreshTools()
         clusterPopup.close()
         clusterNav.isVisible = diagram.clusters.size > 1
         arrangeSide(diagram.width, diagram.height)
@@ -124,15 +125,11 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
         arrangeSide(diagram.width, diagram.height)
     }
 
-    fun arrange(availableWidth: Int) {
-        val columns = if (availableWidth >= 160) 4 else if (availableWidth >= 96) 2 else 1
-        val visible = buttons
-        val rows = (visible.size + columns - 1) / columns
-        setBounds(12, 12, columns * BUTTON_SIZE + (columns - 1) * GAP, rows * BUTTON_SIZE + (rows - 1) * GAP)
-        visible.forEachIndexed { index, button ->
-            button.setBounds((index % columns) * (BUTTON_SIZE + GAP), (index / columns) * (BUTTON_SIZE + GAP),
-                BUTTON_SIZE, BUTTON_SIZE)
-        }
+    fun arrange(availableWidth: Int) = tools.arrange(availableWidth)
+
+    override fun paintComponent(graphics: java.awt.Graphics) {
+        super.paintComponent(graphics)
+        tools.paintDividers(graphics)
     }
 
     fun arrangeSide(availableWidth: Int, availableHeight: Int) {
@@ -179,6 +176,7 @@ internal class UnderstandingDiagramControls(private val diagram: UnderstandingDi
     fun refreshBehavior() = behaviorPopup.refresh()
 
     fun dispose() {
+        tools.dispose()
         retryCounts = null
         routeAction = null
         pendingQuestions.update(0, null)

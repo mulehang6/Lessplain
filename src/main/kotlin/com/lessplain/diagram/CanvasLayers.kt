@@ -55,6 +55,8 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
     var layoutChanged: (() -> Unit)? = null
     var mode = DEFAULT_MODE
         private set
+    var openConnections: (() -> Unit)? = null
+    var connectionsOpen = false
     var openEvidence: ((String) -> Unit)? = null
     var closeDock: (() -> Unit)? = null
     @Volatile var perspective: List<DiagramCluster>? = null
@@ -100,6 +102,7 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
         val groups = perspective ?: diagram.clusterSpecs
         folded += groups.map { it.id }.filter { it in state.folded }
         semanticZoom = state.semanticZoom
+        diagram.controls.refreshTools()
         compactIds = folded.toSet()
         if (compactIds.isNotEmpty()) diagram.requestLayout()
     }

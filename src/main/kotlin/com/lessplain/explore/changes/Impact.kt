@@ -34,14 +34,8 @@ internal fun nativeRequest(
     jump: (String) -> Unit,
 ): SimpleDiffRequest {
     val file = change.file
-    val type = FileTypeManager.getInstance().getFileTypeByFileName(file.path)
-    val factory = DiffContentFactory.getInstance()
     val part = if (fragment) change.excerpt() else null
-    val request = SimpleDiffRequest(if (fragment) "${change.location} · 所选改动块" else file.path,
-        factory.create(project, part?.before ?: file.before, type),
-        factory.create(project, part?.after ?: file.after, type),
-        file.versions.base + (part?.let { " · 从第 ${it.oldStart} 行" } ?: ""),
-        file.versions.head + (part?.let { " · 从第 ${it.newStart} 行" } ?: ""))
+    val request = snapshotRequest(project, file, if (fragment) "${change.location} · 所选改动块" else file.path, part)
     val h = change.hunk
     val side = if (h.added > 0) Side.RIGHT else Side.LEFT
     val position = part?.focusLine ?: (if (h.added > 0) h.new - 1 else h.old - 1)
@@ -52,6 +46,20 @@ internal fun nativeRequest(
         }
     })
     return request
+}
+
+/** 语义讲解和变更审查使用相同的只读双文档，新增、删除也保留空白的另一侧。 */
+internal fun snapshotRequest(
+    project: Project, file: Snapshot, title: String = file.path, part: DiffExcerpt? = null,
+): SimpleDiffRequest {
+    val type = FileTypeManager.getInstance().getFileTypeByFileName(file.path)
+    val factory = DiffContentFactory.getInstance()
+    return SimpleDiffRequest(title,
+        factory.create(project, part?.before ?: file.before, type),
+        factory.create(project, part?.after ?: file.after, type),
+        file.versions.base + (part?.let { " · 从第 ${it.oldStart} 行" } ?: ""),
+        file.versions.head + (part?.let { " · 从第 ${it.newStart} 行" } ?: ""),
+    ).apply { putUserData(DiffUserDataKeys.FORCE_READ_ONLY, true) }
 }
 
 internal data class Caller(

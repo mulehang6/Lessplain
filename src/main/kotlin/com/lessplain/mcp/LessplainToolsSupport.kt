@@ -76,9 +76,15 @@ abstract class LessplainToolsSupport : McpToolset {
             record.graph.evidence.map { EvidenceInput(it.id, register(it.anchor), it.note, it.dependencies.map(::register)) },
             record.graph.clusters.map { ClusterInput(it.id, it.title, it.nodeIds, it.parents) },
         )
-        val issues = if (checkSources && anchors.isNotEmpty()) commitSourceDocuments(service.project) {
+        val issues = if (!checkSources || anchors.isEmpty()) emptyMap()
+        else if (record.basis?.kind == "comparison") {
+            val comparison = com.lessplain.explore.changes.ComparisonSources(
+                java.nio.file.Path.of(requireNotNull(service.project.basePath)), record.basis,
+            )
+            anchors.mapValues { (_, anchor) -> comparison.issue(anchor) }
+        } else commitSourceDocuments(service.project) {
             anchors.mapValues { (_, anchor) -> sourceEvidenceMessage(resolveSourceInReadAction(service.project, anchor).located) }
-        } else emptyMap()
+        }
         return mapOf("id" to record.id, "revision" to record.revision, "title" to (record.displayTitle ?: record.question),
             "parentId" to record.parentId, "graph" to graph, "expandFrom" to record.expandFrom,
             "basis" to record.basis, "expansions" to service.expansions(record.id),

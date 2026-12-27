@@ -35,7 +35,9 @@ internal fun ReadingDock.revisions(edit: Boolean = false) {
     if (!edit && !last.isNullOrEmpty()) return changes(last)
     val root = project.basePath ?: return showContent(label("当前项目没有可用的 Git 工作目录"))
     load({ RevisionDiff(Path.of(root)).choices() }) { options ->
-        showRevisions(last?.firstOrNull()?.file?.versions, options)
+        val basis = record.basis?.takeIf { it.kind == "comparison" }
+        val fixed = basis?.let { Versions(requireNotNull(it.base), requireNotNull(it.head)) }
+        showRevisions(last?.firstOrNull()?.file?.versions ?: fixed, options)
     }
 }
 

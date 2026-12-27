@@ -32,9 +32,10 @@ class LessplainQueryTools : LessplainToolsSupport() {
         @McpDescription("相对于项目根目录的源码文件路径。") path: String,
         @McpDescription("在源码文档内唯一出现的连续原文。") context: String,
         @McpDescription("在 context 内唯一出现的关注原文。") focus: String,
+        @McpDescription("语义 Diff 传基准或目标的完整 Git 提交 ID，省略时读取当前文档。") commit: String? = null,
     ): McpToolCallResult = result {
         val service = inputs()
-        val source = service.resolve(path, context, focus)
+        val source = service.resolve(path, context, focus, commit)
         mapOf("sourceId" to source.id, "source" to source)
     }
 }

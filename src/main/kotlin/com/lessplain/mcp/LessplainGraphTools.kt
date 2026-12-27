@@ -99,7 +99,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
         @McpDescription("修订后的完整图。函数节点只锚定签名，调用或逻辑块节点锚定完整片段。") graph: GraphInput? = null,
         @McpDescription("只传普通子图新增的独立区域，必须有 clusters，不能连接旧节点。与 graph 互斥。") appendRegion: GraphInput? = null,
         @McpDescription("明确指定要消费的缺陷反馈 ID。") feedbackIds: List<String>? = null,
-        @McpDescription("仅修订图时指定分析版本，省略时记录当前工作区。") basis: BasisInput? = null,
+        @McpDescription("修订比较图时默认沿用原比较区间，其他图省略时记录当前工作区。") basis: BasisInput? = null,
         @McpDescription("通过修订解决的原问题 ID。须修改问题所属图或该入口已有的子图。") questionId: String? = null,
     ): McpToolCallResult {
         if (listOf(graph, appendRegion, feedbackIds).count { it != null } != 1) {
@@ -142,9 +142,11 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
                     "appendRegion", "请选择普通子图，并为新增内容提供独立分组")
             }
             val value = graph.toUnderstanding(inputs::anchor)
+            val comparison = baseline.basis?.takeIf { it.kind == "comparison" }
+            val analysis = basis ?: comparison?.let { BasisInput(it.kind, base = it.base, head = it.head) }
             try {
                 graphs.core.revise(UNDERSTANDING_SCHEMA_REVISION, request, baseline.question, value, id, expectedRevision, ClusterUpdate.Replace(value.clusters),
-                     sampleBasis(inputs.project, basis), appendRegion = append, resolvesQuestionId = questionId)
+                     sampleBasis(inputs.project, analysis), appendRegion = append, resolvesQuestionId = questionId)
             } catch (conflict: UnderstandingRevisionConflict) {
                 throw GraphInputProblem("REVISION_CONFLICT", "expectedRevision", "图已更新", conflict.currentRevision)
             }

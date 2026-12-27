@@ -58,18 +58,24 @@ class GraphInputs internal constructor(private val graph: UnderstandingService) 
         return index
     }
 
-    fun resolve(path: String, context: String, focus: String): FrozenSource {
+    fun resolve(path: String, context: String, focus: String, commit: String? = null): FrozenSource {
         requireInputField(!repository.readOnly, "READ_ONLY", "path", "项目当前只读，无法创建源码引用")
         val start = unique(context, focus, "focus")
-        val anchor = ApplicationManager.getApplication().runReadAction<SourceAnchor> {
+        val relative = path.replace('\\', '/')
+        val text = if (commit != null) {
+            val git = com.lessplain.explore.changes.RevisionDiff(Path.of(requireNotNull(project.basePath)))
+            requireInputField(commit.matches(Regex("[a-f0-9]{40}([a-f0-9]{24})?")) && git.resolve(commit) == commit,
+                "INVALID_INPUT", "commit", "请使用本仓库的完整提交 ID")
+            git.contents(commit, relative)
+                ?: throw GraphInputProblem("SOURCE_NOT_FOUND", "path", "指定提交中没有该文件")
+        } else ApplicationManager.getApplication().runReadAction<String> {
             val file = file(path) ?: throw GraphInputProblem("SOURCE_NOT_FOUND", "path", "项目内文件不存在")
             val document = FileDocumentManager.getInstance().getDocument(file)
                 ?: throw GraphInputProblem("SOURCE_NOT_FOUND", "path", "无法读取源码文档")
-            val text = document.text
-            unique(text, context, "context")
-            SourceAnchor(path.replace('\\', '/'), null, context, sha256(text), focusStart = start, focusEnd = start + focus.length)
+            document.text
         }
-        return registerFrozen(anchor)
+        unique(text, context, "context")
+        return registerFrozen(SourceAnchor(relative, null, context, sha256(text), focusStart = start, focusEnd = start + focus.length))
     }
 
     fun anchor(id: String): SourceAnchor {
@@ -100,6 +106,7 @@ class GraphInputs internal constructor(private val graph: UnderstandingService) 
             val selected = FileEditorManager.getInstance(project).selectedTextEditor ?: return@edt null
             if (!selected.selectionModel.hasSelection()) return@edt null
             val anchor = com.lessplain.ide.source.anchor.captureEditorAnchor(project, selected) ?: return@edt null
+            if (anchor.focusStart != null) return@edt anchor
             com.lessplain.ide.source.anchor.captureSourceFocus(selected.document.text, anchor.path,
                 selected.selectionModel.selectionStart, selected.selectionModel.selectionEnd, anchor.symbol).let { it.anchor.copy(focusStart = it.start, focusEnd = it.end) }
         }

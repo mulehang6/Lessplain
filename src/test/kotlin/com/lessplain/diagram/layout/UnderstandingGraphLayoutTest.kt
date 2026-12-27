@@ -189,7 +189,7 @@ class UnderstandingGraphLayoutTest {
                 awaitLayout(diagram)
                 diagram.doLayout()
                 val controls = diagram.components.filterIsInstance<UnderstandingDiagramControls>().single()
-                assertEquals(4, controls.components.filterIsInstance<JButton>().count { it.isVisible })
+                assertEquals(11, controls.components.filterIsInstance<JButton>().count { it.isVisible })
                 assertEquals(3, controls.sideControls.components.filterIsInstance<JButton>().count { it.isVisible })
                 diagram.focusCluster("B")
                 assertEquals(diagram.layout.nodes.getValue("b1").bounds.centerY, diagram.center.y, 0.001)
@@ -485,7 +485,7 @@ class UnderstandingGraphLayoutTest {
                 val controls = diagram.components.filterIsInstance<UnderstandingDiagramControls>().single()
                 assertTrue(controls.x + controls.width <= diagram.width)
                 val buttons = controls.components.filterIsInstance<JButton>().filter { it.isVisible }
-                assertEquals(4, buttons.size)
+                assertEquals(11, buttons.size)
                 assertTrue(buttons.maxOf { it.y } > buttons.minOf { it.y })
                 val side = controls.sideControls
                 assertTrue(side.x + side.width <= diagram.width)

@@ -21,6 +21,7 @@
     <!-- 插件定义的扩展，更多说明：https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
     <extensions defaultExtensionNs="com.intellij">
         <projectService serviceImplementation="com.lessplain.ide.UnderstandingService"/>
+        <diff.DiffExtension implementation="com.lessplain.ide.source.SemanticDiffExtension"/>
         <fileEditorProvider implementation="com.lessplain.diagram.UnderstandingFileEditorProvider"/>
         <editorTabTitleProvider implementation="com.lessplain.diagram.UnderstandingTabTitleProvider"/>
         <iw.actionProvider implementation="com.lessplain.ide.SourceMaterialWidgetProvider"/>

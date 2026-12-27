@@ -18,6 +18,7 @@ internal fun captureEditorAnchor(project: Project): SourceAnchor? =
 internal fun captureEditorAnchor(project: Project, editor: Editor): SourceAnchor? =
     ApplicationManager.getApplication().runReadAction<SourceAnchor?> {
         if (editor.isDisposed || editor.project != project) return@runReadAction null
+        editor.getUserData(com.lessplain.ide.source.DIFF_SELECTION)?.let { return@runReadAction it() }
         val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return@runReadAction null
         val root = Path.of(project.basePath ?: return@runReadAction null).toAbsolutePath().normalize()
         val path = Path.of(file.path).toAbsolutePath().normalize()

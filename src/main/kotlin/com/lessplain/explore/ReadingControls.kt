@@ -20,7 +20,7 @@ internal fun JTextField.onText(change: () -> Unit) {
     })
 }
 
-internal enum class DockStyle { ACTION, TAB, MODE }
+internal enum class DockStyle { ACTION, TAB }
 
 internal fun button(
     text: String, icon: Icon? = null, style: DockStyle = DockStyle.ACTION, action: () -> Unit,
@@ -62,22 +62,16 @@ internal fun button(
         val gg = g.create() as Graphics2D
         try {
             gg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            val selectedMode = isSelected && style == DockStyle.MODE
             gg.color = when {
                 model.isPressed -> Theme.controlPressed
-                selectedMode -> Theme.node
                 else -> Theme.controlHover
             }
-            if (!selectedMode && !model.isPressed && !isFocusOwner)
+            if (!model.isPressed && !isFocusOwner)
                 gg.composite = AlphaComposite.SrcOver.derive(rollover)
             val inset = JBUI.scale(2)
             val arc = Theme.CONTROL_ARC
             gg.fillRoundRect(inset, inset, width - 2 * inset, height - 2 * inset, arc, arc)
             gg.composite = AlphaComposite.SrcOver
-            if (selectedMode) {
-                gg.color = Theme.nodeBorder
-                gg.drawRoundRect(inset, inset, width - 2 * inset - 1, height - 2 * inset - 1, arc, arc)
-            }
             if (isSelected && style == DockStyle.TAB) {
                 gg.color = Theme.accent
                 gg.fillRoundRect(2 * inset, height - inset, width - 4 * inset, inset, inset, inset)

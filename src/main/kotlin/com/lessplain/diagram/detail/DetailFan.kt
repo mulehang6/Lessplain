@@ -200,7 +200,7 @@ internal class DetailFan(private val diagram: UnderstandingDiagram) : AutoClosea
         val root = diagram.layout.nodes[id]?.bounds ?: return false
         positioned = true
         val b = requireNotNull(size).area(root)
-        val top = maxOf(diagram.controls.height, diagram.header.height)
+        val top = diagram.controls.y + diagram.controls.height
         val fit = minOf((diagram.width - 48.0) / (b.width + 68), (diagram.height - top - 36.0) / (b.height + 104))
         diagram.zoom = fit.coerceIn(0.35, 1.15)
         diagram.moveCameraTo(b.centerX, b.centerY - (top + 12) / (2 * diagram.zoom))
