@@ -8,9 +8,5 @@ internal object UnderstandingUiMetrics {
     const val GAP = 8
     const val SECTION_GAP = 12
     const val PAGE_PADDING = 12
-    const val ROW_HORIZONTAL_PADDING = 12
-    const val ROW_VERTICAL_PADDING = 8
-    const val POPUP_MIN_WIDTH = 320
-    const val POPUP_MAX_WIDTH = 640
     const val POPUP_VISIBLE_ROWS = 8
 }

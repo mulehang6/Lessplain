@@ -1,10 +1,17 @@
 package com.lessplain.ui.canvas
 
+import com.lessplain.ui.components.RoundedFieldBorder
+import com.lessplain.ui.components.popup.PopupRow
 import com.lessplain.ui.components.popup.PopupUi
+import java.awt.BorderLayout
 import java.awt.Font
 import java.awt.event.ActionEvent
 import java.awt.event.InputMethodEvent
 import java.text.AttributedString
+import javax.swing.JButton
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.JScrollPane
 import javax.swing.SwingUtilities
 import javax.swing.UIManager
 import javax.swing.text.AbstractDocument
@@ -15,6 +22,46 @@ import org.junit.jupiter.api.Test
 
 /** 测试原生文档和快捷键层，不打开 IDE 或弹层窗口。 */
 class CanvasTextEditorTest {
+    @Test fun `compact questions reserve the caption and keep the draft on close but allow cancellation`() {
+        SwingUtilities.invokeAndWait {
+            val draft = CanvasTextDraft("")
+            var dismissed = false
+            fun editor() = CanvasTextEditor("提问", draft, true, {}, {}, { dismissed = true },
+                { draft.retain = false }, compactQuestion = true)
+            editor().use { editor ->
+                val layout = editor.layout as BorderLayout
+                val header = layout.getLayoutComponent(BorderLayout.NORTH) as JPanel
+                val input = layout.getLayoutComponent(BorderLayout.CENTER) as JScrollPane
+                assertEquals("提问", header.components.filterIsInstance<JLabel>().single().text)
+                assertTrue(input.border is RoundedFieldBorder)
+                assertEquals(PopupRow.height(editor.input.getFontMetrics(editor.input.font)), editor.saveButton.preferredSize.height)
+                val width = CanvasEditorStyle.COMPACT_QUESTION.width
+                val initial = editor.preferredSizeFor(width, 800)
+                editor.size = initial
+                editor.doLayout()
+                assertTrue(header.height > 0 && header.y + header.height < input.y)
+                assertTrue(input.height >= editor.input.getFontMetrics(editor.input.font).height + input.insets.top + input.insets.bottom)
+                assertFalse(editor.scrollRequired)
+                editor.input.text = "第一行\n第二行"
+                assertTrue(editor.preferredSizeFor(width, 800).height > initial.height)
+                val close = header.components.filterIsInstance<JButton>().single()
+                assertEquals("关闭", close.accessibleContext.accessibleName)
+                editor.composition.changed(1, 0)
+                close.doClick(0)
+                assertFalse(dismissed)
+                editor.composition.changed(1, 1)
+                close.doClick(0)
+                assertTrue(dismissed)
+            }
+            assertTrue(draft.retain)
+            editor().use {
+                assertEquals("第一行\n第二行", it.input.text)
+                it.cancelButton.doClick(0)
+                assertFalse(draft.retain)
+            }
+        }
+    }
+
     @Test fun `closing and reopening a submitting draft cannot duplicate the committed write`() {
         val draft = CanvasTextDraft("问题")
         var completion: ((Result<Unit>) -> Unit)? = null

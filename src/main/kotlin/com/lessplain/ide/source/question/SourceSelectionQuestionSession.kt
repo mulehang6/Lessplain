@@ -5,8 +5,8 @@ import com.lessplain.ide.UnderstandingService
 import com.lessplain.ide.uiRead
 import com.lessplain.model.SourceAnchor
 import com.lessplain.ui.canvas.CanvasEditorPopup
+import com.lessplain.ui.canvas.CanvasEditorStyle
 import com.lessplain.ui.questions.questionEditorTitle
-import java.awt.Dimension
 import java.awt.Point
 import java.awt.Rectangle
 
@@ -51,7 +51,8 @@ internal class SourceSelectionQuestionSession(private val service: Understanding
                     owner = editor.contentComponent,
                     point = Point(area.x, area.y + area.height),
                     anchorBounds = area,
-                    size = Dimension(420, 200),
+                    style = if (question.binding.detail == null) CanvasEditorStyle.SOURCE_SELECTION
+                        else CanvasEditorStyle.COMPACT_QUESTION,
                     title = question.binding.popupTitle(),
                     draft = question.draft,
                     multiline = true,

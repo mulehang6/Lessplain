@@ -2,26 +2,21 @@ package com.lessplain.diagram.controls.popup
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.ui.popup.JBPopup
-import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.ui.popup.JBPopupListener
 import com.intellij.openapi.ui.popup.LightweightWindowEvent
 import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.controls.DiagramHierarchyItem
-import com.lessplain.diagram.render.GraphControlIcon
-import com.lessplain.diagram.render.GraphControlIconKind
 import com.lessplain.ui.components.CanvasUiFonts
 import com.lessplain.ui.components.UnderstandingUiMetrics
 import com.lessplain.ui.components.UnderstandingUiStyle
-import com.lessplain.ui.components.popup.popupMask
+import com.lessplain.ui.components.popup.PopupRow
+import com.lessplain.ui.components.popup.canvasMenuPopup
 import com.lessplain.ui.components.popup.repackWithinScreen
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
 import java.awt.EventQueue
-import java.awt.Graphics
-import java.awt.Graphics2D
-import java.awt.RenderingHints
 import java.awt.event.ActionEvent
 import java.awt.event.HierarchyEvent
 import java.awt.event.HierarchyListener
@@ -31,12 +26,10 @@ import java.awt.event.MouseMotionAdapter
 import javax.swing.AbstractAction
 import javax.swing.BorderFactory
 import javax.swing.JComponent
-import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.KeyStroke
-import javax.swing.ListCellRenderer
 import javax.swing.ListSelectionModel
 import javax.swing.ScrollPaneConstants
 import javax.swing.SwingUtilities
@@ -68,20 +61,7 @@ internal class DiagramHierarchyPopup(
         val content = createPanel() ?: return
         panel = content
         try {
-            val created = JBPopupFactory.getInstance().createComponentPopupBuilder(content, content.list)
-                .apply {
-                    if (menu != NavigationMenu.HIERARCHY) setMaskProvider(popupMask).setShowShadow(true)
-                    else setTitle(menu.title)
-                }
-                .setFocusable(true)
-                .setRequestFocus(true)
-                .setCancelOnClickOutside(true)
-                .setCancelKeyEnabled(true)
-                .setCancelOnWindowDeactivation(true)
-                .setCancelOnOtherWindowOpen(true)
-                .setLocateWithinScreenBounds(true)
-                .setCancelCallback { mayCancel() }
-                .createPopup()
+            val created = canvasMenuPopup(content, content.list, ::mayCancel)
             popup = created
             created.addListener(object : JBPopupListener {
                 override fun onClosed(event: LightweightWindowEvent) {
@@ -141,14 +121,13 @@ internal class DiagramHierarchyPopup(
     }
 }
 
-/** 标题和状态分列；缩进用尺寸表达，不用空格或树形字符拼接文本。 */
+/** 层级、分组与视角共用紧凑列表，层级缩进不改变标题原文。 */
 internal class DiagramHierarchyPanel(
     private val entries: List<DiagramHierarchyItem>,
     private val onMetricsChanged: () -> Unit = {},
     private val menu: NavigationMenu = NavigationMenu.HIERARCHY,
     private val choose: (Int) -> Unit,
 ) : JPanel(BorderLayout()), AutoCloseable {
-    private val compact = menu != NavigationMenu.HIERARCHY
     val list = object : JList<DiagramHierarchyItem>(entries.toTypedArray()) {
         override fun getToolTipText(event: MouseEvent): String? {
             val index = locationToIndex(event.point)
@@ -159,8 +138,8 @@ internal class DiagramHierarchyPanel(
         isOpaque = false
         selectionMode = ListSelectionModel.SINGLE_SELECTION
         border = BorderFactory.createEmptyBorder()
-        if (compact) selectionBackground = java.awt.Color(0, 0, 0, 0)
-        cellRenderer = if (compact) CanvasMenuRowRenderer(menu) else HierarchyRowRenderer()
+        selectionBackground = java.awt.Color(0, 0, 0, 0)
+        cellRenderer = CanvasMenuRowRenderer(menu)
         selectedIndex = entries.indexOfFirst { it.current }.takeIf { it >= 0 } ?: entries.indices.firstOrNull() ?: -1
         if (menu != NavigationMenu.PERSPECTIVES) toolTipText = ""
         accessibleContext.accessibleName = menu.title
@@ -177,7 +156,7 @@ internal class DiagramHierarchyPanel(
 
     init {
         background = UnderstandingUiStyle.surface
-        border = JBUI.Borders.empty(if (compact) 4 else UnderstandingUiMetrics.GAP)
+        border = JBUI.Borders.empty(PopupRow.PADDING)
         add(content, BorderLayout.CENTER)
         list.addMouseMotionListener(object : MouseMotionAdapter() {
             override fun mouseMoved(event: MouseEvent) {
@@ -203,20 +182,11 @@ internal class DiagramHierarchyPanel(
 
     private fun measure() {
         val metrics = list.getFontMetrics(list.font)
-        val width = if (compact) {
-            list.fixedCellHeight = maxOf(JBUI.scale(24), metrics.height + JBUI.scale(6))
-            val maxText = entries.maxOfOrNull { metrics.stringWidth(it.title) } ?: 0
-            val scrollbar = (content as? JScrollPane)?.verticalScrollBar?.preferredSize?.width ?: 0
-            (maxText + JBUI.scale(56) + scrollbar).coerceIn(JBUI.scale(112), JBUI.scale(320))
-        } else {
-            list.fixedCellHeight = metrics.height + JBUI.scale(UnderstandingUiMetrics.ROW_VERTICAL_PADDING * 2)
-            val contentWidth = entries.maxOfOrNull {
-                metrics.stringWidth(it.title) + JBUI.scale(indent(it.depth) +
-                    UnderstandingUiMetrics.ROW_HORIZONTAL_PADDING * 2 + 64)
-            } ?: 0
-            contentWidth.coerceIn(JBUI.scale(UnderstandingUiMetrics.POPUP_MIN_WIDTH),
-                JBUI.scale(UnderstandingUiMetrics.POPUP_MAX_WIDTH))
-        }
+        list.fixedCellHeight = PopupRow.height(metrics)
+        val maxText = entries.maxOfOrNull { metrics.stringWidth(it.title) + menu.indent(it.depth) } ?: 0
+        val scrollbar = (content as? JScrollPane)?.verticalScrollBar?.preferredSize?.width ?: 0
+        val rowInsets = JBUI.scale(PopupRow.LEFT + 16 + PopupRow.ICON_GAP + PopupRow.RIGHT)
+        val width = (maxText + rowInsets + scrollbar).coerceIn(JBUI.scale(112), JBUI.scale(320))
         val rows = entries.size.coerceIn(1, UnderstandingUiMetrics.POPUP_VISIBLE_ROWS)
         content.preferredSize = Dimension(width, list.fixedCellHeight * rows)
         revalidate()
@@ -224,52 +194,4 @@ internal class DiagramHierarchyPanel(
     }
 
     override fun close() = fonts.close()
-}
-
-private fun indent(depth: Int): Int = depth.coerceIn(0, 8) * 16
-
-private class HierarchyRowRenderer : JPanel(BorderLayout(JBUI.scale(UnderstandingUiMetrics.GAP), 0)),
-    ListCellRenderer<DiagramHierarchyItem> {
-    private val title = JLabel().apply { putClientProperty("html.disable", true) }
-    private val current = JLabel("当前")
-    private var selected = false
-
-    init {
-        isOpaque = false
-        add(title, BorderLayout.CENTER)
-        add(current, BorderLayout.EAST)
-    }
-
-    override fun getListCellRendererComponent(list: JList<out DiagramHierarchyItem>, value: DiagramHierarchyItem,
-        index: Int, isSelected: Boolean, cellHasFocus: Boolean): Component {
-        selected = isSelected
-        border = JBUI.Borders.empty(UnderstandingUiMetrics.ROW_VERTICAL_PADDING,
-            UnderstandingUiMetrics.ROW_HORIZONTAL_PADDING + indent(value.depth),
-            UnderstandingUiMetrics.ROW_VERTICAL_PADDING, UnderstandingUiMetrics.ROW_HORIZONTAL_PADDING)
-        title.font = list.font
-        current.font = list.font
-        title.text = value.title
-        title.icon = GraphControlIcon(when {
-            value.depth == 0 -> GraphControlIconKind.HIERARCHY
-            else -> GraphControlIconKind.QUESTIONS
-        })
-        title.iconTextGap = JBUI.scale(UnderstandingUiMetrics.GAP)
-        title.foreground = if (selected) UnderstandingUiStyle.listSelectionForeground else UnderstandingUiStyle.foreground
-        current.foreground = if (selected) UnderstandingUiStyle.listSelectionForeground else UnderstandingUiStyle.accent
-        current.isVisible = value.current
-        getAccessibleContext().accessibleName = value.title + if (value.current) "，当前" else ""
-        return this
-    }
-
-    override fun paintComponent(graphics: Graphics) {
-        super.paintComponent(graphics)
-        if (!selected) return
-        val g = graphics.create() as Graphics2D
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            g.color = UnderstandingUiStyle.listSelection
-            g.fillRoundRect(JBUI.scale(2), JBUI.scale(2), (width - JBUI.scale(4)).coerceAtLeast(0),
-                (height - JBUI.scale(4)).coerceAtLeast(0), UnderstandingUiStyle.NODE_ARC, UnderstandingUiStyle.NODE_ARC)
-        } finally { g.dispose() }
-    }
 }

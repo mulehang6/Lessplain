@@ -11,7 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.lessplain.model.SourceAnchor
 import com.lessplain.ui.components.CanvasUiFonts
-import com.lessplain.ui.components.CodePreviewBorder
+import com.lessplain.ui.components.RoundedFieldBorder
 import com.lessplain.ui.components.CodePreviewToggle
 import com.lessplain.ui.components.UnderstandingUiStyle
 import java.awt.BorderLayout
@@ -72,7 +72,7 @@ internal class SelectedCodePreviewPanel(
         check(SwingUtilities.isEventDispatchThread())
         try {
             isOpaque = false
-            border = CodePreviewBorder()
+            border = RoundedFieldBorder()
             toggle.foreground = UnderstandingUiStyle.muted
             editor.settings.apply {
                 isLineNumbersShown = true

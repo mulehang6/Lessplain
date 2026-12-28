@@ -18,11 +18,16 @@ import java.awt.Point
 import java.awt.Rectangle
 import javax.swing.SwingUtilities
 
+/** 宽度按用途选择，实际高度由正文、字体和屏幕剩余空间决定。 */
+internal enum class CanvasEditorStyle(val width: Int) {
+    STANDARD(400), SOURCE_SELECTION(420), COMPACT_QUESTION(336),
+}
+
 /** 原生编辑弹层允许输入法窗口临时激活，并管理所有输入监听器。 */
 internal class CanvasEditorPopup(
     owner: Component,
     point: Point,
-    size: Dimension,
+    style: CanvasEditorStyle,
     title: String,
     draft: CanvasTextDraft,
     multiline: Boolean,
@@ -33,7 +38,8 @@ internal class CanvasEditorPopup(
     onSaved: () -> Unit = {},
     anchorBounds: Rectangle? = null,
 ) : AutoCloseable {
-    private val width = JBUI.scale(size.width).coerceAtLeast(1)
+    private val width = JBUI.scale(style.width)
+    private val compactQuestion = style == CanvasEditorStyle.COMPACT_QUESTION
     private var initialAnchor = anchorBounds?.let { bounds ->
         Rectangle(bounds).apply { location = Point(bounds.location).also { SwingUtilities.convertPointToScreen(it, owner) } }
     }
@@ -50,12 +56,12 @@ internal class CanvasEditorPopup(
         onMetricsChanged = ::scheduleResize,
         selectionPreview = selectionPreview,
         saveDispatch = saveDispatch,
+        compactQuestion = compactQuestion,
     )
     private val popup: JBPopup = try {
-        nativePopupBuilder(editor, editor.input, title, cancelOnOutside = false) { !editor.composition.active }
-        .setResizable(false)
-        .setLocateWithinScreenBounds(true)
-        .createPopup()
+        nativePopupBuilder(editor, editor.input, title.takeUnless { compactQuestion }, cancelOnOutside = false) {
+            !editor.composition.active
+        }.setResizable(false).setLocateWithinScreenBounds(true).createPopup()
     } catch (failure: Throwable) {
         editor.close()
         throw failure

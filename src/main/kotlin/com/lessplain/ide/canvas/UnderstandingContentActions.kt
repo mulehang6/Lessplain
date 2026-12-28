@@ -12,6 +12,7 @@ import com.lessplain.model.UnderstandingRecord
 import com.lessplain.storage.records.editPendingQuestion
 import com.lessplain.storage.records.renameNodeLabel
 import com.lessplain.storage.records.updateDisplayTitle
+import com.lessplain.ui.canvas.CanvasEditorStyle
 import com.lessplain.ui.questions.SelectedCodePreview
 import com.lessplain.ui.questions.questionEditorTitle
 import java.awt.Component
@@ -45,13 +46,13 @@ internal class UnderstandingContentActions(private val service: UnderstandingSer
     private fun addNote(source: CanvasNoteTarget, component: Component, point: Point) {
         if (service.readOnly) return
         val (record, id, isEdge) = source
-        val node = if (isEdge) null else record.graph.nodes.firstOrNull { it.id == id }
-        val title = if (isEdge) edgeNoteTitle(record, id) ?: return
-        else questionEditorTitle(node?.label ?: return)
+        val node = if (isEdge) null else (record.graph.nodes.firstOrNull { it.id == id } ?: return)
+        val title = if (isEdge) edgeNoteTitle(record, id) ?: return else "提问"
+        val style = if (isEdge) CanvasEditorStyle.STANDARD else CanvasEditorStyle.COMPACT_QUESTION
         val anchor = node?.let { service.selectedAnchor(record, it) }
         val fixedPath = (service.graphStates.get(GraphLayerKey(record.id)).browse
             ?: service.storage.browse(record.id))?.staticPath.orEmpty().toList()
-        session(component).edit(source.key(""), title, "", point, true) { text ->
+        session(component).edit(source.key(""), title, "", point, true, style) { text ->
             val context = service.core.captureContext(
                 record.id, node?.id, anchor, fixedPath,
                 edgeId = id.takeIf { isEdge }, expectedRevision = record.revision,

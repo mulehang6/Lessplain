@@ -1,11 +1,17 @@
 package com.lessplain.diagram.controls.popup
 
+import com.intellij.icons.AllIcons
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.ide.canvas.GraphLayoutPreference
 import com.lessplain.ui.components.CanvasUiFonts
 import com.lessplain.ui.components.UnderstandingUiMetrics
+import com.lessplain.ui.components.UnderstandingUiStyle
+import com.lessplain.ui.components.popup.PopupRow
 import java.awt.Dimension
+import java.awt.event.ActionEvent
+import javax.swing.AbstractAction
+import javax.swing.KeyStroke
 import javax.swing.AbstractButton
 import javax.swing.BoxLayout
 import javax.swing.ButtonGroup
@@ -20,23 +26,24 @@ internal class DiagramBehaviorPanel(
     private val diagram: UnderstandingDiagram,
     onMetricsChanged: () -> Unit = {},
 ) : JPanel(), AutoCloseable {
-    val resetZoom = JButton("恢复 100% 缩放").apply {
+    val resetZoom = JButton("恢复 100% 缩放", AllIcons.General.ActualZoom).apply {
         addActionListener { diagram.zoom = 1.0 }
     }
     private val directions = GraphLayoutPreference.entries.associateWith { preference ->
-        JRadioButton(when (preference) {
-            GraphLayoutPreference.AUTO -> "方向：自动"
-            GraphLayoutPreference.VERTICAL -> "方向：纵向"
-            GraphLayoutPreference.HORIZONTAL -> "方向：横向"
-        }).apply { addActionListener { diagram.setLayoutPreference(preference) } }
+        val (label, icon) = when (preference) {
+            GraphLayoutPreference.AUTO -> "方向：自动" to AllIcons.General.Layout
+            GraphLayoutPreference.VERTICAL -> "方向：纵向" to AllIcons.General.ArrowDown
+            GraphLayoutPreference.HORIZONTAL -> "方向：横向" to AllIcons.General.ArrowRight
+        }
+        JRadioButton(label, icon).apply { addActionListener { diagram.setLayoutPreference(preference) } }
     }
-    private val flow = JCheckBox("路径流动").apply {
+    private val flow = JCheckBox("路径流动", AllIcons.Actions.Play_forward).apply {
         addActionListener { diagram.flowEnabled = isSelected }
     }
-    private val navigate = JCheckBox("自动跳转源码").apply {
+    private val navigate = JCheckBox("自动跳转源码", AllIcons.General.AutoscrollToSource).apply {
         addActionListener { diagram.navigationPinned = !isSelected }
     }
-    private val follow = JCheckBox("自动跟随节点").apply {
+    private val follow = JCheckBox("自动跟随节点", AllIcons.General.Locate).apply {
         addActionListener { diagram.autoFollowNode = isSelected }
     }
     private val controls: List<AbstractButton> = buildList {
@@ -53,7 +60,8 @@ internal class DiagramBehaviorPanel(
 
     init {
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        border = JBUI.Borders.empty(UnderstandingUiMetrics.PAGE_PADDING)
+        background = UnderstandingUiStyle.surface
+        border = JBUI.Borders.empty(PopupRow.PADDING)
         addControl(resetZoom)
         addSeparator()
         val group = ButtonGroup()
@@ -72,6 +80,17 @@ internal class DiagramBehaviorPanel(
     }
 
     private fun addControl(button: AbstractButton) {
+        PopupRow.style(button, menu = true)
+        fun bind(key: String, action: () -> Unit) {
+            button.inputMap.put(KeyStroke.getKeyStroke(key), key)
+            button.actionMap.put(key, object : AbstractAction() {
+                override fun actionPerformed(event: ActionEvent) = action()
+            })
+        }
+        val index = controls.indexOf(button)
+        bind("UP") { controls[(index + controls.size - 1) % controls.size].requestFocusInWindow() }
+        bind("DOWN") { controls[(index + 1) % controls.size].requestFocusInWindow() }
+        bind("ENTER") { button.doClick(0) }
         button.alignmentX = LEFT_ALIGNMENT
         button.maximumSize = Dimension(Int.MAX_VALUE, button.preferredSize.height)
         button.accessibleContext.accessibleName = button.text
@@ -82,7 +101,7 @@ internal class DiagramBehaviorPanel(
         add(JSeparator().apply {
             alignmentX = LEFT_ALIGNMENT
             maximumSize = Dimension(Int.MAX_VALUE, JBUI.scale(UnderstandingUiMetrics.GAP + 1))
-            border = JBUI.Borders.empty(UnderstandingUiMetrics.SMALL_GAP, 0)
+            border = JBUI.Borders.empty(UnderstandingUiMetrics.SMALL_GAP, PopupRow.LEFT)
         })
     }
 

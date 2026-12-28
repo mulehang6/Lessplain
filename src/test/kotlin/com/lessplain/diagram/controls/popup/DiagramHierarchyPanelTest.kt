@@ -9,12 +9,10 @@ import java.awt.event.ActionEvent
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import javax.swing.JLabel
-import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.SwingUtilities
 import javax.swing.UIManager
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -29,16 +27,17 @@ class DiagramHierarchyPanelTest {
                 assertEquals(1, panel.list.selectedIndex)
                 assertEquals("理解层级", panel.list.accessibleContext.accessibleName)
                 val renderer = panel.list.cellRenderer
-                val row = renderer.getListCellRendererComponent(panel.list, entries[1], 1, true, true) as JPanel
-                val labels = row.components.filterIsInstance<JLabel>()
-                assertEquals(entries[1].title, labels.first().text)
-                assertEquals("当前", labels.last().text)
-                assertTrue(labels.last().isVisible)
-                assertEquals(true, labels.first().getClientProperty("html.disable"))
+                val row = renderer.getListCellRendererComponent(panel.list, entries[1], 1, true, true) as JLabel
+                assertEquals(entries[1].title, row.text)
+                assertEquals("${entries[1].title}，当前", row.accessibleContext.accessibleName)
+                assertEquals(true, row.getClientProperty("html.disable"))
+                assertEquals(panel.list, panel.components.single())
+                assertTrue(panel.preferredSize.width < JBUI.scale(320))
+                assertTrue(panel.list.fixedCellHeight < JBUI.scale(32))
                 val childInset = row.insets.left
                 renderer.getListCellRendererComponent(panel.list, entries[0], 0, false, false)
                 assertTrue(childInset > row.insets.left)
-                assertFalse(labels.last().isVisible)
+                assertEquals(entries[0].title, row.accessibleContext.accessibleName)
                 panel.list.actionMap.get("choose-level").actionPerformed(ActionEvent(panel.list, 0, "ENTER"))
                 assertEquals(1, selected)
                 panel.list.setSize(400, 200)
@@ -130,7 +129,7 @@ class DiagramHierarchyPanelTest {
                 }) { }
                 val current = kotlin.test.assertNotNull(panel)
                 val scroll = current.components.filterIsInstance<JScrollPane>().single()
-                assertTrue(current.preferredSize.width <= com.intellij.util.ui.JBUI.scale(656))
+                assertTrue(current.preferredSize.width <= com.intellij.util.ui.JBUI.scale(328))
                 assertEquals(current.list.fixedCellHeight * 8, scroll.preferredSize.height)
                 UIManager.put("Label.font", Font(Font.DIALOG, Font.PLAIN, 23))
             }
@@ -138,7 +137,7 @@ class DiagramHierarchyPanelTest {
                 val current = kotlin.test.assertNotNull(panel)
                 assertEquals(23, current.list.font.size)
                 val row = current.list.cellRenderer.getListCellRendererComponent(current.list,
-                    current.list.model.getElementAt(16), 16, true, false) as JPanel
+                    current.list.model.getElementAt(16), 16, true, false) as JLabel
                 row.setSize(400, current.list.fixedCellHeight)
                 row.doLayout()
                 val image = BufferedImage(row.width, row.height, BufferedImage.TYPE_INT_ARGB)

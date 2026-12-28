@@ -1,25 +1,34 @@
 package com.lessplain.ui.canvas
 
+import com.intellij.icons.AllIcons
+import com.intellij.ui.WindowMoveListener
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
 import com.lessplain.core.background.BackgroundReadDispatch
 import com.lessplain.ui.components.CanvasUiFonts
+import com.lessplain.ui.components.RoundedFieldBorder
 import com.lessplain.ui.components.UnderstandingUiStyle
+import com.lessplain.ui.components.popup.PopupRow
 import com.lessplain.ui.components.popup.PopupUi
+import com.lessplain.ui.questions.QuestionBubbleIcon
 import com.lessplain.ui.questions.SelectedCodePreview
 import com.lessplain.ui.questions.SelectedCodePreviewPanel
 import java.awt.BorderLayout
 import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.event.ActionEvent
+import java.awt.event.FocusAdapter
+import java.awt.event.FocusEvent
 import java.awt.event.InputMethodEvent
 import java.awt.event.InputMethodListener
 import java.util.concurrent.CancellationException
 import javax.swing.AbstractAction
 import javax.swing.JButton
+import javax.swing.JLabel
 import javax.swing.JPanel
+import javax.swing.SwingConstants
 import javax.swing.JTextArea
 import javax.swing.KeyStroke
 import javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
@@ -100,7 +109,10 @@ internal class CanvasTextEditor(
     private val onMetricsChanged: () -> Unit = {},
     selectionPreview: SelectedCodePreview? = null,
     private val saveDispatch: BackgroundReadDispatch<Unit>? = null,
-) : JPanel(BorderLayout(0, JBUI.scale(PopupUi.GAP))), AutoCloseable {
+    compactQuestion: Boolean = false,
+) : JPanel(BorderLayout(0, JBUI.scale(if (compactQuestion) PopupRow.PADDING else PopupUi.GAP))), AutoCloseable {
+    init { require(!compactQuestion || (multiline && selectionPreview == null)) }
+
     internal val input: JTextComponent = if (multiline) {
         JBTextArea(draft.text).apply {
             lineWrap = true
@@ -134,16 +146,37 @@ internal class CanvasTextEditor(
         null
     }
     private val preview = selectionPreview?.let { SelectedCodePreviewPanel(it, changed = ::scheduleMetricsChanged) }
+    private val caption = if (!compactQuestion) null else JLabel(title, QuestionBubbleIcon, SwingConstants.LEFT).apply {
+        iconTextGap = JBUI.scale(PopupRow.ICON_GAP)
+        foreground = UnderstandingUiStyle.foreground
+    }
+    // 内嵌标题替代平台标题栏后，仍可在标题空白处拖动弹层。
+    private val moveListener = caption?.let { WindowMoveListener(it).installTo(it) }
+    private val header = caption?.let {
+        JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(it, BorderLayout.CENTER)
+            add(JButton(AllIcons.Actions.Close).apply {
+                rolloverIcon = AllIcons.Actions.CloseHovered
+                toolTipText = "关闭"
+                accessibleContext.accessibleName = toolTipText
+                PopupRow.style(this)
+                addActionListener { if (!composition.active) dismissSafely() }
+            }, BorderLayout.EAST)
+        }
+    }
     private val bottom = JPanel(BorderLayout()).apply {
+        isOpaque = false
         add(error, BorderLayout.NORTH)
-        add(JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply {
+        add(JPanel(FlowLayout(if (compactQuestion) FlowLayout.RIGHT else FlowLayout.LEFT, 0, 0)).apply {
+            isOpaque = false
             add(saveButton)
             add(javax.swing.Box.createHorizontalStrut(JBUI.scale(PopupUi.GAP)))
             add(cancelButton)
         }, BorderLayout.SOUTH)
     }
     private val fonts = CanvasUiFonts(
-        listOf(input, error, saveButton, cancelButton),
+        listOfNotNull(input, error, saveButton, cancelButton, caption),
         onRefreshed = ::scheduleMetricsChanged,
     )
     private var saveQueued = false
@@ -165,7 +198,23 @@ internal class CanvasTextEditor(
     }
 
     init {
-        border = JBUI.Borders.empty(PopupUi.PADDING)
+        border = JBUI.Borders.empty(if (compactQuestion) PopupRow.LEFT else PopupUi.PADDING)
+        header?.let {
+            add(it, BorderLayout.NORTH)
+            background = UnderstandingUiStyle.surface
+            PopupRow.style(saveButton, primary = true)
+            PopupRow.style(cancelButton)
+            val pane = checkNotNull(scrollPane)
+            pane.border = RoundedFieldBorder { input.isFocusOwner }
+            pane.isOpaque = false
+            pane.viewport.isOpaque = false
+            input.border = JBUI.Borders.empty()
+            input.isOpaque = false
+            input.addFocusListener(object : FocusAdapter() {
+                override fun focusGained(event: FocusEvent) = pane.repaint()
+                override fun focusLost(event: FocusEvent) = pane.repaint()
+            })
+        }
         input.enableInputMethods(true)
         input.accessibleContext.accessibleName = title
         input.document.addDocumentListener(documentListener)
@@ -191,7 +240,7 @@ internal class CanvasTextEditor(
         val panelInsets = insets
         updateErrorHeight(editorWidth, panelInsets)
         val contentWidth = (editorWidth - panelInsets.left - panelInsets.right).coerceAtLeast(1)
-        val gap = JBUI.scale(PopupUi.GAP)
+        val gap = (layout as BorderLayout).vgap
         if (!multiline) {
             visibleRowCount = 1
             scrollRequired = false
@@ -212,7 +261,8 @@ internal class CanvasTextEditor(
         val scrollbarWidth = pane.verticalScrollBar.preferredSize.width.coerceAtLeast(JBUI.scale(12))
         val baseTextWidth = (editorWidth - panelInsets.left - panelInsets.right - paneInsets.left - paneInsets.right -
             textInsets.left - textInsets.right).coerceAtLeast(1)
-        val baseChromeHeight = panelInsets.top + panelInsets.bottom + bottom.preferredSize.height + gap
+        val baseChromeHeight = panelInsets.top + panelInsets.bottom + bottom.preferredSize.height + gap +
+            (header?.let { it.preferredSize.height + gap } ?: 0)
         val inputInsets = paneInsets.top + paneInsets.bottom + textInsets.top + textInsets.bottom
         val desiredInputHeight = minOf(MAX_VISIBLE_ROWS, wrappedRows(area, baseTextWidth)) * lineHeight + inputInsets
         val inputReserve = minOf(desiredInputHeight,
@@ -301,6 +351,7 @@ internal class CanvasTextEditor(
         draft.text = input.text
         disposed = true
         draftState.close()
+        caption?.let { moveListener?.uninstallFrom(it) }
         fonts.close()
         preview?.close()
         input.document.removeDocumentListener(documentListener)

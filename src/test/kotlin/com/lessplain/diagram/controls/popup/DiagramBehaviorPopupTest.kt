@@ -7,6 +7,7 @@ import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.ide.canvas.GraphLayoutPreference
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
+import com.lessplain.ui.components.popup.PopupRow
 import java.awt.AWTEvent
 import java.awt.Component
 import java.awt.Container
@@ -25,6 +26,23 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class DiagramBehaviorPopupTest {
+    @Test
+    fun `behavior rows share compact menu sizing and Enter toggles in place`() = withFixture { fixture ->
+        fixture.controller.toggle()
+        val popup = fixture.popups.single()
+        val controls = buttons(popup.content)
+        controls.forEach {
+            assertTrue(it.icon != null && !it.isContentAreaFilled && !it.isBorderPainted)
+            assertEquals(PopupRow.height(it.getFontMetrics(it.font)), it.preferredSize.height)
+            assertTrue(it.insets.right > it.insets.left)
+        }
+        val button = controls.single { it.text == "方向：纵向" }
+        val key = button.inputMap.get(javax.swing.KeyStroke.getKeyStroke("ENTER"))
+        button.actionMap.get(key).actionPerformed(java.awt.event.ActionEvent(button, 0, "ENTER"))
+        assertEquals(GraphLayoutPreference.VERTICAL, fixture.diagram.layoutPreference)
+        assertTrue(button.isSelected && popup.visible)
+    }
+
     @Test
     fun `all settings apply immediately while the same popup stays open`() = withFixture { fixture ->
         fixture.controller.toggle()

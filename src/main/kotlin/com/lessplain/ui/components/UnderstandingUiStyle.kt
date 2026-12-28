@@ -14,8 +14,6 @@ internal object UnderstandingUiStyle {
 
     val canvas: Color get() = color(0xF7F8FA, 0x1E1F22, "EditorPane.background", "Panel.background")
     val surface: Color get() = color(0xFFFFFF, 0x2B2D30, "Panel.background")
-    val listSelection: Color get() = color(0xD4E2FF, 0x2E436E, "List.selectionBackground")
-    val listSelectionForeground: Color get() = color(0x1E1F22, 0xDFE1E5, "List.selectionForeground", "Label.foreground")
     val foreground: Color get() = color(0x1E1F22, 0xDFE1E5, "Label.foreground")
     val muted: Color get() = color(0x6C707E, 0x9DA0A8, "Label.infoForeground", "Label.disabledForeground")
     val border: Color get() = color(0xD3D5DB, 0x4E5157, "Component.borderColor", "Separator.foreground")

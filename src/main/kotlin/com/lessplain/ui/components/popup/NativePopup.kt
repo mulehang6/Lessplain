@@ -16,13 +16,12 @@ import javax.swing.JComponent
 internal fun nativePopupBuilder(
     content: JComponent,
     focus: JComponent?,
-    title: String,
+    title: String?,
     cancelOnOutside: Boolean,
     useCustomMask: Boolean = true,
     canClose: () -> Boolean = { true },
 ): ComponentPopupBuilder = JBPopupFactory.getInstance().createComponentPopupBuilder(content, focus)
-    .setTitle(title)
-    .setCancelButton(popupCloseIcon)
+    .apply { if (title != null) setTitle(title).setCancelButton(popupCloseIcon) }
     .apply { if (useCustomMask) setMaskProvider(popupMask) }
     .setShowBorder(true).setShowShadow(true)
     .setMovable(true).setFocusable(true).setRequestFocus(true)
@@ -61,3 +60,14 @@ internal fun popupIconButton(icon: Icon, description: String, count: Int = 0, ac
         maximumSize = preferredSize
         addActionListener { action() }
     }
+
+/** 导航和画布设置使用相同的无标题原生菜单，关闭后由入口负责释放内容。 */
+internal fun canvasMenuPopup(content: JComponent, focus: JComponent, mayCancel: () -> Boolean) =
+    JBPopupFactory.getInstance().createComponentPopupBuilder(content, focus)
+        .setMaskProvider(popupMask).setShowShadow(true)
+        .setFocusable(true).setRequestFocus(true)
+        .setCancelOnClickOutside(true).setCancelKeyEnabled(true)
+        .setCancelOnWindowDeactivation(true).setCancelOnOtherWindowOpen(true)
+        .setLocateWithinScreenBounds(true)
+        .setCancelCallback { mayCancel() }
+        .createPopup()

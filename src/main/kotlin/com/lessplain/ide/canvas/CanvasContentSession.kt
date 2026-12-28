@@ -15,6 +15,7 @@ import com.lessplain.storage.questions.cancelPendingQuestion
 import com.lessplain.storage.questions.pendingQuestionsForEdge
 import com.lessplain.storage.questions.pendingQuestionsForNode
 import com.lessplain.ui.canvas.CanvasEditorPopup
+import com.lessplain.ui.canvas.CanvasEditorStyle
 import com.lessplain.ui.canvas.CanvasTextDraft
 import com.lessplain.ui.questions.NodeNoteDraft
 import com.lessplain.ui.questions.NodeNotePanel
@@ -22,7 +23,6 @@ import com.lessplain.ui.questions.NodeNotePopup
 import com.lessplain.ui.questions.NodeNoteState
 import com.lessplain.ui.questions.SelectedCodePreview
 import java.awt.Component
-import java.awt.Dimension
 import java.awt.Point
 import java.awt.event.HierarchyEvent
 import java.awt.event.HierarchyListener
@@ -204,6 +204,7 @@ internal class CanvasContentSession(
 
     fun edit(
         key: String, title: String, initial: String, at: Point, multiline: Boolean,
+        style: CanvasEditorStyle = CanvasEditorStyle.STANDARD,
         selectionPreview: SelectedCodePreview? = null, afterSave: () -> Unit = {}, save: (String) -> Unit
     ) {
         if (disposed) return
@@ -212,7 +213,7 @@ internal class CanvasContentSession(
         if (key.isNoteKey()) key.substringAfterLast(':').takeIf { it.isNotEmpty() }?.let { pendingIds += it }
         editorKey = key
         editor = CanvasEditorPopup(
-            owner, at, Dimension(400, if (multiline) 290 else 150), title, draft, multiline,
+            owner, at, style, title, draft, multiline,
             save = save, saveDispatch = service::readBackground, onSaved = {
                 drafts.removeIfSame(key, draft)
                 if (!disposed) notifyDraftNodesChanged()

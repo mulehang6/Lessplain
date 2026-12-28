@@ -16,8 +16,8 @@ import javax.swing.SwingConstants
 import javax.swing.border.AbstractBorder
 import javax.swing.plaf.basic.BasicButtonUI
 
-/** 代码和底部展开入口共用一个安静的圆角边框，留出内边距保护代码区域。 */
-internal class CodePreviewBorder : AbstractBorder() {
+/** 代码预览和提问框共用细圆角边框，输入时用画布的选中色提示焦点。 */
+internal class RoundedFieldBorder(private val focused: () -> Boolean = { false }) : AbstractBorder() {
     override fun getBorderInsets(component: Component): Insets = JBUI.insets(8)
 
     override fun getBorderInsets(component: Component, insets: Insets): Insets {
@@ -33,7 +33,7 @@ internal class CodePreviewBorder : AbstractBorder() {
             val half = stroke / 2
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g.stroke = BasicStroke(stroke)
-            g.color = UnderstandingUiStyle.border
+            g.color = if (focused()) UnderstandingUiStyle.graphSelection else UnderstandingUiStyle.border
             g.draw(RoundRectangle2D.Float(x + half, y + half, (width - stroke).coerceAtLeast(0f),
                 (height - stroke).coerceAtLeast(0f), UnderstandingUiStyle.NODE_ARC.toFloat(),
                 UnderstandingUiStyle.NODE_ARC.toFloat()))

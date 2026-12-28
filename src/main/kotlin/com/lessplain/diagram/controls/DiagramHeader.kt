@@ -5,16 +5,18 @@ import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.geometry.DiagramTextMetrics
 import com.lessplain.ui.components.UnderstandingUiStyle
-import com.lessplain.ui.components.compactIconButton
+import com.lessplain.ui.questions.QuestionBubbleIcon
 import java.awt.Cursor
 import java.awt.Font
 import java.awt.Point
 import java.awt.event.ActionEvent
+import java.awt.event.ActionListener
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.AbstractAction
+import javax.swing.Icon
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.KeyStroke
@@ -25,8 +27,18 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     internal val label = JLabel()
     private var question: (() -> Unit)? = null
     private var edit: (() -> Unit)? = null
-    internal val questionButton = compactIconButton(AllIcons.Actions.Help, "查看原始提问") { question?.invoke() }
-    internal val editButton = compactIconButton(AllIcons.Actions.Edit, "编辑标题") { edit?.invoke() }
+    private val questionAction = ActionListener { question?.invoke() }
+    private val editAction = ActionListener { edit?.invoke() }
+    internal val questionButton = titleButton(QuestionBubbleIcon, "查看原始提问", questionAction)
+    internal val editButton = titleButton(AllIcons.Actions.Edit, "编辑标题", editAction)
+
+    private fun titleButton(icon: Icon, label: String, action: ActionListener) = DiagramIconButton(icon, quiet = false).apply {
+        toolTipText = HtmlChunk.text(label).toString()
+        accessibleContext.accessibleName = label
+        border = JBUI.Borders.empty(2)
+        addActionListener(action)
+    }
+
     private val displayTitle = title.replace(Regex("\\s+"), " ")
     private var hovered = false
     private var focusWithin = false
@@ -132,7 +144,6 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     fun arrange(availableWidth: Int) {
         val gap = JBUI.scale(8)
         val iconSize = JBUI.scale(24)
-        val spacing = JBUI.scale(2)
         val inset = minOf(JBUI.scale(12), availableWidth / 2)
         val available = availableWidth - 2 * inset
         val metrics = label.getFontMetrics(label.font)
@@ -140,7 +151,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
             questionButton.takeIf { question != null },
             editButton.takeIf { edit != null },
         )
-        val actionsWidth = gap + buttons.size * iconSize + (buttons.size - 1) * spacing
+        val actionsWidth = (gap + iconSize) * buttons.size
         hasIconSpace = buttons.isNotEmpty() && available >= metrics.stringWidth("…") + actionsWidth
         val reserve = if (hasIconSpace) actionsWidth else 0
         val shown = elide(displayTitle, (available - reserve).coerceAtLeast(0))
@@ -150,7 +161,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         setBounds(start.coerceAtLeast(0), JBUI.scale(2), textWidth + reserve, h)
         label.text = shown
         label.setBounds(0, (h - metrics.height) / 2, textWidth, metrics.height)
-        buttons.forEachIndexed { index, button -> button.setBounds(textWidth + gap + index * (spacing + iconSize), (h - iconSize) / 2, iconSize, iconSize) }
+        buttons.forEachIndexed { index, button -> button.setBounds(textWidth + gap + index * (gap + iconSize), (h - iconSize) / 2, iconSize, iconSize) }
         isVisible = shown.isNotEmpty()
         refreshEdit()
     }
@@ -184,6 +195,8 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         removeFocusListener(focus)
         editButton.removeFocusListener(focus)
         questionButton.removeFocusListener(focus)
+        questionButton.removeActionListener(questionAction)
+        editButton.removeActionListener(editAction)
         getInputMap(WHEN_FOCUSED).clear()
         actionMap.clear()
     }

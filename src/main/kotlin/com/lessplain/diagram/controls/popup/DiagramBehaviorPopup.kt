@@ -2,10 +2,10 @@ package com.lessplain.diagram.controls.popup
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.ui.popup.JBPopup
-import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.ui.popup.JBPopupListener
 import com.intellij.openapi.ui.popup.LightweightWindowEvent
 import com.lessplain.diagram.UnderstandingDiagram
+import com.lessplain.ui.components.popup.canvasMenuPopup
 import com.lessplain.ui.components.popup.repackWithinScreen
 import java.awt.AWTEvent
 import java.awt.Component
@@ -20,7 +20,7 @@ import javax.swing.SwingUtilities
 internal class DiagramBehaviorPopup(
     diagram: UnderstandingDiagram,
     private val anchor: JComponent,
-    private val popupFactory: (JComponent, JComponent, () -> Boolean) -> JBPopup = ::createBehaviorPopup,
+    private val popupFactory: (JComponent, JComponent, () -> Boolean) -> JBPopup = ::canvasMenuPopup,
     private val currentEvent: () -> AWTEvent? = EventQueue::getCurrentEvent,
 ) : Disposable {
     private val panel = DiagramBehaviorPanel(diagram, ::resizeToContent)
@@ -102,14 +102,3 @@ internal class DiagramBehaviorPopup(
         anchor.removeHierarchyListener(visibilityListener)
     }
 }
-
-private fun createBehaviorPopup(content: JComponent, focus: JComponent, mayCancel: () -> Boolean): JBPopup =
-    JBPopupFactory.getInstance().createComponentPopupBuilder(content, focus)
-        .setFocusable(true)
-        .setRequestFocus(true)
-        .setCancelOnClickOutside(true)
-        .setCancelKeyEnabled(true)
-        .setCancelOnWindowDeactivation(true)
-        .setCancelOnOtherWindowOpen(true)
-        .setCancelCallback { mayCancel() }
-        .createPopup()
