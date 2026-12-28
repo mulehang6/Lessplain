@@ -163,6 +163,13 @@ internal class DetailBubble(
     private var inlay: Inlay<*>? = null
     val installed get() = inlay?.isValid == true
 
+    /** 首次定位时可见区可能刚从零宽变为实际宽度，按最终换行高度计算。 */
+    fun navigationBounds(): java.awt.Rectangle? {
+        if (closed) return null
+        if (measuredViewportWidth != target.scrollingModel.visibleArea.width) refresh() else position()
+        return inlay?.bounds
+    }
+
     init {
         card.isOpaque = false
         card.border = JBUI.Borders.empty(8)

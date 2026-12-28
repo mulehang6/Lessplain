@@ -47,6 +47,8 @@ internal class EditorSourceInsightMarker(
         editor.inlayModel.addBlockElement(lineStart, false, true, SOURCE_INLAY_PRIORITY, renderer)
     } else null
     val isInstalled: Boolean get() = inlay != null || bubble?.installed == true
+    fun navigationBounds() = bubble?.navigationBounds() ?: inlay?.bounds
+
     internal val animation = SourceSweepAnimation { editor.contentComponent.repaint() }
     private var hovered = false
     private val hoverState = SourceHighlightHoverState()

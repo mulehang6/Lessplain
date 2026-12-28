@@ -4,8 +4,10 @@ import com.intellij.diff.DiffContext
 import com.intellij.diff.DiffExtension
 import com.intellij.diff.tools.fragmented.UnifiedDiffViewer
 import com.intellij.diff.tools.simple.SimpleDiffViewer
+import com.intellij.diff.tools.util.base.DiffViewerBase
 import com.intellij.diff.util.DiffUserDataKeys
 import com.intellij.diff.util.Side
+import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.openapi.util.Disposer
 import com.lessplain.explore.changes.DiffLocation
 import com.lessplain.explore.changes.Snapshot
@@ -20,6 +22,7 @@ import com.lessplain.model.DetailContext
 import com.lessplain.model.NodeDetail
 import com.lessplain.model.SourceAnchor
 import com.lessplain.storage.sha256
+import java.awt.Dimension
 import kotlin.test.*
 import org.junit.jupiter.api.Test
 
@@ -28,12 +31,7 @@ class SemanticDiffTest {
     @Test fun remapAfterSwitchingViewersAndSteppingAcrossSides() {
         GraphMcpFixture("SemanticDiff").use { f ->
             val file = Snapshot("price.txt", "start\nold rate=20\nend\n", "start\nnew rate=30\nend\n", Versions("a", "b"))
-            val context = object : DiffContext() {
-                override fun getProject() = f.project
-                override fun isWindowFocused() = false
-                override fun isFocusedInWindow() = false
-                override fun requestFocusInWindow() {}
-            }
+            val context = context(f)
             val session = DiffSession(file)
             fun step(old: Boolean) {
                 val line = if (old) "old rate=20" else "new rate=30"
@@ -77,6 +75,75 @@ class SemanticDiffTest {
                     }
                 }
                 session.clear()
+            }
+        }
+    }
+
+    private fun context(f: GraphMcpFixture) = object : DiffContext() {
+        override fun getProject() = f.project
+        override fun isWindowFocused() = false
+        override fun isFocusedInWindow() = false
+        override fun requestFocusInWindow() {}
+    }
+
+    @Test fun firstClickSurvivesLateViewportLayoutAndInitialScroll() {
+        GraphMcpFixture("FirstDiffFocus").use { f ->
+            val context = context(f)
+            fun lines(side: String) = (1..120).joinToString("\n") { "$side value $it." }
+            val file = Snapshot("long.txt", lines("old"), lines("new"), Versions("a", "b"))
+            for (unified in listOf(false, true)) for (detail in listOf(false, true)) {
+                val session = DiffSession(file)
+                val text = if (detail) "new value 88." else "old value 88."
+                val anchor = SourceAnchor(file.path, null, text, if (detail) file.newVersion else file.oldVersion,
+                    focusStart = 10, focusEnd = 12)
+                val reading = if (detail) DetailReading(NodeDetail(anchor,
+                    DetailContext("f", "标题", "s", "新值", "第一行\n第二行\n第三行"), 0, 1), null, null) else null
+                val hint = SourceHint(anchor, "值", SourceInlayNavigation(false, false, {}, {}),
+                    SourceNodeBinding("r", 1, "n", "值", listOf("n")), reading)
+                lateinit var viewer: DiffViewerBase
+                lateinit var editor: EditorEx
+                try {
+                    f.onEdt {
+                        session.update(requireNotNull(file.locate(anchor)), hint, true)
+                        val request = session.request(f.project)
+                        val active = if (unified) UnifiedDiffViewer(context, request) else SimpleDiffViewer(context, request)
+                        viewer = active
+                        session.bind(active)
+                        active.init()
+                        active.rediff(true)
+                        editor = if (active is UnifiedDiffViewer) active.editor
+                            else (active as SimpleDiffViewer).getEditor(if (detail) Side.RIGHT else Side.LEFT)
+                        // 模拟 IDE 在首次重算后恢复默认位置，此时不能再次调用 session.update。
+                        editor.caretModel.moveToOffset(0)
+                        val viewport = editor.scrollPane.viewport
+                        viewport.viewSize = Dimension(540, editor.contentComponent.preferredSize.height)
+                        viewport.extentSize = Dimension(500, 220)
+                        editor.scrollingModel.scrollVertically(0)
+                    }
+                    f.onEdt {
+                        val expected = editor.document.text.indexOf(text) + 10
+                        val mode = "unified=$unified, detail=$detail"
+                        assertEquals(expected, editor.caretModel.offset, mode)
+                        val area = editor.scrollingModel.visibleArea
+                        val y = editor.offsetToXY(expected).y
+                        assertTrue(y >= area.y && y + editor.lineHeight <= area.maxY, "$mode line=$y area=$area")
+                        val block = editor.inlayModel.getBlockElementsInRange(expected - 10, expected + 2).single()
+                        val bounds = assertNotNull(block.bounds)
+                        assertTrue(bounds.y >= area.y && bounds.maxY <= area.maxY, "$mode block=$bounds area=$area")
+                    }
+                    // 离开讲解后，排队中的定位不能再覆盖用户移动后的光标。
+                    f.onEdt {
+                        session.update(requireNotNull(file.locate(anchor)), hint, true)
+                        session.clear()
+                        editor.caretModel.moveToOffset(0)
+                    }
+                    f.onEdt { assertEquals(0, editor.caretModel.offset) }
+                } finally {
+                    f.onEdt {
+                        session.clear()
+                        Disposer.dispose(viewer)
+                    }
+                }
             }
         }
     }

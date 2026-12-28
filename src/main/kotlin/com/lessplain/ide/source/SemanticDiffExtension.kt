@@ -14,7 +14,6 @@ import com.intellij.diff.tools.util.side.TwosideTextDiffViewer
 import com.intellij.diff.util.DiffUserDataKeys
 import com.intellij.diff.util.Side
 import com.intellij.openapi.editor.Editor
-import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
@@ -112,6 +111,7 @@ internal class DiffSession(val file: Snapshot) {
     private lateinit var location: DiffLocation
     private var ready = false
     private var scroll = false
+    private var focus: DiffViewportFocus? = null
 
     fun accepts(other: Snapshot) = file.path == other.path && file.versions == other.versions &&
         viewer?.component?.isShowing == true
@@ -193,14 +193,18 @@ internal class DiffSession(val file: Snapshot) {
             index = end
         }
         editor = target
-        marker = EditorSourceInsightMarker(target, start, first.last + 1, value.label, value.navigation,
+        val installed = EditorSourceInsightMarker(target, start, first.last + 1, value.label, value.navigation,
             value.binding, value.reading, ranges.drop(1))
+        marker = installed
         target.putUserData(DIFF_SELECTION) { captureSelection(active, target, side) }
         if (scroll) {
-            scroll = false
+            if (active is TwosideTextDiffViewer) active.scrollToLine(side, location.lines.first - 1)
             target.selectionModel.removeSelection()
             target.caretModel.moveToOffset(start)
-            target.scrollingModel.scrollToCaret(ScrollType.CENTER)
+            focus = DiffViewportFocus(target, start, installed::navigationBounds) {
+                scroll = false
+                focus = null
+            }
         }
     }
 
@@ -226,6 +230,8 @@ internal class DiffSession(val file: Snapshot) {
     }
 
     private fun detach() {
+        focus?.close()
+        focus = null
         editor?.putUserData(DIFF_SELECTION, null)
         editor = null
         marker?.dispose()
