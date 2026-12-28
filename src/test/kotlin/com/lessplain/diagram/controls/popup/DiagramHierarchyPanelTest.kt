@@ -64,8 +64,9 @@ class DiagramHierarchyPanelTest {
                 val list = panel.list
                 assertEquals("视角", list.accessibleContext.accessibleName)
                 assertEquals(3, list.selectedIndex)
-                assertTrue(panel.preferredSize.width < JBUI.scale(240))
-                assertTrue(list.fixedCellHeight >= JBUI.scale(32))
+                assertTrue(panel.preferredSize.width < JBUI.scale(160))
+                assertTrue(list.fixedCellHeight < JBUI.scale(32))
+                assertEquals(list, panel.components.single())
                 list.setSize(panel.preferredSize.width - panel.insets.left - panel.insets.right, list.fixedCellHeight * 4)
                 list.selectedIndex = 1
                 entries.forEachIndexed { index, entry ->
@@ -77,7 +78,7 @@ class DiagramHierarchyPanelTest {
                     val image = BufferedImage(row.width, row.height, BufferedImage.TYPE_INT_ARGB)
                     val g = image.createGraphics()
                     try { row.paint(g) } finally { g.dispose() }
-                    val check = (row.width - JBUI.scale(28) until row.width - JBUI.scale(10)).any { x ->
+                    val check = (row.width - JBUI.scale(21) until row.width - JBUI.scale(5)).any { x ->
                         (0 until row.height).any { y -> image.getRGB(x, y) == row.foreground.rgb }
                     }
                     assertEquals(entry.current, check)
@@ -87,6 +88,30 @@ class DiagramHierarchyPanelTest {
                 list.dispatchEvent(MouseEvent(list, MouseEvent.MOUSE_CLICKED, 0, 0,
                     cell.x + 12, cell.y + 12, 1, false, MouseEvent.BUTTON1))
                 assertEquals(1, choice)
+            }
+        }
+    }
+
+    @Test fun `short group menus fit every row without a scroll pane and long menus stay navigable`() {
+        SwingUtilities.invokeAndWait {
+            for (count in listOf(2, 8, 9)) {
+                val entries = List(count) { DiagramHierarchyItem("分支决策", 0, it, it == count - 1) }
+                DiagramHierarchyPanel(entries, menu = NavigationMenu.CLUSTERS) {}.use { panel ->
+                    panel.setSize(panel.preferredSize)
+                    panel.doLayout()
+                    assertTrue(panel.width < JBUI.scale(190))
+                    assertEquals(count - 1, panel.list.selectedIndex)
+                    if (count <= 8) {
+                        assertEquals(panel.list, panel.components.single())
+                        assertEquals(count * panel.list.fixedCellHeight, panel.list.height)
+                        val last = panel.list.getCellBounds(count - 1, count - 1)
+                        assertTrue(last.maxY <= panel.list.height)
+                    } else {
+                        val scroll = panel.components.single() as JScrollPane
+                        scroll.doLayout()
+                        assertTrue(scroll.verticalScrollBar.isVisible)
+                    }
+                }
             }
         }
     }

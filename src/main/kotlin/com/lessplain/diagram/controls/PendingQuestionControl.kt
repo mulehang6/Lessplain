@@ -14,7 +14,7 @@ import javax.swing.UIManager
 
 /** 单个紧凑图标同时显示复制动作和数量，完整数量保留在悬浮提示与无障碍名称中。 */
 internal class PendingQuestionControl {
-    val button = DiagramIconButton(PendingQuestionCountIcon(0), quiet = true)
+    val button = DiagramIconButton(PendingQuestionCountIcon(0))
     private var action: (() -> Unit)? = null
 
     init {

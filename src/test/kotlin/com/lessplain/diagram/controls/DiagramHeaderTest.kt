@@ -1,5 +1,7 @@
 package com.lessplain.diagram.controls
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.UnderstandingDiagram
 import com.lessplain.diagram.createUnderstandingDiagram
@@ -16,9 +18,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
 
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DiagramHeaderTest {
+    private val fixture = IdeaTestFixtureFactory.getFixtureFactory().createFixtureBuilder("DiagramHeader", true).fixture
+
+    @BeforeAll fun setUp() = fixture.setUp()
+    @AfterAll fun tearDown() = ApplicationManager.getApplication().invokeAndWait { fixture.tearDown() }
+
     private fun withDiagram(title: String, action: (UnderstandingDiagram) -> Unit) = SwingUtilities.invokeAndWait {
         val record = UnderstandingRecord("root", 1, null, null, "原问题", "不显示的文字", null,
             UnderstandingGraph(listOf(GraphNode("n", "步骤")), emptyList()), 0, title)
@@ -55,7 +66,7 @@ class DiagramHeaderTest {
         val binding = header.bindEdit { edits++ }
         diagram.doLayout()
         assertFalse(header.editButton.isVisible)
-        assertFalse(header.editButton.isBorderPainted)
+        assertEquals("编辑标题", header.editButton.accessibleContext.accessibleName)
         val original = header.bounds
         val label = header.label
         label.dispatchEvent(mouse(label, MouseEvent.MOUSE_ENTERED))
@@ -65,7 +76,7 @@ class DiagramHeaderTest {
         label.dispatchEvent(mouse(label, MouseEvent.MOUSE_EXITED, label.width + 1, label.height / 2))
         assertTrue(header.editButton.isVisible)
         header.editButton.dispatchEvent(mouse(header.editButton, MouseEvent.MOUSE_ENTERED))
-        header.editButton.doClick()
+        header.editButton.click()
         label.dispatchEvent(mouse(label, MouseEvent.MOUSE_CLICKED, clicks = 2))
         assertEquals(2, edits)
         header.editButton.dispatchEvent(mouse(header.editButton, MouseEvent.MOUSE_EXITED,
@@ -91,16 +102,19 @@ class DiagramHeaderTest {
         val before = header.label.bounds
         header.label.dispatchEvent(mouse(header.label, MouseEvent.MOUSE_ENTERED))
         assertTrue(buttons.all { it.isVisible })
+        assertEquals("查看原始提问", header.questionButton.accessibleContext.accessibleName)
+        assertTrue(buttons.all { it.size == JBUI.size(24) })
+        assertEquals(JBUI.scale(2), header.editButton.x - header.questionButton.bounds.maxX.toInt())
         assertTrue(buttons.zipWithNext().none { (a, b) -> a.bounds.intersects(b.bounds) })
         assertEquals(before, header.label.bounds)
-        header.questionButton.doClick(); assertEquals(1, questions)
+        header.questionButton.click(); assertEquals(1, questions)
         header.focusListeners.forEach {
             it.focusGained(FocusEvent(header, FocusEvent.FOCUS_GAINED, false, diagram, FocusEvent.Cause.MOUSE_EVENT))
         }
         header.label.dispatchEvent(mouse(header.label, MouseEvent.MOUSE_EXITED, -1))
         assertTrue(buttons.none { it.isVisible })
         question.close()
-        header.questionButton.doClick(); assertEquals(1, questions)
+        header.questionButton.click(); assertEquals(1, questions)
     }
 
     @Test fun `pencil moves with actual title length and narrow title preserves full tooltip and surrogate pairs`() {
@@ -175,7 +189,7 @@ class DiagramHeaderTest {
         assertEquals(focusListeners - 1, header.focusListeners.size)
         assertEquals(0, header.actionMap.size())
         action.actionPerformed(ActionEvent(header, 0, "edit"))
-        header.editButton.doClick()
+        header.editButton.click()
         assertEquals(1, edits)
         assertFalse(header.editButton.isVisible)
     }

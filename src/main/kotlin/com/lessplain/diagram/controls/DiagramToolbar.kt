@@ -20,7 +20,7 @@ internal open class DiagramToolbar : JPanel(null) {
 
     init { isOpaque = false }
 
-    fun button(icon: Icon, label: String, action: () -> Unit): DiagramIconButton = DiagramIconButton(icon, quiet = true).apply {
+    fun button(icon: Icon, label: String, action: () -> Unit): DiagramIconButton = DiagramIconButton(icon).apply {
         toolTipText = HtmlChunk.text(label).toString()
         accessibleContext.accessibleName = label
         preferredSize = Dimension(BUTTON_SIZE, BUTTON_SIZE)

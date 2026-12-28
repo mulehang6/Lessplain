@@ -5,6 +5,7 @@ import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.util.ui.JBUI
 import com.lessplain.diagram.geometry.DiagramTextMetrics
 import com.lessplain.ui.components.UnderstandingUiStyle
+import com.lessplain.ui.components.compactIconButton
 import java.awt.Cursor
 import java.awt.Font
 import java.awt.Point
@@ -14,7 +15,6 @@ import java.awt.event.FocusEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.AbstractAction
-import javax.swing.JButton
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.KeyStroke
@@ -23,29 +23,15 @@ import javax.swing.SwingUtilities
 /** 紧凑的视口覆盖层，仅标题和相邻编辑入口接收指针输入。 */
 internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     internal val label = JLabel()
-    internal val editButton: JButton = DiagramIconButton(AllIcons.Actions.Edit).apply {
-        toolTipText = HtmlChunk.text("编辑标题").toString()
-        accessibleContext.accessibleName = "编辑标题"
-        border = JBUI.Borders.empty(2)
-        isContentAreaFilled = false
-        isBorderPainted = false
-        isOpaque = false
-        isVisible = false
-    }
-    internal val questionButton = DiagramIconButton(com.lessplain.ui.questions.QuestionBubbleIcon).apply {
-        toolTipText = HtmlChunk.text("查看原始提问").toString()
-        accessibleContext.accessibleName = "查看原始提问"
-        border = JBUI.Borders.empty(2); isContentAreaFilled = false; isBorderPainted = false; isOpaque = false; isVisible = false
-    }
     private var question: (() -> Unit)? = null
-    private val questionAction = java.awt.event.ActionListener { question?.invoke() }
-    private val displayTitle = title.replace(Regex("\\s+"), " ")
     private var edit: (() -> Unit)? = null
+    internal val questionButton = compactIconButton(AllIcons.Actions.Help, "查看原始提问") { question?.invoke() }
+    internal val editButton = compactIconButton(AllIcons.Actions.Edit, "编辑标题") { edit?.invoke() }
+    private val displayTitle = title.replace(Regex("\\s+"), " ")
     private var hovered = false
     private var focusWithin = false
     private var hasIconSpace = false
     private var closed = false
-    private val editAction = java.awt.event.ActionListener { edit?.invoke() }
     private val pointer = object : MouseAdapter() {
         override fun mouseEntered(e: MouseEvent) {
             if (e.component !== this@DiagramHeader || hovered) {
@@ -93,18 +79,15 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         label.accessibleContext.accessibleName = title
         getAccessibleContext().accessibleName = title
         add(label)
-        add(editButton); add(questionButton)
-        questionButton.addActionListener(questionAction)
+        add(questionButton)
+        add(editButton)
+        refreshEdit()
         questionButton.addFocusListener(focus)
-        editButton.addActionListener(editAction)
         listOf(this, label, editButton, questionButton).forEach { it.addMouseListener(pointer) }
         addFocusListener(focus)
         editButton.addFocusListener(focus)
-        getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "activate")
+        getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("ENTER"), "edit")
         getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("F2"), "edit")
-        actionMap.put("activate", object : AbstractAction() {
-            override fun actionPerformed(e: ActionEvent) { edit?.invoke() }
-        })
         actionMap.put("edit", object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) { edit?.invoke() }
         })
@@ -134,6 +117,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     }
 
     fun bindQuestion(action: (() -> Unit)?): AutoCloseable {
+        if (closed) return AutoCloseable { }
         question = action; refreshEdit(); parent?.revalidate()
         return AutoCloseable { if (question === action) { question = null; refreshEdit(); parent?.revalidate() } }
     }
@@ -148,6 +132,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
     fun arrange(availableWidth: Int) {
         val gap = JBUI.scale(8)
         val iconSize = JBUI.scale(24)
+        val spacing = JBUI.scale(2)
         val inset = minOf(JBUI.scale(12), availableWidth / 2)
         val available = availableWidth - 2 * inset
         val metrics = label.getFontMetrics(label.font)
@@ -155,8 +140,9 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
             questionButton.takeIf { question != null },
             editButton.takeIf { edit != null },
         )
-        hasIconSpace = buttons.isNotEmpty() && available >= metrics.stringWidth("…") + (gap + iconSize) * buttons.size
-        val reserve = if (hasIconSpace) (gap + iconSize) * buttons.size else 0
+        val actionsWidth = gap + buttons.size * iconSize + (buttons.size - 1) * spacing
+        hasIconSpace = buttons.isNotEmpty() && available >= metrics.stringWidth("…") + actionsWidth
+        val reserve = if (hasIconSpace) actionsWidth else 0
         val shown = elide(displayTitle, (available - reserve).coerceAtLeast(0))
         val textWidth = metrics.stringWidth(shown)
         val h = maxOf(metrics.height, iconSize)
@@ -164,7 +150,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         setBounds(start.coerceAtLeast(0), JBUI.scale(2), textWidth + reserve, h)
         label.text = shown
         label.setBounds(0, (h - metrics.height) / 2, textWidth, metrics.height)
-        buttons.forEachIndexed { index, button -> button.setBounds(textWidth + gap + index * (gap + iconSize), (h - iconSize) / 2, iconSize, iconSize) }
+        buttons.forEachIndexed { index, button -> button.setBounds(textWidth + gap + index * (spacing + iconSize), (h - iconSize) / 2, iconSize, iconSize) }
         isVisible = shown.isNotEmpty()
         refreshEdit()
     }
@@ -197,8 +183,7 @@ internal class DiagramHeader(title: String) : JPanel(null), AutoCloseable {
         listOf(this, label, editButton, questionButton).forEach { it.removeMouseListener(pointer) }
         removeFocusListener(focus)
         editButton.removeFocusListener(focus)
-        questionButton.removeActionListener(questionAction); questionButton.removeFocusListener(focus)
-        editButton.removeActionListener(editAction)
+        questionButton.removeFocusListener(focus)
         getInputMap(WHEN_FOCUSED).clear()
         actionMap.clear()
     }

@@ -11,7 +11,7 @@ import javax.swing.Icon
 import javax.swing.JButton
 
 /** 保留原生 Swing 按钮输入和无障碍能力，外观跟随图表主题。 */
-internal class DiagramIconButton(icon: Icon, private val quiet: Boolean = false) : JButton(icon) {
+internal class DiagramIconButton(icon: Icon) : JButton(icon) {
     var iconRotation = 0.0
 
     init {
@@ -28,10 +28,10 @@ internal class DiagramIconButton(icon: Icon, private val quiet: Boolean = false)
     override fun paintComponent(graphics: Graphics) {
         val g = graphics.create() as Graphics2D
         try {
-            val inset = if (quiet) 2.0 else 0.0
+            val inset = 2.0
             UnderstandingControlPainter.paintBackground(g,
                 Rectangle2D.Double(inset, inset, width - 2 * inset, height - 2 * inset),
-                isEnabled, model.isRollover, model.isPressed && model.isArmed, hasFocus(), quiet)
+                isEnabled, model.isRollover, model.isPressed && model.isArmed, hasFocus(), quiet = true)
             if (isSelected && isEnabled) {
                 g.color = com.lessplain.ui.components.UnderstandingUiStyle.graphSelectionHalo
                 g.fillRoundRect(3, 3, width - 6, height - 6, 10, 10)

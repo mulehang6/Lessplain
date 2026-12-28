@@ -70,7 +70,7 @@ internal class DiagramHierarchyPopup(
         try {
             val created = JBPopupFactory.getInstance().createComponentPopupBuilder(content, content.list)
                 .apply {
-                    if (menu == NavigationMenu.PERSPECTIVES) setMaskProvider(popupMask).setShowShadow(true)
+                    if (menu != NavigationMenu.HIERARCHY) setMaskProvider(popupMask).setShowShadow(true)
                     else setTitle(menu.title)
                 }
                 .setFocusable(true)
@@ -148,7 +148,7 @@ internal class DiagramHierarchyPanel(
     private val menu: NavigationMenu = NavigationMenu.HIERARCHY,
     private val choose: (Int) -> Unit,
 ) : JPanel(BorderLayout()), AutoCloseable {
-    private val perspectives = menu == NavigationMenu.PERSPECTIVES
+    private val compact = menu != NavigationMenu.HIERARCHY
     val list = object : JList<DiagramHierarchyItem>(entries.toTypedArray()) {
         override fun getToolTipText(event: MouseEvent): String? {
             val index = locationToIndex(event.point)
@@ -158,12 +158,16 @@ internal class DiagramHierarchyPanel(
     }.apply {
         isOpaque = false
         selectionMode = ListSelectionModel.SINGLE_SELECTION
-        cellRenderer = if (perspectives) PerspectiveRowRenderer() else HierarchyRowRenderer(menu == NavigationMenu.CLUSTERS)
+        border = BorderFactory.createEmptyBorder()
+        if (compact) selectionBackground = java.awt.Color(0, 0, 0, 0)
+        cellRenderer = if (compact) CanvasMenuRowRenderer(menu) else HierarchyRowRenderer()
         selectedIndex = entries.indexOfFirst { it.current }.takeIf { it >= 0 } ?: entries.indices.firstOrNull() ?: -1
-        if (!perspectives) toolTipText = ""
+        if (menu != NavigationMenu.PERSPECTIVES) toolTipText = ""
         accessibleContext.accessibleName = menu.title
     }
-    private val scroll = JScrollPane(list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+    // 短菜单直接显示列表，避免主题的视口内边距让最后一行触发滚动条。
+    private val content: JComponent = if (entries.size <= UnderstandingUiMetrics.POPUP_VISIBLE_ROWS) list else JScrollPane(
+        list, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
         ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER).apply {
         border = BorderFactory.createEmptyBorder()
         isOpaque = false
@@ -173,8 +177,8 @@ internal class DiagramHierarchyPanel(
 
     init {
         background = UnderstandingUiStyle.surface
-        border = JBUI.Borders.empty(if (perspectives) 6 else UnderstandingUiMetrics.GAP)
-        add(scroll, BorderLayout.CENTER)
+        border = JBUI.Borders.empty(if (compact) 4 else UnderstandingUiMetrics.GAP)
+        add(content, BorderLayout.CENTER)
         list.addMouseMotionListener(object : MouseMotionAdapter() {
             override fun mouseMoved(event: MouseEvent) {
                 val index = list.locationToIndex(event.point)
@@ -199,24 +203,22 @@ internal class DiagramHierarchyPanel(
 
     private fun measure() {
         val metrics = list.getFontMetrics(list.font)
-        list.fixedCellHeight = metrics.height + JBUI.scale(UnderstandingUiMetrics.ROW_VERTICAL_PADDING * 2)
-        if (perspectives) {
-            list.fixedCellHeight = maxOf(list.fixedCellHeight, JBUI.scale(34))
-            val textWidth = entries.maxOf { metrics.stringWidth(it.title) }
-            scroll.preferredSize = Dimension(maxOf(JBUI.scale(150), textWidth + JBUI.scale(84)),
-                list.fixedCellHeight * entries.size)
-            revalidate()
-            repaint()
-            return
+        val width = if (compact) {
+            list.fixedCellHeight = maxOf(JBUI.scale(24), metrics.height + JBUI.scale(6))
+            val maxText = entries.maxOfOrNull { metrics.stringWidth(it.title) } ?: 0
+            val scrollbar = (content as? JScrollPane)?.verticalScrollBar?.preferredSize?.width ?: 0
+            (maxText + JBUI.scale(56) + scrollbar).coerceIn(JBUI.scale(112), JBUI.scale(320))
+        } else {
+            list.fixedCellHeight = metrics.height + JBUI.scale(UnderstandingUiMetrics.ROW_VERTICAL_PADDING * 2)
+            val contentWidth = entries.maxOfOrNull {
+                metrics.stringWidth(it.title) + JBUI.scale(indent(it.depth) +
+                    UnderstandingUiMetrics.ROW_HORIZONTAL_PADDING * 2 + 64)
+            } ?: 0
+            contentWidth.coerceIn(JBUI.scale(UnderstandingUiMetrics.POPUP_MIN_WIDTH),
+                JBUI.scale(UnderstandingUiMetrics.POPUP_MAX_WIDTH))
         }
-        val contentWidth = entries.maxOfOrNull {
-            metrics.stringWidth(it.title) + JBUI.scale(indent(it.depth) +
-                UnderstandingUiMetrics.ROW_HORIZONTAL_PADDING * 2 + 64)
-        } ?: 0
-        val width = contentWidth.coerceIn(JBUI.scale(UnderstandingUiMetrics.POPUP_MIN_WIDTH),
-            JBUI.scale(UnderstandingUiMetrics.POPUP_MAX_WIDTH))
-        scroll.preferredSize = Dimension(width, list.fixedCellHeight *
-            entries.size.coerceIn(1, UnderstandingUiMetrics.POPUP_VISIBLE_ROWS))
+        val rows = entries.size.coerceIn(1, UnderstandingUiMetrics.POPUP_VISIBLE_ROWS)
+        content.preferredSize = Dimension(width, list.fixedCellHeight * rows)
         revalidate()
         repaint()
     }
@@ -226,7 +228,7 @@ internal class DiagramHierarchyPanel(
 
 private fun indent(depth: Int): Int = depth.coerceIn(0, 8) * 16
 
-private class HierarchyRowRenderer(private val groups: Boolean) : JPanel(BorderLayout(JBUI.scale(UnderstandingUiMetrics.GAP), 0)),
+private class HierarchyRowRenderer : JPanel(BorderLayout(JBUI.scale(UnderstandingUiMetrics.GAP), 0)),
     ListCellRenderer<DiagramHierarchyItem> {
     private val title = JLabel().apply { putClientProperty("html.disable", true) }
     private val current = JLabel("当前")
@@ -248,7 +250,6 @@ private class HierarchyRowRenderer(private val groups: Boolean) : JPanel(BorderL
         current.font = list.font
         title.text = value.title
         title.icon = GraphControlIcon(when {
-            groups -> GraphControlIconKind.CLUSTERS
             value.depth == 0 -> GraphControlIconKind.HIERARCHY
             else -> GraphControlIconKind.QUESTIONS
         })
