@@ -90,7 +90,7 @@ internal class ClusterLayoutSnapshots(private val directory: Path) {
                     writeUTF(node.label)
                     // 同一节点的组内分支和全图分支可能不同。
                     fun dimensions(branch: Boolean) {
-                        val (w, h) = DiagramTextMetrics.nodeSize(node.label, node.kind == "question", branch, font)
+                        val (w, h) = DiagramTextMetrics.nodeSize(node, node.kind == "question", branch, font)
                         writeDouble(w)
                         writeDouble(h)
                     }
@@ -224,7 +224,7 @@ internal class ClusterLayoutSnapshots(private val directory: Path) {
     }
 
     private companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val MAX_SIZE = 512 * 1024
         const val END = 255
     }

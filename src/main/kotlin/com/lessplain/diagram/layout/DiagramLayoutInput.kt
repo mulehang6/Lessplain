@@ -16,6 +16,7 @@ internal data class DiagramLayoutInput(
     val nodeSizes: Map<String, Pair<Double, Double>>,
     val edgeLabels: Map<String, String>,
     val nodeFont: Font = DiagramTextMetrics.font(),
+    val changeList: Boolean = graph.edges.isEmpty() && graph.nodes.all { it.change != null },
 ) {
     companion object {
         fun prepare(graph: UnderstandingGraph, direction: LayoutDirection,
@@ -27,7 +28,7 @@ internal data class DiagramLayoutInput(
             val font = DiagramTextMetrics.font()
             return DiagramLayoutInput(graph, direction,
                 graph.nodes.associate {
-                    val size = DiagramTextMetrics.nodeSize(it.label, questionIndex, it.id in branches, font)
+                    val size = DiagramTextMetrics.nodeSize(it, questionIndex, it.id in branches, font)
                     it.id to if (detail?.node == it.id) detail.reserve(size) else size
                 },
                 labels,

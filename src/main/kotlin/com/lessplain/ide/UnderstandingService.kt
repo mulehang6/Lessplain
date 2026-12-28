@@ -426,6 +426,7 @@ class UnderstandingService(internal val project: Project, coroutineScope: Corout
                         "recordId" to record.id,
                         "nodeId" to nodeId,
                         "nodeLabel" to node.label,
+                        "change" to node.change,
                     )
                 )
                 CopyPasteManager.getInstance().setContents(StringSelection(payload))

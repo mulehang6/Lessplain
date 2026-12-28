@@ -5,4 +5,5 @@ internal data class DiagramCluster(
     val id: String,
     val title: String,
     val nodeIds: Set<String>,
+    val pathGroup: Boolean = false,
 )

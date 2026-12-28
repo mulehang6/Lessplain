@@ -17,6 +17,7 @@ import com.lessplain.diagram.viewport.focusCluster
 import com.lessplain.ide.canvas.GraphLayoutPreference
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
+import com.lessplain.model.NodeChange
 import com.lessplain.model.UnderstandingGraph
 import com.lessplain.model.UnderstandingRecord
 import com.lessplain.model.graph.DiagramCluster
@@ -40,6 +41,35 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class UnderstandingGraphLayoutTest {
+    @Test fun smallScreenShowsBranchChangesFromTopWithoutCoveringText() {
+        // 09aa82b → 977c8ad，按用户可见行为归纳，独立主题无需源码或逻辑连线。
+        val graph = UnderstandingGraph(listOf(
+            GraphNode("diff", "点击变更节点", "concept", change = NodeChange("打开工作区文件", "在原生 Diff 对照两次提交")),
+            GraphNode("source", "核对已删除代码", "concept", change = NodeChange(after = "可跳回基准版本的原行")),
+            GraphNode("tools", "画布工具", "concept", change = NodeChange("从底部面板切换视角", "从左上工具栏切换、折叠和缩放")),
+            GraphNode("review", "移除旧审查入口", "concept", change = NodeChange(before = "在底部选版本、记录审查结果")),
+            GraphNode("checks", "核对证据", "concept", change = NodeChange("按工作区内容检查", "按证据所属的提交检查")),
+            GraphNode("cleanup", "维护与验证", "concept", change = NodeChange(after = "清理旧入口并补充版本对比测试")),
+        ), emptyList())
+        SwingUtilities.invokeAndWait {
+            val record = UnderstandingRecord("branch", 1, null, null, "分支概览", "", null, graph, 0)
+            val diagram = createUnderstandingDiagram(record)
+            try {
+                diagram.setSize(400, 550)
+                diagram.doLayout()
+                awaitLayout(diagram)
+                val first = diagram.layout.nodes.values.first().bounds
+                val y = (first.y - diagram.centerY) * diagram.zoom + diagram.height / 2
+                assertTrue(y >= diagram.controls.y + diagram.controls.height && y < 150, "第一项顶部 $y")
+                assertTrue(diagram.minimap.isVisible)
+                assertTrue((first.maxX - diagram.centerX) * diagram.zoom + diagram.width / 2 <= diagram.minimap.x)
+                val before = diagram.center
+                diagram.selectUnderstandingNode("source")
+                assertEquals(before, diagram.center)
+            } finally { diagram.dispose() }
+        }
+    }
+
     private val branch = UnderstandingGraph(
         nodes = listOf(
             GraphNode("start", "入口"),

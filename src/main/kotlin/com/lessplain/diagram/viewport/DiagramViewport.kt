@@ -36,7 +36,17 @@ internal fun UnderstandingDiagram.initializeViewport() {
     } else {
         val focus = currentNodeId?.let(layout.nodes::get)?.bounds ?: layout.nodes.values.firstOrNull()?.bounds
             ?: layout.clusters.firstOrNull()?.bounds
-        if (focus == null) fitContent() else {
+        if (focus == null) fitContent()
+        else if (layout.changeList) {
+            // 首屏从第一项开始，保留工具栏空间，避免首项居中后上半屏留白。
+            val top = max(controls.y + controls.height, 64) + 16
+            zoom = min(1.0, (width - 112.0).coerceAtLeast(1.0) / focus.width).coerceAtLeast(UnderstandingDiagram.MIN_ZOOM)
+            centerX = focus.centerX
+            val first = layout.nodes.values.first().bounds
+            val start = first.y + (height / 2.0 - top) / zoom
+            val showBottom = focus.maxY + (52 - height / 2.0) / zoom
+            centerY = max(start, min(focus.centerY, showBottom))
+        } else {
             zoom = min(1.0, min(width / (focus.width + 180), height / (focus.height + 180)))
             centerX = focus.centerX
             centerY = focus.centerY
@@ -63,6 +73,12 @@ internal fun UnderstandingDiagram.centerOnNode(nodeId: String) {
         return
     }
     pendingCenterNodeId = null
+    if (layout.changeList) {
+        val left = width / 2.0 + (bounds.x - centerX) * zoom
+        val top = height / 2.0 + (bounds.y - centerY) * zoom
+        if (left >= 0 && left + bounds.width * zoom <= width - 48 &&
+            top >= controls.y + controls.height && top + bounds.height * zoom <= height - 44) return
+    }
     moveCameraTo(bounds.centerX, bounds.centerY)
 }
 

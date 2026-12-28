@@ -55,6 +55,22 @@ class ComparisonGraphTest {
             val old = source(base, "20")
             val new = source(head, "30")
             val context = fixture.call("lessplain_context", buildJsonObject { put("question", "为何调价") })
+            val overview = Json.parseToJsonElement("""
+                {"nodes":[{"id":"rate","kind":"concept","label":"费率","change":{"before":"收取 20","after":"收取 30"}},
+                {"id":"policy","kind":"concept","label":"新规则","change":{"after":"按新费率结算"}}],"edges":[]}
+            """)
+            val summary = fixture.call("lessplain_graph_create", buildJsonObject {
+                put("contextId", context.getValue("contextId"))
+                put("title", "分支概览")
+                put("graph", overview)
+                putJsonObject("basis") { put("kind", "comparison"); put("base", base); put("head", head) }
+            })
+            val restored = fixture.call("lessplain_graph_read", buildJsonObject { put("id", summary.getValue("id")) })
+            assertTrue(restored.getValue("sources").jsonArray.isEmpty())
+            val items = restored.getValue("graph").jsonObject.getValue("nodes").jsonArray
+            assertEquals(overview.jsonObject["nodes"]!!.jsonArray.map { it.jsonObject["change"] },
+                items.map { it.jsonObject["change"] })
+            assertTrue(items.all { "sourceId" !in it.jsonObject })
             val graph = Json.parseToJsonElement("""
                 {"nodes":[{"id":"n","label":"调高费率","sourceId":"$new","evidenceIds":["a","b"],
                 "detailFiles":[{"id":"f","title":"费率","steps":[

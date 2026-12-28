@@ -157,7 +157,8 @@ internal fun allocateClusterPorts(
                 .takeWhile { it <= max - 12 + 0.01 }.toList()
             val free = slots.filter { value -> occupied.none { abs(it - value) < DIAGRAM_LANE_GAP - 0.01 } }
             require(free.size >= ordered.size) { "节点 $nodeId 的独立端口空间不足" }
-            val centered = free.sortedBy { abs(it - (min + max) / 2) }.take(ordered.size).sorted()
+            val centered = if (ordered.size == 1 && occupied.isEmpty()) listOf((min + max) / 2)
+                else free.sortedBy { abs(it - (min + max) / 2) }.take(ordered.size).sorted()
             ordered.zip(centered).forEach { (edge, position) ->
                 val point = if (face.dx == 0) Point2D.Double(position, if (face.dy < 0) box.minY else box.maxY)
                     else Point2D.Double(if (face.dx < 0) box.minX else box.maxX, position)

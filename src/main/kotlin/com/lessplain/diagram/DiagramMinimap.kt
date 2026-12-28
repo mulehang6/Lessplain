@@ -89,16 +89,19 @@ internal class DiagramMinimap(private val diagram: UnderstandingDiagram) : JPane
 
     fun arrange() {
         val bounds = diagram.layout.bounds
-        val w = (diagram.width / 4).coerceIn(100, if (bounds.height > 1.4 * bounds.width) 106 else 178)
+        val list = diagram.layout.changeList
+        val w = if (list) 44 else (diagram.width / 4).coerceIn(100, if (bounds.height > 1.4 * bounds.width) 106 else 178)
         val h = (diagram.height / 5).coerceIn(70, 122)
         val side = diagram.controls.sideControls
         val right = if (side.y + side.height > diagram.height - h - 12) 50 else 12
         // 优先放在工具栏右侧，给画布下半区的分支和步骤让出空间。
-        val top = diagram.header.x + diagram.header.width + w + 26 < diagram.width && side.y >= h + 18
+        val top = !list && diagram.header.x + diagram.header.width + w + 26 < diagram.width && side.y >= h + 18
         setBounds(diagram.width - w - if (top) 12 else right, if (top) 12 else diagram.height - h - 12, w, h)
-        val b = diagram.layout.bounds
-        isVisible = enabledByReader && diagram.layoutReady && diagram.width >= 360 && diagram.height >= 280 &&
-            (diagram.clusterCount > 1 || diagram.nodeIds.size >= 6 || !viewport.contains(b))
+        val needed = if (list) {
+            val available = diagram.height - diagram.controls.y - diagram.controls.height - 60
+            (bounds.height - 2 * com.lessplain.diagram.layout.GRAPH_MARGIN) * diagram.zoom > available
+        } else diagram.clusterCount > 1 || diagram.nodeIds.size >= 6 || !viewport.contains(bounds)
+        isVisible = enabledByReader && diagram.layoutReady && diagram.width >= 360 && diagram.height >= 280 && needed
     }
 
     override fun paintComponent(graphics: Graphics) {

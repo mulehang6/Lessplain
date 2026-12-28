@@ -41,6 +41,9 @@ internal data class UnderstandingGraphLayout(
     val bounds: Rectangle2D.Double,
     val clusters: List<PlacedCluster> = emptyList(),
 ) {
+    val changeList by lazy {
+        nodes.isNotEmpty() && clusters.isEmpty() && edges.isEmpty() && nodes.values.all { it.node.change != null }
+    }
     val edgesById by lazy { edges.associateBy { it.edge.id } }
     val connections by lazy { groupConnections(this) }
     val crossings: List<DiagramCrossing> by lazy { diagramCrossings(edges) }
@@ -53,4 +56,6 @@ internal data class PlacedCluster(
     val nodeIds: Set<String> = emptySet(),
     val textLayout: ClusterTextLayout = DiagramClusterText.measure(title, bounds.width),
     val compact: Boolean = false,
+    /** 目录或文件只含一个节点时，组框本身就是跨组连线的端点。 */
+    val frameEndpoint: Boolean = false,
 )

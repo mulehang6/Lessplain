@@ -18,6 +18,7 @@ data class NodeInput(
     val endOutcome: String? = null,
     val citation: com.lessplain.model.GraphCitation? = null,
     val detailFiles: List<com.lessplain.model.DetailFile>? = null,
+    val change: com.lessplain.model.NodeChange? = null,
 )
 
 @Serializable
@@ -91,7 +92,7 @@ internal fun GraphInput.toUnderstanding(source: (String) -> com.lessplain.model.
                 "$field.sourceId", "节点 ${node.id} 缺少可定位的锚点或证据")
         }
         GraphNode(node.id, node.label, node.kind, node.sourceId?.let(source), node.evidenceIds,
-            node.flowRoles, node.endOutcome, node.citation, node.detailFiles)
+            node.flowRoles, node.endOutcome, node.citation, node.detailFiles, node.change)
     },
     edges = edges.map { GraphEdge(it.id, it.from, it.to, it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred, it.label.ifBlank { null }) },
     evidence = evidence.map { Evidence(it.id, source(it.sourceId), it.note, it.dependencySourceIds.map(source)) },

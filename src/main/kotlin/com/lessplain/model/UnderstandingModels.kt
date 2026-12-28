@@ -17,6 +17,10 @@ data class SourceAnchor(
     val focusedText: String get() = text.substring(focusStart ?: 0, focusEnd ?: text.length)
 }
 
+/** 一项可独立阅读的行为变化。新增省略 before，移除省略 after。 */
+@kotlinx.serialization.Serializable
+data class NodeChange(val before: String? = null, val after: String? = null)
+
 data class GraphNode(
     val id: String,
     val label: String,
@@ -29,6 +33,7 @@ data class GraphNode(
     val endOutcome: String? = null,
     val citation: com.lessplain.model.GraphCitation? = null,
     val detailFiles: List<DetailFile>? = null,
+    val change: NodeChange? = null,
 )
 
 data class GraphEdge(

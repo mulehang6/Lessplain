@@ -59,6 +59,17 @@ internal fun repairEdgeRoutes(
     return edges.map { repaired[it.edge.id] ?: it }
 }
 
+/** 布线使用单节点路径组的外框，真实节点尺寸和鼠标命中区域保持不变。 */
+internal fun routingNodes(nodes: Map<String, PlacedNode>, clusters: List<PlacedCluster>): Map<String, PlacedNode> {
+    if (clusters.none { it.frameEndpoint }) return nodes
+    val endpoints = nodes.toMutableMap()
+    for (frame in clusters) if (frame.frameEndpoint) {
+        val id = frame.nodeIds.single()
+        endpoints[id] = nodes.getValue(id).copy(bounds = frame.bounds)
+    }
+    return endpoints
+}
+
 /** 分组标题占用内容空间，分组边框仍可穿过。 */
 internal fun clusterRoutingObstacles(clusters: List<PlacedCluster>): List<Rectangle2D> =
     clusters.filterNot { it.compact }.map(DiagramClusterText::titleBounds)

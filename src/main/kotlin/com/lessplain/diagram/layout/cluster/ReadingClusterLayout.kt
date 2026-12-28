@@ -14,6 +14,7 @@ import com.lessplain.diagram.routing.DiagramEdgePorts
 import com.lessplain.diagram.routing.allocateClusterPorts
 import com.lessplain.diagram.routing.defectCount
 import com.lessplain.diagram.routing.improveClusterRoutes
+import com.lessplain.diagram.routing.routingNodes
 import com.lessplain.model.GraphEdge
 import com.lessplain.model.GraphNode
 import com.lessplain.model.UnderstandingGraph
@@ -46,7 +47,8 @@ internal object ReadingClusterLayout {
         val mainline = mainlineEdgeIds(graph)
         var best: UnderstandingGraphLayout? = null
         var bestDefects = Int.MAX_VALUE
-        for (gap in listOf(112.0, 160.0, 208.0, 256.0)) {
+        val gaps = listOf(112.0, 160.0, 208.0, 256.0)
+        for (gap in if (groups.all { it.pathGroup }) listOf(64.0) + gaps else gaps) {
             val positions = clusterStagePositions(groups, contents, phases, direction, gap)
             val placed = groups.map { group ->
                 val point = positions.getValue(group.id)
@@ -55,13 +57,14 @@ internal object ReadingClusterLayout {
             val byId = placed.flatMap { it.nodes.entries }.associate { it.key to it.value }
             val nodes = graph.nodes.associateTo(linkedMapOf()) { it.id to byId.getValue(it.id) }
             val internal = placed.flatMap { it.edges }.associateBy { it.edge.id }
-            val ports = allocateClusterPorts(nodes, internal.values, external, direction)
+            val clusters = placed.map { it.cluster }
+            val endpoints = routingNodes(nodes, clusters)
+            val ports = allocateClusterPorts(endpoints, internal.values, external, direction)
             val edges = graph.edges.map { edge ->
                 internal[edge.id] ?: initialClusterEdge(edge, ports.getValue(edge.id))
                     .copy(reserveSummary = edge.condition.isNullOrBlank() && edge.id in labels)
             }
-            val clusters = placed.map { it.cluster }
-            val pass = ClusterRoutingPass(nodes, clusters, ports, edges)
+            val pass = ClusterRoutingPass(endpoints, clusters, ports, edges)
             val refined = pass.route(mainline)
             val bounds = graphBounds(nodes.values, refined)
             clusters.forEach { bounds.add(it.bounds) }
@@ -77,7 +80,8 @@ internal object ReadingClusterLayout {
         }
         val selected = requireNotNull(best)
         val pass = requireNotNull(bestPass)
-        val improved = improveClusterRoutes(selected, pass.ports, direction, pass.scene)
+        val routed = selected.copy(nodes = routingNodes(selected.nodes, selected.clusters))
+        val improved = improveClusterRoutes(routed, pass.ports, direction, pass.scene)
         val bounds = graphBounds(selected.nodes.values, improved)
         selected.clusters.forEach { bounds.add(it.bounds) }
         return selected.copy(edges = improved, bounds = bounds)

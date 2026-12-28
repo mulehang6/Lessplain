@@ -41,9 +41,11 @@ internal fun layoutClusterContent(
     }
     val width = max(360.0, content.width + 56.0)
     val title = DiagramClusterText.measure(group.title, width)
-    val top = max(84.0, title.height + 12.0)
-    val box = Rectangle2D.Double(0.0, 0.0, width, content.height + top + 52)
-    val cluster = PlacedCluster(group.id, group.title, box, group.nodeIds, title)
+    val singlePath = group.pathGroup && graph.nodes.size == 1 && graph.edges.isEmpty()
+    val top = if (singlePath) title.height + 12.0 else max(84.0, title.height + 12.0)
+    val bottom = if (singlePath) 40 else 52
+    val box = Rectangle2D.Double(0.0, 0.0, width, content.height + top + bottom)
+    val cluster = PlacedCluster(group.id, group.title, box, group.nodeIds, title, frameEndpoint = singlePath)
     val offsetX = (width - content.width) / 2 - content.x
     val offsetY = top - content.y
     return DiagramClusterContent(cluster,

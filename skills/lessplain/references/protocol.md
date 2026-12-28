@@ -85,7 +85,26 @@
 
 分析固定提交传 `{"kind":"commit","commit":"完整提交ID"}`，比较两个提交传 `{"kind":"comparison","base":"完整基准ID","head":"完整目标ID"}` 作为 basis。使用本仓库解析出的完整小写 Git ID。新图省略则记录 workspace。修订比较图时省略 basis 沿用原比较区间。返回的 savedAt 是毫秒时间戳，工作区可能有 commit 和 dirty。未知字段可缺省，旧图可无 basis。图 revision、Git 提交 ID 与锚点文件版本用途不同。固定提交也不能用已删除的旧源码伪造当前定位。
 
-比较图的节点、细讲、连线依据和依赖均须匹配 base 或 head 的文件版本。解析源码时加 `commit`，可读取工作区已经没有的文件。省略时按当前 IDE 文档解析。以下两次调用分别取旧值和新值，实际提交时替换示例 ID 和原文。
+### 变更概览
+
+“先看整个分支做了什么”时，用 `lessplain_graph_create` 一次提交概览。替换示例中的上下文和完整提交 ID。每个 `change` 至少有一侧非空，前后内容须有区别。标签写变化对象，before 和 after 说同一件事。单侧省略缺失字段。概念节点点选时不跳到代码。
+
+~~~json
+{"contextId":"ctx_search","title":"搜索体验的变化","basis":{"kind":"comparison","base":"完整基准ID","head":"完整目标ID"},"graph":{
+  "nodes":[
+    {"id":"match","kind":"concept","label":"搜索范围","change":{"before":"只查标题","after":"同时查标题和正文"}},
+    {"id":"filter","kind":"concept","label":"筛选结果","change":{"after":"可按更新时间筛选"}},
+    {"id":"limit","kind":"concept","label":"翻页限制","change":{"before":"只能查看前十页"}}
+  ],
+  "edges":[]
+}}
+~~~
+
+读回核对 graph.nodes[].change 和空 sources。继续讲其中一项的实现时，以对应节点为 expandFrom，保留同一 basis。源码节点也可附 change，仍需各自的有效定位。
+
+### 变更源码
+
+比较图中有源码的节点、细讲、连线依据和依赖均须匹配 base 或 head 的文件版本。解析源码时加 `commit`，可读取工作区已经没有的文件。省略时按当前 IDE 文档解析。以下两次调用分别取旧值和新值，实际提交时替换示例 ID 和原文。
 
 ~~~json
 {"path":"src/Policy.kt","commit":"完整基准ID","context":"val retries = 2","focus":"2"}

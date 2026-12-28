@@ -88,6 +88,13 @@ internal object DiagramTextMetrics {
             }
         }
 
+    fun nodeSize(node: com.lessplain.model.GraphNode, question: Boolean, branch: Boolean, font: Font): Pair<Double, Double> {
+        val change = node.change ?: return nodeSize(node.label, question, branch, font)
+        val width = (font.size * 22).coerceIn(300, 360)
+        val rows = ChangeText(node.label, change, font, width, branch)
+        return width.toDouble() to rows.height.toDouble()
+    }
+
     fun nodeSize(label: String, question: Boolean, branch: Boolean = false, font: Font = font()): Pair<Double, Double> {
         val inset = DiagramNodeGeometry.textInset(font, branch)
         return sizeCache.getOrPut(Key(label, font, inset, if (question) Kind.QUESTION else Kind.NODE)) {

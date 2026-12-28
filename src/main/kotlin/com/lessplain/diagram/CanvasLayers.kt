@@ -79,7 +79,8 @@ internal class CanvasLayers(private val diagram: UnderstandingDiagram) : JCompon
                 }
             }
         }.entries.mapIndexed { i, (name, nodes) ->
-            DiagramCluster("@view$i", name, nodes.mapTo(linkedSetOf()) { it.id })
+            DiagramCluster("@view$i", name, nodes.mapTo(linkedSetOf()) { it.id },
+                pathGroup = mode == "目录" || mode == "文件")
         }
         clearFolds()
         compactIds = emptySet()

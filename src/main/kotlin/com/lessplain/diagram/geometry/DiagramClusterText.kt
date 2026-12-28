@@ -67,13 +67,19 @@ internal object DiagramClusterText {
                 return@forEach
             }
             val current = StringBuilder()
-            paragraph.codePoints().forEach { point ->
-                val char = String(Character.toChars(point))
-                if (current.isNotEmpty() && measure(current.toString() + char) > width) {
+            fun append(token: String) {
+                if (current.isNotEmpty() && measure(current.toString() + token) > width) {
                     lines += current.toString()
                     current.clear()
                 }
-                current.append(char)
+                current.append(token)
+            }
+            // 长路径优先在目录边界换行，只有过长的单段才拆开。
+            val path = '/' in paragraph
+            paragraph.split('/').forEachIndexed { index, part ->
+                val token = if (index == 0) part else "/$part"
+                if (path && measure(token) <= width) append(token)
+                else token.codePoints().forEach { append(String(Character.toChars(it))) }
             }
             lines += current.toString()
         }

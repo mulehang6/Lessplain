@@ -72,7 +72,7 @@ abstract class LessplainToolsSupport : McpToolset {
         val anchors = snapshots.keys.associateBy { snapshots.getValue(it).id }
         fun register(anchor: SourceAnchor): String = snapshots.getValue(anchor).id
         val graph = GraphInput(
-            record.graph.nodes.map { NodeInput(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.citation, it.detailFiles) },
+            record.graph.nodes.map { NodeInput(it.id, it.label, it.anchor?.let(::register), it.kind, it.evidenceIds, it.flowRoles, it.endOutcome, it.citation, it.detailFiles, it.change) },
             record.graph.edges.map { EdgeInput(it.id, it.from, it.to, it.summary.orEmpty(), it.relation, it.condition, it.coverage, it.evidenceIds, it.inferred) },
             record.graph.evidence.map { EvidenceInput(it.id, register(it.anchor), it.note, it.dependencies.map(::register)) },
             record.graph.clusters.map { ClusterInput(it.id, it.title, it.nodeIds, it.parents) },

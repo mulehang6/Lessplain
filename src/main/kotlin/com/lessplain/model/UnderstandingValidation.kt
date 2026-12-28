@@ -44,6 +44,11 @@ fun UnderstandingGraph.validate(validateAnchors: Boolean = true) {
             requireInput(node.anchor == null && node.citation == null && node.evidenceIds.isEmpty() &&
                 node.detailFiles.isNullOrEmpty(), "概念节点 ${node.id} 不能带源码、证据、引用或细讲")
         }
+        node.change?.let { change ->
+            val sides = listOfNotNull(change.before, change.after)
+            requireInput(sides.isNotEmpty() && sides.all(String::isNotBlank), "节点 ${node.id} 需提供变化前或变化后的行为")
+            requireInput(change.before?.trim() != change.after?.trim(), "节点 ${node.id} 的变化前后内容相同")
+        }
         node.validateDetailFiles()
         requireInput(node.label.isNotBlank(), "节点 ${node.id} 缺少标签")
         if (validateAnchors) node.anchor?.validate()

@@ -151,6 +151,10 @@ internal object DiagramNodePainter {
     }
 
     private fun paintLabel(g: Graphics2D, placed: PlacedNode, branch: Boolean) {
+        placed.node.change?.let {
+            paintChange(g, placed, it, branch)
+            return
+        }
         val metrics = g.fontMetrics
         val inset = DiagramNodeGeometry.textInset(g.font, branch)
         val maxWidth = placed.bounds.width.toInt() - 24 - inset

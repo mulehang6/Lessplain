@@ -14,6 +14,18 @@ import java.awt.geom.Rectangle2D
 internal fun chainLayout(input: DiagramLayoutInput): UnderstandingGraphLayout? {
     val graph = input.graph
     if (graph.nodes.isEmpty() || graph.nodes.any { it.kind == "question" }) return null
+    // 无依赖的对比项保持输入顺序。让出悬停动作的高度，不给每项套分组或添加流程线。
+    if (input.changeList) {
+        var y = 0.0
+        val width = input.nodeSizes.values.maxOf { it.first }
+        val items = graph.nodes.associate { node ->
+            val (w, h) = input.nodeSizes.getValue(node.id)
+            val bounds = Rectangle2D.Double((width - w) / 2, y, w, h)
+            y += h + 40
+            node.id to PlacedNode(node, bounds, input.nodeFont)
+        }
+        return UnderstandingGraphLayout(items, emptyList(), graphBounds(items.values, emptyList()))
+    }
     val next = graph.edges.associateBy { it.from }
     val targets = graph.edges.mapTo(hashSetOf()) { it.to }
     if (next.size != graph.edges.size || targets.size != graph.edges.size) return null

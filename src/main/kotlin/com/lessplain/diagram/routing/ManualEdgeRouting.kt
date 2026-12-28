@@ -19,7 +19,7 @@ internal fun routeMovedEdges(
     val headers = clusterRoutingObstacles(frames) + extraObstacles
     if (frames.size < 2) return repairEdgeRoutes(nodes, base.edges, mainlineIds, movedIds, headers)
     return repairEdgeRoutes(
-        nodes, base.edges, mainlineIds, movedIds, headers,
+        routingNodes(nodes, frames), base.edges, mainlineIds, movedIds, headers,
         edgeObstacles = unrelatedClusterObstacles(frames, base.edges),
         laneGap = DIAGRAM_LANE_GAP, minimumSharedRun = 0.01,
         clusterBorders = clusterBorderBounds(frames, base.edges),

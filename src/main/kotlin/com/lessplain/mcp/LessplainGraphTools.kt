@@ -17,7 +17,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     suspend fun graphCreate(
         @McpDescription("冻结上下文的 contextId。") contextId: String,
         @McpDescription("显示在图和历史记录中的标题。") title: String,
-        @McpDescription("完整的节点、关系及可选证据和分组。节点的 detailFiles 是有序讲解文件，steps 为文件内的分支，body 在源码气泡显示。可用 evidenceId 指向本节点的证据。") graph: GraphInput,
+        @McpDescription("分支概览用 kind=concept 和 change.before、change.after 对照行为，独立变化传空 edges，不绑定源码。节点的 detailFiles 是有序讲解文件，steps 为文件内的分支，body 在源码气泡显示。可用 evidenceId 指向本节点的证据。") graph: GraphInput,
         @McpDescription("旧版父记录归属，不与普通展开同时使用。") parentId: String? = null,
         @McpDescription("普通子图的父记录 recordId、revision、kind(node 或 edge) 和入口 id。") expandFrom: ExpansionRef? = null,
         @McpDescription("指定 commit 或 comparison，省略时记录保存时的工作区。") basis: BasisInput? = null,
@@ -96,7 +96,7 @@ class LessplainGraphTools : LessplainAnnotationSupport() {
     suspend fun update(
         @McpDescription("修订图的 ID。") id: String? = null,
         @McpDescription("修订图使用的当前版本。") expectedRevision: Int? = null,
-        @McpDescription("修订后的完整图。函数节点只锚定签名，调用或逻辑块节点锚定完整片段。") graph: GraphInput? = null,
+        @McpDescription("修订后的完整图。概览节点的 change 保存 before 和 after。函数节点只锚定签名，调用或逻辑块节点锚定完整片段。") graph: GraphInput? = null,
         @McpDescription("只传普通子图新增的独立区域，必须有 clusters，不能连接旧节点。与 graph 互斥。") appendRegion: GraphInput? = null,
         @McpDescription("明确指定要消费的缺陷反馈 ID。") feedbackIds: List<String>? = null,
         @McpDescription("修订比较图时默认沿用原比较区间，其他图省略时记录当前工作区。") basis: BasisInput? = null,
